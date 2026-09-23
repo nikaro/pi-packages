@@ -1,0 +1,19 @@
+{
+  "name": "@karolak/pi-packages",
+  "private": true,
+  "version": "0.0.0",
+  "description": "pi packages monorepo",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "check": "pnpm -r check",
+    "lint": "biome check packages/",
+    "lint:fix": "biome check --write packages/",
+    "format": "biome format --write packages/",
+    "test": "pnpm -r test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.14",
+    "typescript": "^6.0.3"
+  }
+}

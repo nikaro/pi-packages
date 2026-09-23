@@ -1,0 +1,85 @@
+# pi-permission-gate
+
+Minimal permissions gate for [Pi](https://pi.dev) with an authorizer chain.
+
+Replaces `@gotgenes/pi-permission-system` with a much simpler implementation.
+
+## Features
+
+- Config-based allow / deny / ask for `bash`, `path`, `external_directory`, `external_directory_read`, and catch-all `*`
+- Authorizer chain for model-backed review (e.g. `auto-review`)
+- Falls back to `ctx.ui.confirm` when the chain defers
+- Always active — no `--safe` flag
+
+## Install
+
+```bash
+pi install git:git.karolak.fr/nicolas/pi-packages/packages/pi-permission-gate
+```
+
+## Config
+
+Create `~/.pi/agent/permissions.json`:
+
+```json
+{
+  "$schema": "~/.pi/agent/npm/pi-permission-gate/schema.json",
+  "authorizerChain": ["auto-review"],
+  "permission": {
+    "*": "allow",
+    "bash": {
+      "*": "ask",
+      "git status": "allow",
+      "git diff": "allow",
+      "sudo *": { "action": "deny", "reason": "No sudo" },
+      "rm -r* /*": { "action": "deny", "reason": "Recursive root delete" }
+    },
+    "path": {
+      "*": "allow",
+      "*.env*": { "action": "deny", "reason": "No dotenv access" }
+    },
+    "external_directory": {
+      "*": "allow",
+      "/etc/*": { "action": "deny", "reason": "System files" }
+    },
+    "external_directory_read": {
+      "*": "allow"
+    }
+  }
+}
+```
+
+Project-local overrides: `.pi/permissions.json` (applied on top of global, last-match-wins).
+
+### Pattern syntax
+
+- **Glob patterns** with `*` (any chars) and `?` (one char)
+- **Literal strings** match exactly or as prefix (`"git status"` matches `"git status --short"`)
+- **String values**: `"allow"`, `"deny"`, `"ask"`
+- **Object values** for deny with reason: `{ "action": "deny", "reason": "…" }`
+
+### Surfaces
+
+| Surface | Applies to |
+|---------|-----------|
+| `bash` | Bash tool commands (parsed into segments for compound commands) |
+| `path` | `read`, `write`, `edit` tools within the working directory |
+| `external_directory` | `write`, `edit` tools outside the working directory |
+| `external_directory_read` | `read` tool outside the working directory |
+| `*` | Catch-all for any other tool |
+
+## Authorizer chain
+
+When a rule says `"ask"`, the gate iterates `authorizerChain` in order:
+- First non-defer verdict wins (`allow` or `deny`)
+- If all defer or chain is empty, falls back to UI confirmation
+
+Extensions register themselves by listening for the `permission-gate:ready` event:
+
+```typescript
+pi.events.on("permission-gate:ready", ({ registerAuthorizer }) => {
+  registerAuthorizer("my-reviewer", async (details, log) => {
+    // return { kind: "allow" } | { kind: "deny", reason?: string } | { kind: "defer" }
+  });
+});
+```

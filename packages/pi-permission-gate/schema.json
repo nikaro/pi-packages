@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/karolak/pi-packages/pi-permission-gate/schema.json",
+  "title": "Pi Permission Gate Config",
+  "type": "object",
+  "properties": {
+    "authorizerChain": {
+      "type": "array",
+      "description": "Ordered list of authorizer names to run on 'ask' rules",
+      "items": { "type": "string" }
+    },
+    "permission": {
+      "type": "object",
+      "description": "Permission rules per surface",
+      "propertyNames": { "type": "string" },
+      "additionalProperties": {
+        "type": "object",
+        "description": "Surface rule map: pattern string → allow/deny/ask or {action, reason}",
+        "propertyNames": { "type": "string" },
+        "additionalProperties": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": ["allow", "deny", "ask"]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "enum": ["allow", "deny", "ask"]
+                },
+                "reason": { "type": "string" }
+              },
+              "required": ["action"]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

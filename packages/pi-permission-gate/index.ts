@@ -1,0 +1,344 @@
+import { isAbsolute, resolve } from "node:path";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
+import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
+import { loadConfig, type ResolvedConfig } from "./config.ts";
+import { matchPattern } from "./matcher.ts";
+import { parseCommand } from "./parser.ts";
+import type {
+  Authorizer,
+  AuthorizerLog,
+  AuthorizerVerdict,
+  PermissionGateReadyEvent,
+} from "./types.ts";
+import { PERMISSION_GATE_READY } from "./types.ts";
+
+const STATUS_KEY = "pi-permission-gate";
+const DEBUG =
+  process.env.PI_PERMISSION_DEBUG === "1" ||
+  process.env.PI_PERMISSION_DEBUG === "true";
+function pgLog(...args: unknown[]): void {
+  if (!DEBUG) return;
+  const ts = new Date().toISOString();
+  const line = `[${ts}] [permission-gate] ${args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ")}\n`;
+  try {
+    const { appendFileSync, mkdirSync } = require("node:fs");
+    const { resolve } = require("node:path");
+    const dir = resolve(process.env.HOME ?? "/tmp", ".pi/agent/logs");
+    mkdirSync(dir, { recursive: true });
+    appendFileSync(resolve(dir, "permission-debug.log"), line);
+  } catch {
+    console.error("[permission-gate]", ...args);
+  }
+}
+
+function isExternalPath(value: string, cwd: string): boolean {
+  if (value.startsWith("~")) return true;
+  if (!isAbsolute(value)) {
+    const resolved = resolve(cwd, value);
+    // If the resolved path is not within cwd, it's external
+    return !resolved.startsWith(`${cwd}/`) && resolved !== cwd;
+  }
+  return !value.startsWith(`${cwd}/`) && value !== cwd;
+}
+
+function resolveValue(
+  surface: string,
+  value: string,
+  config: ResolvedConfig,
+): { state: "allow" | "deny" | "ask"; reason?: string } | undefined {
+  const rules = config.surfaces.get(surface)?.rules;
+  if (!rules) return undefined;
+
+  let lastMatch:
+    | { state: "allow" | "deny" | "ask"; reason?: string }
+    | undefined;
+  for (const rule of rules) {
+    if (matchPattern(rule.pattern, value)) {
+      lastMatch = { state: rule.state, reason: rule.reason };
+    }
+  }
+  return lastMatch;
+}
+
+function resolveWithCatchAll(
+  surface: string,
+  value: string,
+  config: ResolvedConfig,
+): { state: "allow" | "deny" | "ask"; reason?: string } {
+  const result = resolveValue(surface, value, config);
+  if (result) return result;
+  const catchAll = resolveValue("*", "*", config);
+  return catchAll ?? { state: "ask" };
+}
+
+function setStatus(
+  ctx: ExtensionContext | undefined,
+  text: string | undefined,
+): void {
+  if (!ctx?.hasUI) return;
+  try {
+    ctx.ui.setStatus?.(STATUS_KEY, text);
+  } catch {
+    // best effort
+  }
+}
+
+export default function permissionGateExtension(pi: ExtensionAPI): void {
+  let config: ResolvedConfig = { authorizerChain: [], surfaces: new Map() };
+  let authorizers = new Map<string, Authorizer>();
+  let _sessionCtx: ExtensionContext | undefined;
+  let _readyEvent: PermissionGateReadyEvent | undefined;
+
+  pi.on("session_start", (_event, ctx) => {
+    config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
+    authorizers = new Map();
+    _sessionCtx = ctx;
+    pgLog(
+      "session_start: loaded config, surfaces=",
+      [...config.surfaces.keys()],
+      "chain=",
+      config.authorizerChain,
+    );
+
+    const event: PermissionGateReadyEvent = {
+      sessionId: ctx.sessionManager.getSessionId?.() ?? "",
+      registerAuthorizer: (name: string, authorizer: Authorizer) => {
+        pgLog("registerAuthorizer:", name);
+        authorizers.set(name, authorizer);
+      },
+    };
+    _readyEvent = event;
+    pi.events.emit(PERMISSION_GATE_READY, event);
+    pgLog("emitted PERMISSION_GATE_READY");
+  });
+
+  pi.on("session_shutdown", () => {
+    pgLog("session_shutdown");
+    config = { authorizerChain: [], surfaces: new Map() };
+    authorizers.clear();
+    _sessionCtx = undefined;
+    _readyEvent = undefined;
+  });
+
+  async function runChain(
+    surface: string,
+    value: string,
+    log: AuthorizerLog,
+  ): Promise<AuthorizerVerdict | undefined> {
+    pgLog(
+      "runChain:",
+      surface,
+      value,
+      "chain=",
+      config.authorizerChain,
+      "registered=",
+      [...authorizers.keys()],
+    );
+    for (const name of config.authorizerChain) {
+      const authorizer = authorizers.get(name);
+      if (!authorizer) {
+        pgLog("runChain: authorizer not found:", name);
+        continue;
+      }
+      try {
+        pgLog("runChain: calling authorizer:", name);
+        const verdict = await authorizer({ surface, value }, log);
+        pgLog("runChain: authorizer", name, "returned", verdict.kind);
+        if (verdict.kind !== "defer") {
+          return verdict;
+        }
+      } catch (err) {
+        pgLog(
+          "runChain: authorizer",
+          name,
+          "threw:",
+          err instanceof Error ? err.message : String(err),
+        );
+        // skip broken authorizers
+      }
+    }
+    return undefined;
+  }
+
+  async function askUser(
+    ctx: ExtensionContext,
+    surface: string,
+    value: string,
+  ): Promise<boolean> {
+    if (!ctx.hasUI) return false;
+    try {
+      return await ctx.ui.confirm(
+        `Permission gate: ${surface}`,
+        `${value}\n\nAllow this ${surface} action?`,
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  async function handleAsk(
+    surface: string,
+    value: string,
+    ctx: ExtensionContext,
+  ): Promise<{ block?: boolean; reason?: string } | undefined> {
+    setStatus(ctx, `Permission gate: asking ${surface}…`);
+
+    const log: AuthorizerLog = {
+      review: (event, details) => {
+        // no-op — minimal gate, no persistent logging
+        void event;
+        void details;
+      },
+      debug: (event, details) => {
+        void event;
+        void details;
+      },
+    };
+
+    const chainResult = await runChain(surface, value, log);
+
+    if (chainResult) {
+      setStatus(ctx, `Permission gate: ${surface} → ${chainResult.kind}`);
+      if (chainResult.kind === "allow") return {}; // chain decided allow
+      if (chainResult.kind === "deny") {
+        return {
+          block: true,
+          reason:
+            chainResult.reason ?? `Permission gate: ${surface} denied by chain`,
+        };
+      }
+    }
+
+    // All deferred — ask user
+    const ok = await askUser(ctx, surface, value);
+    setStatus(ctx, undefined);
+    if (ok) return {}; // user approved
+    return { block: true, reason: `Permission gate: ${surface} rejected` };
+  }
+
+  pi.on("tool_call", async (event, ctx) => {
+    if (!config.surfaces.size) return undefined;
+
+    // Bash
+    if (isToolCallEventType("bash", event)) {
+      const command = event.input.command;
+      pgLog("tool_call bash:", command);
+      if (typeof command !== "string" || command.trim() === "") {
+        pgLog("bash: empty command, skipping");
+        return undefined;
+      }
+
+      const segments = parseCommand(command);
+      pgLog(
+        "bash: segments=",
+        segments.map((s) => s.raw),
+      );
+      let hasAsk = false;
+
+      for (const segment of segments) {
+        const result = resolveWithCatchAll("bash", segment.raw, config);
+        pgLog(
+          "bash resolve:",
+          segment.raw,
+          "→",
+          result.state,
+          result.reason ?? "",
+        );
+
+        if (result.state === "deny") {
+          setStatus(ctx, `Permission gate: bash denied`);
+          return {
+            block: true,
+            reason: result.reason ?? `Permission gate: bash command denied`,
+          };
+        }
+        if (result.state === "ask") {
+          hasAsk = true;
+        }
+      }
+
+      if (hasAsk) {
+        pgLog("bash: hasAsk=true, entering handleAsk");
+        return handleAsk("bash", command, ctx);
+      }
+
+      pgLog("bash: all segments allowed");
+      return {}; // evaluated: all segments allowed
+    }
+
+    // Path-based tools: read, write, edit
+    const _pathTools = ["read", "write", "edit"] as const;
+    const toolName = event.toolName;
+    // TypeScript narrowing won't work for the array check, so we handle each
+    if (
+      isToolCallEventType("read", event) ||
+      isToolCallEventType("write", event) ||
+      isToolCallEventType("edit", event)
+    ) {
+      const path = (event.input as { path?: string }).path;
+      pgLog("tool_call", event.toolName, "path=", path);
+      if (typeof path !== "string") {
+        pgLog("path tool: no path, skipping");
+        return undefined;
+      }
+
+      // Always check path surface first
+      const pathResult = resolveValue("path", path, config);
+      if (pathResult?.state === "deny") {
+        return {
+          block: true,
+          reason: pathResult.reason ?? `Permission gate: path denied`,
+        };
+      }
+
+      // Check external_directory surfaces for paths outside cwd
+      const isRead = toolName === "read";
+      const extSurface = isRead
+        ? "external_directory_read"
+        : "external_directory";
+
+      if (isExternalPath(path, ctx.cwd)) {
+        // Try the read/write-specific surface first
+        let extResult = resolveValue(extSurface, path, config);
+        // Fall back to generic external_directory
+        if (!extResult) {
+          extResult = resolveValue("external_directory", path, config);
+        }
+
+        if (extResult?.state === "deny") {
+          return {
+            block: true,
+            reason: extResult.reason ?? `Permission gate: external path denied`,
+          };
+        }
+        if (extResult?.state === "ask" || pathResult?.state === "ask") {
+          return handleAsk(extSurface, path, ctx);
+        }
+      } else {
+        if (pathResult?.state === "ask") {
+          return handleAsk("path", path, ctx);
+        }
+      }
+
+      return {}; // evaluated: path allowed
+    }
+
+    // Catch-all for other tools
+    pgLog("tool_call catch-all:", toolName);
+    const catchAllResult = resolveValue("*", toolName, config);
+    if (catchAllResult?.state === "deny") {
+      return {
+        block: true,
+        reason: catchAllResult.reason ?? `Permission gate: ${toolName} denied`,
+      };
+    }
+    if (catchAllResult?.state === "ask") {
+      return handleAsk("*", toolName, ctx);
+    }
+
+    return {}; // evaluated: catch-all allowed
+  });
+}
