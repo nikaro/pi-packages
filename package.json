@@ -5,6 +5,11 @@
   "description": "pi packages monorepo",
   "type": "module",
   "license": "MIT",
+  "pi": {
+    "extensions": [
+      "./packages/*/index.ts"
+    ]
+  },
   "scripts": {
     "check": "pnpm -r check",
     "lint": "biome check packages/",

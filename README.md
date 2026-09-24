@@ -9,11 +9,10 @@ Personal [Pi](https://pi.dev) packages monorepo.
 | [`pi-permission-gate`](packages/pi-permission-gate) | Minimal permissions gate with authorizer chain |
 | [`pi-permission-auto-review`](packages/pi-permission-auto-review) | Model-backed risk reviewer for permission asks |
 
-## Install
+The repository root is a meta-package: a single install loads the extensions of all packages below `packages/`.
 
 ```bash
-pi install git:git.karolak.fr/nicolas/pi-packages/packages/pi-permission-gate
-pi install git:git.karolak.fr/nicolas/pi-packages/packages/pi-permission-auto-review
+pi install git:git.karolak.fr/nicolas/pi-packages
 ```
 
 Or add to `~/.pi/agent/settings.json`:
@@ -21,11 +20,27 @@ Or add to `~/.pi/agent/settings.json`:
 ```json
 {
   "packages": [
-    "git:git.karolak.fr/nicolas/pi-packages/packages/pi-permission-gate",
-    "git:git.karolak.fr/nicolas/pi-packages/packages/pi-permission-auto-review"
+    "git:git.karolak.fr/nicolas/pi-packages"
   ]
 }
 ```
+
+### Loading individual extensions
+
+A project can load only some extensions by narrowing the entry in `.pi/settings.json`:
+
+```json
+{
+  "packages": [
+    {
+      "source": "git:git.karolak.fr/nicolas/pi-packages",
+      "extensions": ["packages/pi-permission-gate/index.ts"]
+    }
+  ]
+}
+```
+
+Filters accept `!path` to exclude and `[]` to load none. `pi config` toggles individual extensions interactively.
 
 ## Development
 

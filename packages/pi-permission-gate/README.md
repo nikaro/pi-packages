@@ -14,8 +14,11 @@ Replaces `@gotgenes/pi-permission-system` with a much simpler implementation.
 ## Install
 
 ```bash
-pi install git:git.karolak.fr/nicolas/pi-packages/packages/pi-permission-gate
+pi install git:git.karolak.fr/nicolas/pi-packages
 ```
+
+The repository root installs both extensions in the monorepo; see the
+[repository README](../../README.md) for loading a single extension via filters.
 
 ## Config
 
@@ -23,7 +26,7 @@ Create `~/.pi/agent/permissions.json`:
 
 ```json
 {
-  "$schema": "~/.pi/agent/npm/pi-permission-gate/schema.json",
+  "$schema": "~/.pi/agent/git/git.karolak.fr/nicolas/pi-packages/packages/pi-permission-gate/schema.json",
   "authorizerChain": ["auto-review"],
   "permission": {
     "*": "allow",
