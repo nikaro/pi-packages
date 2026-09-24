@@ -231,14 +231,19 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
         return undefined;
       }
 
-      const segments = parseCommand(command);
+      const parsed = parseCommand(command);
       pgLog(
         "bash: segments=",
-        segments.map((s) => s.raw),
+        parsed.segments.map((s) => s.raw),
       );
-      let hasAsk = false;
+      // Unresolvable syntax (heredocs, unbalanced substitution) means the segment
+      // list may not cover everything bash would execute: force the ask path.
+      let hasAsk = parsed.unresolved.length > 0;
+      if (hasAsk) {
+        pgLog("bash: unresolved syntax, forcing ask:", parsed.unresolved);
+      }
 
-      for (const segment of segments) {
+      for (const segment of parsed.segments) {
         const result = resolveWithCatchAll("bash", segment.raw, config);
         pgLog(
           "bash resolve:",

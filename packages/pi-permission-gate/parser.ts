@@ -1,8 +1,19 @@
 /**
  * Parse a bash command string into segments for per-segment pattern matching.
  *
- * Splits on control operators: `&&`, `||`, `;`, `|`.
- * Respects single and double quotes.
+ * Splits on control operators: `&&`, `||`, `;`, `|`, `|&`, a single `&` (background),
+ * and unquoted newlines. Respects single and double quotes; an unquoted backslash
+ * escapes the next character, so `\;` or a line continuation never splits.
+ *
+ * Command substitution `$(...)`, backticks, and process substitution `<(...)`/`>(...)`
+ * are atomic within their segment — their content is a command list that is parsed
+ * recursively and whose segments are included in the output, so nested commands are
+ * evaluated too. `$((...))` arithmetic is an atomic literal (it executes nothing).
+ * Constructs the scanner cannot delimit (unbalanced regions, nesting beyond
+ * `MAX_DEPTH`) and heredocs (`<<`, whose body is data, not a command list) are
+ * reported in `unresolved`: callers must treat such commands as unclassifiable
+ * and never derive an allow verdict from them.
+ *
  * For each segment, extract the command word (first whitespace-delimited token).
  */
 
@@ -11,14 +22,93 @@ export interface Segment {
   commandWord: string;
 }
 
-function splitCommand(input: string): string[] {
-  const parts: string[] = [];
+export interface ParsedCommand {
+  segments: Segment[];
+  unresolved: string[];
+}
+
+/** Substitution nesting beyond this depth is reported unresolved instead of parsed. */
+const MAX_DEPTH = 8;
+
+/**
+ * Find the index of the character closing a substitution region, honoring quotes
+ * and backslash escapes. Paren regions close at the `)` balancing `depth`; backtick
+ * regions close at the next unescaped backtick. Quoted characters never delimit.
+ * Returns null when the region is unterminated.
+ */
+function findRegionEnd(
+  input: string,
+  start: number,
+  mode: "paren" | "backtick",
+  depth: number,
+): number | null {
+  let inSingle = false;
+  let inDouble = false;
+  for (let i = start; i < input.length; i++) {
+    const ch = input[i];
+    if (ch === "'" && !inDouble) {
+      inSingle = !inSingle;
+      continue;
+    }
+    if (ch === '"' && !inSingle) {
+      inDouble = !inDouble;
+      continue;
+    }
+    if (inSingle) continue;
+    if (ch === "\\") {
+      i++; // escaped character, inert for delimiting
+      continue;
+    }
+    if (inDouble) continue;
+    if (mode === "backtick") {
+      if (ch === "`") return i;
+      continue;
+    }
+    if (ch === "(") depth++;
+    else if (ch === ")") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return null;
+}
+
+/**
+ * Split `input` at one nesting level, pushing trimmed raw segments into `out`.
+ * Separators inside a substitution region never split at this level; the region
+ * text is kept verbatim in the outer segment while its content recurses, so the
+ * caller sees one flat segment list covering everything bash would execute.
+ */
+function collectSegments(
+  input: string,
+  depth: number,
+  out: string[],
+  unresolved: string[],
+): void {
+  if (depth > MAX_DEPTH) {
+    unresolved.push("max substitution depth");
+    const t = input.trim();
+    if (t) out.push(t);
+    return;
+  }
+
   let current = "";
   let inSingle = false;
   let inDouble = false;
+  let prevEscaped = false;
+  // Region contents recurse only after this level is fully split, so inner
+  // segments are emitted after the outer segment that contains them.
+  const regions: string[] = [];
+  const push = () => {
+    const t = current.trim();
+    if (t) out.push(t);
+    current = "";
+  };
 
   for (let i = 0; i < input.length; i++) {
     const ch = input[i];
+    const rest = input.slice(i);
+    prevEscaped = false;
 
     if (ch === "'" && !inDouble) {
       inSingle = !inSingle;
@@ -30,36 +120,129 @@ function splitCommand(input: string): string[] {
       current += ch;
       continue;
     }
+    if (inSingle) {
+      current += ch;
+      continue;
+    }
 
-    if (!inSingle && !inDouble) {
-      const rest = input.slice(i);
+    const unquoted = !inSingle && !inDouble;
+    // Substitution still executes inside double quotes.
+    const subActive = unquoted || inDouble;
+
+    if (subActive && ch === "\\") {
+      // Escaped character: never a region start or separator, keep verbatim.
+      current += ch;
+      prevEscaped = true;
+      if (i + 1 < input.length) current += input[++i];
+      continue;
+    }
+
+    if (subActive && ch === "$" && rest.startsWith("$((")) {
+      // Arithmetic expansion executes nothing: atomic literal, no recursion.
+      const end = findRegionEnd(input, i + 3, "paren", 2);
+      if (end === null) {
+        unresolved.push("unterminated $(( ))");
+        push();
+        return;
+      }
+      current += input.slice(i, end + 1);
+      i = end;
+      continue;
+    }
+    if (subActive && ch === "$" && rest.startsWith("$(")) {
+      const end = findRegionEnd(input, i + 2, "paren", 1);
+      if (end === null) {
+        unresolved.push("unterminated $( )");
+        push();
+        return;
+      }
+      current += input.slice(i, end + 1);
+      regions.push(input.slice(i + 2, end));
+      i = end;
+      continue;
+    }
+    if (subActive && ch === "`") {
+      const end = findRegionEnd(input, i + 1, "backtick", 0);
+      if (end === null) {
+        unresolved.push("unterminated backtick");
+        push();
+        return;
+      }
+      current += input.slice(i, end + 1);
+      regions.push(input.slice(i + 1, end));
+      i = end;
+      continue;
+    }
+
+    if (unquoted && (rest.startsWith("<(") || rest.startsWith(">("))) {
+      const end = findRegionEnd(input, i + 2, "paren", 1);
+      if (end === null) {
+        unresolved.push("unterminated process substitution");
+        push();
+        return;
+      }
+      current += input.slice(i, end + 1);
+      regions.push(input.slice(i + 2, end));
+      i = end;
+      continue;
+    }
+
+    if (unquoted && ch === "<" && rest.startsWith("<<")) {
+      if (rest.startsWith("<<<")) {
+        // Herestring: a single word, no splitting implications.
+        current += "<<<";
+        i += 2;
+        continue;
+      }
+      // Heredoc body is data (expanded for unquoted delimiters), not a command
+      // list: unclassifiable, reported to the caller.
+      unresolved.push("heredoc");
+      current += "<<";
+      i += 1;
+      continue;
+    }
+
+    if (unquoted) {
       if (rest.startsWith("&&")) {
-        parts.push(current);
-        current = "";
+        push();
         i += 1;
         continue;
       }
       if (rest.startsWith("||")) {
-        parts.push(current);
-        current = "";
+        push();
         i += 1;
         continue;
       }
-      if (ch === ";" || ch === "|") {
-        parts.push(current);
-        current = "";
+      if (ch === "|") {
+        push();
+        if (rest.startsWith("|&")) i += 1; // `|&` is one operator
         continue;
+      }
+      if (ch === ";" || ch === "\n") {
+        push();
+        continue;
+      }
+      if (ch === "&") {
+        // Background separator, unless part of a redirection (&> >& <&).
+        const prev = i > 0 ? input[i - 1] : "";
+        const isRedirect =
+          rest.startsWith("&>") ||
+          (prev === ">" && !prevEscaped) ||
+          (prev === "<" && !prevEscaped);
+        if (!isRedirect) {
+          push();
+          continue;
+        }
       }
     }
 
     current += ch;
   }
 
-  if (current.trim().length > 0) {
-    parts.push(current);
+  push();
+  for (const region of regions) {
+    collectSegments(region, depth + 1, out, unresolved);
   }
-
-  return parts.map((p) => p.trim()).filter(Boolean);
 }
 
 function extractCommandWord(segment: string): string {
@@ -70,10 +253,15 @@ function extractCommandWord(segment: string): string {
   return end === -1 ? trimmed : trimmed.slice(0, end);
 }
 
-export function parseCommand(input: string): Segment[] {
-  const rawSegments = splitCommand(input);
-  return rawSegments.map((raw) => ({
-    raw,
-    commandWord: extractCommandWord(raw),
-  }));
+export function parseCommand(input: string): ParsedCommand {
+  const raws: string[] = [];
+  const unresolved: string[] = [];
+  collectSegments(input, 0, raws, unresolved);
+  return {
+    segments: raws.map((raw) => ({
+      raw,
+      commandWord: extractCommandWord(raw),
+    })),
+    unresolved,
+  };
 }

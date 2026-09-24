@@ -68,6 +68,24 @@ Project-local overrides: `.pi/permissions.json` (applied on top of global, last-
 | `external_directory_read` | `read` tool outside the working directory |
 | `*` | Catch-all for any other tool |
 
+### Command parsing
+
+Bash commands are decomposed before matching:
+
+- **Separators**: `&&`, `||`, `;`, `|`, `|&`, a single `&` (background), and unquoted newlines
+  split the command into segments. Each segment is matched against the `bash` surface, and
+  a deny on any segment blocks the whole command. Redirections like `2>&1`, `&>`, `>&`, `<&`
+  are not separators.
+- **Substitution is evaluated, not trusted**: `$(...)`, backticks, and process substitution
+  `<(...)` / `>(...)` stay part of their segment, but their content is parsed recursively and
+  every resulting segment is matched too. `echo $(sudo rm x)` therefore hits `sudo *` even when
+  `echo *` is allowed. `$((...))` arithmetic is treated as an inert literal.
+- **Unclassifiable commands never allow**: heredocs (`<<`) and syntax the parser cannot fully
+  resolve (unbalanced substitution, nesting beyond 8 levels) force the ask path — the authorizer
+  chain and then UI confirmation — regardless of allow rules.
+- **Known limitation**: commands that execute other programs as arguments (e.g. `find -exec`,
+  `xargs`) run them within the allow-listed segment; allow-list those commands deliberately.
+
 ## Authorizer chain
 
 When a rule says `"ask"`, the gate iterates `authorizerChain` in order:
