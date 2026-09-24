@@ -8,6 +8,7 @@ Personal [Pi](https://pi.dev) packages monorepo.
 |---------|-------------|
 | [`pi-permission-gate`](packages/pi-permission-gate) | Minimal permissions gate with authorizer chain |
 | [`pi-permission-auto-review`](packages/pi-permission-auto-review) | Model-backed risk reviewer for permission asks |
+| [`pi-caffeinate`](packages/pi-caffeinate) | Keeps the computer awake while the agent is running |
 
 The repository root is a meta-package: a single install loads the extensions of all packages below `packages/`.
 
