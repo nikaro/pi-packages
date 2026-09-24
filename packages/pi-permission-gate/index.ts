@@ -167,12 +167,13 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     ctx: ExtensionContext,
     surface: string,
     value: string,
+    reason?: string,
   ): Promise<boolean> {
     if (!ctx.hasUI) return false;
     try {
       return await ctx.ui.confirm(
         `Permission gate: ${surface}`,
-        `${value}\n\nAllow this ${surface} action?`,
+        `${value}${reason ? `\n\n${reason}` : ""}\n\nAllow this ${surface} action?`,
       );
     } catch {
       return false;
@@ -183,6 +184,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     surface: string,
     value: string,
     ctx: ExtensionContext,
+    reason?: string,
   ): Promise<{ block?: boolean; reason?: string } | undefined> {
     setStatus(ctx, `Permission gate: asking ${surface}…`);
 
@@ -213,7 +215,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     }
 
     // All deferred — ask user
-    const ok = await askUser(ctx, surface, value);
+    const ok = await askUser(ctx, surface, value, reason);
     setStatus(ctx, undefined);
     if (ok) return {}; // user approved
     return { block: true, reason: `Permission gate: ${surface} rejected` };
@@ -239,6 +241,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
       // Unresolvable syntax (heredocs, unbalanced substitution) means the segment
       // list may not cover everything bash would execute: force the ask path.
       let hasAsk = parsed.unresolved.length > 0;
+      let askReason: string | undefined;
       if (hasAsk) {
         pgLog("bash: unresolved syntax, forcing ask:", parsed.unresolved);
       }
@@ -262,12 +265,13 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
         }
         if (result.state === "ask") {
           hasAsk = true;
+          askReason ??= result.reason;
         }
       }
 
       if (hasAsk) {
         pgLog("bash: hasAsk=true, entering handleAsk");
-        return handleAsk("bash", command, ctx);
+        return handleAsk("bash", command, ctx, askReason);
       }
 
       pgLog("bash: all segments allowed");
@@ -320,11 +324,16 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
           };
         }
         if (extResult?.state === "ask" || pathResult?.state === "ask") {
-          return handleAsk(extSurface, path, ctx);
+          return handleAsk(
+            extSurface,
+            path,
+            ctx,
+            (extResult?.state === "ask" ? extResult : pathResult)?.reason,
+          );
         }
       } else {
         if (pathResult?.state === "ask") {
-          return handleAsk("path", path, ctx);
+          return handleAsk("path", path, ctx, pathResult?.reason);
         }
       }
 
@@ -341,7 +350,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
       };
     }
     if (catchAllResult?.state === "ask") {
-      return handleAsk("*", toolName, ctx);
+      return handleAsk("*", toolName, ctx, catchAllResult.reason);
     }
 
     return {}; // evaluated: catch-all allowed
