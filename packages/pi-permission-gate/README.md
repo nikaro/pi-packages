@@ -58,6 +58,21 @@ Project-local overrides: `.pi/permissions.json` (applied on top of global, last-
 - **String values**: `"allow"`, `"deny"`, `"ask"`
 - **Object values** for deny with reason: `{ "action": "deny", "reason": "…" }`
 
+### Config validation
+
+The gate fails safe on config errors — every invalid value degrades to `"ask"`
+with a `console.error` warning naming the file, surface, and pattern:
+
+- Rule states must be `"allow"`, `"deny"`, or `"ask"`; typos (e.g. `"alow"`)
+  or other invalid values become `"ask"`
+- Surface values must be objects of rules; a string or other non-object value
+  makes that surface ask-all
+- A file that exists but cannot be parsed, or lacks a `permission` object, is
+  treated as broken: a broken **global** config makes every tool call require
+  confirmation until fixed (project configs are ignored in that state); a
+  broken **project** config is ignored while global rules still apply
+- A missing file is normal — the gate simply has no rules at that level
+
 ### Surfaces
 
 | Surface | Applies to |

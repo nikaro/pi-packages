@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { type CompiledPattern, compilePattern } from "./matcher.ts";
 import type {
+  AskWithReason,
+  DenyWithReason,
   PermissionConfig,
   PermissionState,
   PermissionValue,
@@ -18,36 +20,103 @@ export interface SurfaceRules {
   }[];
 }
 
-function normalizeValue(value: PermissionValue): ResolvedRule {
-  if (typeof value === "string") {
-    return { state: value, reason: undefined };
-  }
-  return { state: value.action, reason: value.reason };
+const VALID_STATES = new Set<string>(["allow", "deny", "ask"]);
+
+// Sentinel returned by loadRawConfig for a file that exists but cannot be
+// used; callers degrade to the fail-safe (ask) instead of an empty config.
+const BROKEN = Symbol("permission-gate-broken-config");
+type RawConfig = PermissionConfig | typeof BROKEN | undefined;
+
+// Broken global config: every surface asks. The path tools return early and
+// never consult the "*" catch-all surface (see index.ts), so the path surfaces
+// must be listed explicitly for read/write/edit to end up on the ask path.
+const ASK_ALL_FLOOR: Record<string, Record<string, PermissionValue>> = {
+  "*": { "*": "ask" },
+  path: { "*": "ask" },
+  external_directory: { "*": "ask" },
+  external_directory_read: { "*": "ask" },
+};
+
+function warnConfig(source: string, message: string): void {
+  console.error(`[permission-gate] ${source}: ${message}`);
 }
 
-function loadRawConfig(path: string): PermissionConfig | undefined {
+function normalizeValue(
+  value: PermissionValue,
+  source: string,
+  surface: string,
+  pattern: string,
+): ResolvedRule {
+  let state: unknown;
+  let reason: string | undefined;
+  if (typeof value === "string") {
+    state = value;
+  } else if (typeof value === "object" && value !== null && "action" in value) {
+    const action = value as DenyWithReason | AskWithReason;
+    state = action.action;
+    reason = action.reason;
+  } else {
+    warnConfig(
+      source,
+      `surface "${surface}", pattern "${pattern}": invalid rule value ${JSON.stringify(value)}, treating as ask`,
+    );
+    return { state: "ask" };
+  }
+  if (typeof state !== "string" || !VALID_STATES.has(state)) {
+    warnConfig(
+      source,
+      `surface "${surface}", pattern "${pattern}": invalid state ${JSON.stringify(state)}, treating as ask`,
+    );
+    return { state: "ask" };
+  }
+  return { state: state as PermissionState, reason };
+}
+
+function loadRawConfig(path: string): RawConfig {
+  if (!existsSync(path)) return undefined;
   try {
-    if (!existsSync(path)) return undefined;
-    const raw = JSON.parse(readFileSync(path, "utf8")) as unknown;
-    if (typeof raw !== "object" || raw === null || !("permission" in raw))
-      return undefined;
+    const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (typeof raw !== "object" || raw === null || !("permission" in raw)) {
+      warnConfig(
+        path,
+        'config must be an object with a "permission" key; ignoring file',
+      );
+      return BROKEN;
+    }
     const r = raw as Record<string, unknown>;
-    if (typeof r.permission !== "object" || r.permission === null)
-      return undefined;
+    if (typeof r.permission !== "object" || r.permission === null) {
+      warnConfig(path, '"permission" must be an object; ignoring file');
+      return BROKEN;
+    }
     return r as unknown as PermissionConfig;
-  } catch {
-    return undefined;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    warnConfig(path, `failed to load (${message}); ignoring file`);
+    return BROKEN;
   }
 }
 
 function flattenSurface(
   surface: string,
   rules: Record<string, PermissionValue>,
+  source: string,
 ): SurfaceRules {
+  if (typeof rules !== "object" || rules === null || Array.isArray(rules)) {
+    warnConfig(
+      source,
+      `surface "${surface}": expected an object of rules, got ${typeof rules}; surface is ask-all until fixed`,
+    );
+    return {
+      surface,
+      rules: [
+        { pattern: compilePattern("*"), state: "ask", reason: undefined },
+      ],
+    };
+  }
   const flattened: SurfaceRules["rules"] = [];
   for (const [pattern, value] of Object.entries(rules)) {
     const compiled = compilePattern(pattern);
-    const normalized = normalizeValue(value);
+    const normalized = normalizeValue(value, source, surface, pattern);
     flattened.push({
       pattern: compiled,
       state: normalized.state,
@@ -65,18 +134,20 @@ export interface ResolvedConfig {
 function mergeSurfaces(
   global: Record<string, Record<string, PermissionValue>>,
   project: Record<string, Record<string, PermissionValue>>,
+  globalSource: string,
+  projectSource: string,
 ): Map<string, SurfaceRules> {
   const result = new Map<string, SurfaceRules>();
 
   // Global first
   for (const [surface, rules] of Object.entries(global)) {
-    result.set(surface, flattenSurface(surface, rules));
+    result.set(surface, flattenSurface(surface, rules, globalSource));
   }
 
   // Project overlays: concatenate rules so project rules win on last-match
   for (const [surface, rules] of Object.entries(project)) {
     const existing = result.get(surface);
-    const flattened = flattenSurface(surface, rules);
+    const flattened = flattenSurface(surface, rules, projectSource);
     if (existing) {
       existing.rules.push(...flattened.rules);
     } else {
@@ -87,6 +158,22 @@ function mergeSurfaces(
   return result;
 }
 
+function sanitizeChain(raw: unknown, source: string): string[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) {
+    warnConfig(source, "authorizerChain must be an array of names; ignoring");
+    return [];
+  }
+  return raw.filter((entry): entry is string => {
+    if (typeof entry === "string") return true;
+    warnConfig(
+      source,
+      `authorizerChain: dropping non-string entry ${JSON.stringify(entry)}`,
+    );
+    return false;
+  });
+}
+
 export function loadConfig(
   cwd: string,
   isProjectTrusted: boolean,
@@ -95,17 +182,46 @@ export function loadConfig(
   const globalPath = join(agentDir ?? getAgentDir(), "permissions.json");
   const global = loadRawConfig(globalPath);
 
-  let project: PermissionConfig | undefined;
-  if (isProjectTrusted) {
-    const projectPath = join(cwd, CONFIG_DIR_NAME, "permissions.json");
-    project = loadRawConfig(projectPath);
+  if (global === BROKEN) {
+    // The base of the permission stack is unusable, so project rules must not
+    // be in a position to allow: degrade to ask-everything until it is fixed.
+    warnConfig(
+      globalPath,
+      "all tool calls will require confirmation until the config is fixed; project config ignored",
+    );
+    return {
+      authorizerChain: [],
+      surfaces: mergeSurfaces(ASK_ALL_FLOOR, {}, globalPath, globalPath),
+    };
   }
 
-  const globalPermission = global?.permission ?? {};
-  const projectPermission = project?.permission ?? {};
+  let project: RawConfig;
+  let projectPath = "";
+  if (isProjectTrusted) {
+    projectPath = join(cwd, CONFIG_DIR_NAME, "permissions.json");
+    project = loadRawConfig(projectPath);
+  }
+  if (project === BROKEN) {
+    warnConfig(projectPath, "project config is broken; ignoring project rules");
+  }
+
+  const projectPermission =
+    project !== undefined && project !== BROKEN ? project.permission : {};
+
+  const authorizerChain =
+    project !== undefined &&
+    project !== BROKEN &&
+    project.authorizerChain !== undefined
+      ? sanitizeChain(project.authorizerChain, projectPath)
+      : sanitizeChain(global?.authorizerChain, globalPath);
 
   return {
-    authorizerChain: project?.authorizerChain ?? global?.authorizerChain ?? [],
-    surfaces: mergeSurfaces(globalPermission, projectPermission),
+    authorizerChain,
+    surfaces: mergeSurfaces(
+      global?.permission ?? {},
+      projectPermission,
+      globalPath,
+      projectPath,
+    ),
   };
 }
