@@ -77,10 +77,7 @@ function loadRawConfig(path: string): RawConfig {
   try {
     const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
     if (typeof raw !== "object" || raw === null || !("permission" in raw)) {
-      warnConfig(
-        path,
-        'config must be an object with a "permission" key; ignoring file',
-      );
+      warnConfig(path, 'config must be an object with a "permission" key; ignoring file');
       return BROKEN;
     }
     const r = raw as Record<string, unknown>;
@@ -108,9 +105,7 @@ function flattenSurface(
     );
     return {
       surface,
-      rules: [
-        { pattern: compilePattern("*"), state: "ask", reason: undefined },
-      ],
+      rules: [{ pattern: compilePattern("*"), state: "ask", reason: undefined }],
     };
   }
   const flattened: SurfaceRules["rules"] = [];
@@ -166,10 +161,7 @@ function sanitizeChain(raw: unknown, source: string): string[] {
   }
   return raw.filter((entry): entry is string => {
     if (typeof entry === "string") return true;
-    warnConfig(
-      source,
-      `authorizerChain: dropping non-string entry ${JSON.stringify(entry)}`,
-    );
+    warnConfig(source, `authorizerChain: dropping non-string entry ${JSON.stringify(entry)}`);
     return false;
   });
 }
@@ -205,23 +197,15 @@ export function loadConfig(
     warnConfig(projectPath, "project config is broken; ignoring project rules");
   }
 
-  const projectPermission =
-    project !== undefined && project !== BROKEN ? project.permission : {};
+  const projectPermission = project !== undefined && project !== BROKEN ? project.permission : {};
 
   const authorizerChain =
-    project !== undefined &&
-    project !== BROKEN &&
-    project.authorizerChain !== undefined
+    project !== undefined && project !== BROKEN && project.authorizerChain !== undefined
       ? sanitizeChain(project.authorizerChain, projectPath)
       : sanitizeChain(global?.authorizerChain, globalPath);
 
   return {
     authorizerChain,
-    surfaces: mergeSurfaces(
-      global?.permission ?? {},
-      projectPermission,
-      globalPath,
-      projectPath,
-    ),
+    surfaces: mergeSurfaces(global?.permission ?? {}, projectPermission, globalPath, projectPath),
   };
 }

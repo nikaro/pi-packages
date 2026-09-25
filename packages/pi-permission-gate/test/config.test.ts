@@ -26,9 +26,7 @@ function captureWarns<T>(fn: () => T): { result: T; warns: string[] } {
 describe("loadConfig", () => {
   it("returns empty config when no files exist", () => {
     rmSync(TMP_DIR, { recursive: true, force: true });
-    const { result: config, warns } = captureWarns(() =>
-      loadConfig(TMP_DIR, false, TMP_DIR),
-    );
+    const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
     assert.deepStrictEqual(config.authorizerChain, []);
     assert.strictEqual(config.surfaces.size, 0);
     assert.strictEqual(warns.length, 0);
@@ -107,25 +105,15 @@ describe("loadConfig fail-safe", () => {
     writeFileSync(GLOBAL_CONFIG, "{not json");
     // A valid project config must not be trusted while the global file is broken
     mkdirSync(PROJECT_DIR, { recursive: true });
-    writeFileSync(
-      PROJECT_CONFIG,
-      JSON.stringify({ permission: { bash: { "*": "allow" } } }),
-    );
+    writeFileSync(PROJECT_CONFIG, JSON.stringify({ permission: { bash: { "*": "allow" } } }));
 
-    const { result: config, warns } = captureWarns(() =>
-      loadConfig(TMP_DIR, true, TMP_DIR),
-    );
+    const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, true, TMP_DIR));
 
     assert.ok(warns.some((w) => w.includes(GLOBAL_CONFIG)));
     // Ask-all floor covers the catch-all surface and the path tools (which
     // never consult the catch-all in index.ts); bash falls to the catch-all.
     assert.strictEqual(config.surfaces.get("bash"), undefined);
-    for (const surface of [
-      "*",
-      "path",
-      "external_directory",
-      "external_directory_read",
-    ]) {
+    for (const surface of ["*", "path", "external_directory", "external_directory_read"]) {
       const rules = config.surfaces.get(surface)!.rules;
       assert.strictEqual(rules.length, 1, surface);
       assert.strictEqual(rules[0].pattern.raw, "*", surface);
@@ -143,9 +131,7 @@ describe("loadConfig fail-safe", () => {
     mkdirSync(TMP_DIR, { recursive: true });
     writeFileSync(GLOBAL_CONFIG, JSON.stringify({ permission: "allow" }));
 
-    const { result: config, warns } = captureWarns(() =>
-      loadConfig(TMP_DIR, false, TMP_DIR),
-    );
+    const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
 
     assert.ok(warns.length > 0);
     assert.strictEqual(config.surfaces.get("path")!.rules[0].state, "ask");
@@ -165,9 +151,7 @@ describe("loadConfig fail-safe", () => {
       }),
     );
 
-    const { result: config, warns } = captureWarns(() =>
-      loadConfig(TMP_DIR, false, TMP_DIR),
-    );
+    const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
 
     const rules = config.surfaces.get("bash")!.rules;
     assert.strictEqual(rules.length, 3);
@@ -186,14 +170,9 @@ describe("loadConfig fail-safe", () => {
   it("treats invalid rule values as ask", () => {
     rmSync(TMP_DIR, { recursive: true, force: true });
     mkdirSync(TMP_DIR, { recursive: true });
-    writeFileSync(
-      GLOBAL_CONFIG,
-      JSON.stringify({ permission: { bash: { ls: 42 } } }),
-    );
+    writeFileSync(GLOBAL_CONFIG, JSON.stringify({ permission: { bash: { ls: 42 } } }));
 
-    const { result: config } = captureWarns(() =>
-      loadConfig(TMP_DIR, false, TMP_DIR),
-    );
+    const { result: config } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
 
     const rules = config.surfaces.get("bash")!.rules;
     assert.strictEqual(rules.length, 1);
@@ -210,9 +189,7 @@ describe("loadConfig fail-safe", () => {
       JSON.stringify({ permission: { bash: "allow", path: { "*": "ask" } } }),
     );
 
-    const { result: config } = captureWarns(() =>
-      loadConfig(TMP_DIR, false, TMP_DIR),
-    );
+    const { result: config } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
 
     const bash = config.surfaces.get("bash")!.rules;
     assert.strictEqual(bash.length, 1);
@@ -235,9 +212,7 @@ describe("loadConfig fail-safe", () => {
     mkdirSync(PROJECT_DIR, { recursive: true });
     writeFileSync(PROJECT_CONFIG, "{broken");
 
-    const { result: config, warns } = captureWarns(() =>
-      loadConfig(TMP_DIR, true, TMP_DIR),
-    );
+    const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, true, TMP_DIR));
 
     assert.ok(warns.some((w) => w.includes(PROJECT_CONFIG)));
     const bash = config.surfaces.get("bash")!.rules;
@@ -259,9 +234,7 @@ describe("loadConfig fail-safe", () => {
       }),
     );
 
-    const { result: config } = captureWarns(() =>
-      loadConfig(TMP_DIR, false, TMP_DIR),
-    );
+    const { result: config } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
 
     assert.deepStrictEqual(config.authorizerChain, ["auto-review"]);
 

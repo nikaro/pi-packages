@@ -78,13 +78,13 @@ with a `console.error` warning naming the file, surface, and pattern:
 
 ### Surfaces
 
-| Surface | Applies to |
-|---------|-----------|
-| `bash` | Bash tool commands (parsed into segments for compound commands) |
-| `path` | `read`, `write`, `edit` tools within the working directory |
-| `external_directory` | `write`, `edit` tools outside the working directory |
-| `external_directory_read` | `read` tool outside the working directory |
-| `*` | Catch-all for any other tool |
+| Surface                   | Applies to                                                      |
+| ------------------------- | --------------------------------------------------------------- |
+| `bash`                    | Bash tool commands (parsed into segments for compound commands) |
+| `path`                    | `read`, `write`, `edit` tools within the working directory      |
+| `external_directory`      | `write`, `edit` tools outside the working directory             |
+| `external_directory_read` | `read` tool outside the working directory                       |
+| `*`                       | Catch-all for any other tool                                    |
 
 ### Command parsing
 
@@ -107,6 +107,7 @@ Bash commands are decomposed before matching:
 ## Authorizer chain
 
 When a rule says `"ask"`, the gate iterates `authorizerChain` in order:
+
 - First non-defer verdict wins (`allow` or `deny`)
 - If all defer or chain is empty, falls back to the UI prompt
 

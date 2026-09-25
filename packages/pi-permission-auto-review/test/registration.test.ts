@@ -1,9 +1,6 @@
 import assert from "node:assert";
 import { before, describe, it } from "node:test";
-import type {
-  ExtensionAPI,
-  ExtensionContext,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 declare module "node:test" {
   export function before(fn: () => void, options?: { timeout?: number }): void;
@@ -11,9 +8,7 @@ declare module "node:test" {
 
 describe("auto-review registration", () => {
   const events = new Map<string, Array<(data: unknown) => void>>();
-  let registered:
-    | { name: string; fn: (details: unknown, log: unknown) => unknown }
-    | undefined;
+  let registered: { name: string; fn: (details: unknown, log: unknown) => unknown } | undefined;
 
   const mockApi: ExtensionAPI = {
     on: () => {},
@@ -54,10 +49,7 @@ describe("auto-review registration", () => {
 
     handlers[0]!({
       sessionId: "test",
-      registerAuthorizer: (
-        name: string,
-        fn: (details: unknown, log: unknown) => unknown,
-      ) => {
+      registerAuthorizer: (name: string, fn: (details: unknown, log: unknown) => unknown) => {
         registered = { name, fn };
         return () => {};
       },
@@ -83,10 +75,7 @@ describe("auto-review registration", () => {
     // Gate calls authorizer with 2 args: (details, log)
     // The old buggy signature expected 3: (details, _query, log)
     // This test verifies the fix: log is actually usable
-    const result = registered!.fn(
-      { surface: "bash", value: "echo hello" },
-      log,
-    );
+    const result = registered!.fn({ surface: "bash", value: "echo hello" }, log);
 
     // doAuthorize calls log.review() on the defer path (model is undefined).
     // With the old 3-arg signature, log would be undefined and this threw.

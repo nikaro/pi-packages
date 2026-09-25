@@ -1,13 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import process from "node:process";
-import type {
-  ExtensionAPI,
-  ExtensionContext,
-} from "@earendil-works/pi-coding-agent";
-import {
-  startInhibitorProcess,
-  stopInhibitorProcess,
-} from "./inhibitor-process.ts";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { startInhibitorProcess, stopInhibitorProcess } from "./inhibitor-process.ts";
 import {
   currentMode,
   formatMode,
@@ -31,10 +25,7 @@ export default function caffeinate(pi: ExtensionAPI) {
   }
 
   function updateStatus() {
-    sessionCtx?.ui.setStatus(
-      STATUS_KEY,
-      child ? `☕ ${formatMode(currentMode())}` : undefined,
-    );
+    sessionCtx?.ui.setStatus(STATUS_KEY, child ? `☕ ${formatMode(currentMode())}` : undefined);
   }
 
   function start() {
@@ -42,9 +33,7 @@ export default function caffeinate(pi: ExtensionAPI) {
     warned = undefined;
     command = getInhibitorCommand(currentMode());
     if (!command) {
-      warnOnce(
-        `pi-caffeinate: no supported sleep inhibitor on ${process.platform}.`,
-      );
+      warnOnce(`pi-caffeinate: no supported sleep inhibitor on ${process.platform}.`);
       return;
     }
     const deactivate = (message: string) => {
@@ -63,9 +52,7 @@ export default function caffeinate(pi: ExtensionAPI) {
     } catch (error) {
       child = undefined;
       command = undefined;
-      warnOnce(
-        `pi-caffeinate: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      warnOnce(`pi-caffeinate: ${error instanceof Error ? error.message : String(error)}`);
     }
     updateStatus();
   }

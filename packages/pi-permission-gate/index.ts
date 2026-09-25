@@ -1,8 +1,5 @@
 import { isAbsolute, resolve } from "node:path";
-import type {
-  ExtensionAPI,
-  ExtensionContext,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { type AskChoice, AskDialog } from "./ask-dialog.ts";
 import { loadConfig, type ResolvedConfig } from "./config.ts";
@@ -17,9 +14,7 @@ import type {
 import { PERMISSION_GATE_READY } from "./types.ts";
 
 const STATUS_KEY = "pi-permission-gate";
-const DEBUG =
-  process.env.PI_PERMISSION_DEBUG === "1" ||
-  process.env.PI_PERMISSION_DEBUG === "true";
+const DEBUG = process.env.PI_PERMISSION_DEBUG === "1" || process.env.PI_PERMISSION_DEBUG === "true";
 function pgLog(...args: unknown[]): void {
   if (!DEBUG) return;
   const ts = new Date().toISOString();
@@ -53,9 +48,7 @@ function resolveValue(
   const rules = config.surfaces.get(surface)?.rules;
   if (!rules) return undefined;
 
-  let lastMatch:
-    | { state: "allow" | "deny" | "ask"; reason?: string }
-    | undefined;
+  let lastMatch: { state: "allow" | "deny" | "ask"; reason?: string } | undefined;
   for (const rule of rules) {
     if (matchPattern(rule.pattern, value)) {
       lastMatch = { state: rule.state, reason: rule.reason };
@@ -75,10 +68,7 @@ function resolveWithCatchAll(
   return catchAll ?? { state: "ask" };
 }
 
-function setStatus(
-  ctx: ExtensionContext | undefined,
-  text: string | undefined,
-): void {
+function setStatus(ctx: ExtensionContext | undefined, text: string | undefined): void {
   if (!ctx?.hasUI) return;
   try {
     ctx.ui.setStatus?.(STATUS_KEY, text);
@@ -129,15 +119,9 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     value: string,
     log: AuthorizerLog,
   ): Promise<AuthorizerVerdict | undefined> {
-    pgLog(
-      "runChain:",
-      surface,
-      value,
-      "chain=",
-      config.authorizerChain,
-      "registered=",
-      [...authorizers.keys()],
-    );
+    pgLog("runChain:", surface, value, "chain=", config.authorizerChain, "registered=", [
+      ...authorizers.keys(),
+    ]);
     for (const name of config.authorizerChain) {
       const authorizer = authorizers.get(name);
       if (!authorizer) {
@@ -172,30 +156,27 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
   ): Promise<{ ok: boolean; reason?: string }> {
     if (!ctx.hasUI) return { ok: false, reason: "non-interactive session" };
     try {
-      let choice: AskChoice | string | undefined;
+      let choice: string | undefined;
       if (ctx.mode === "tui") {
         // Custom dialog: pi's selector paints its whole title bold, which is
         // what made the ask render bold wall-to-wall
         choice = await ctx.ui.custom<AskChoice | undefined>(
           (tui, theme, _keybindings, done) =>
-            new AskDialog(theme, { surface, value, reason }, done, () =>
-              tui.requestRender(),
-            ),
+            new AskDialog(theme, { surface, value, reason }, done, () => tui.requestRender()),
           { overlay: false },
         );
       } else {
         const message = `${value}${reason ? `\n\n${reason}` : ""}\n\nAllow this ${surface} action?`;
-        choice = await ctx.ui.select(
-          `Permission gate: ${surface}\n${message}`,
-          ["Allow", "Deny", "Deny with reason…"],
-        );
+        choice = await ctx.ui.select(`Permission gate: ${surface}\n${message}`, [
+          "Allow",
+          "Deny",
+          "Deny with reason…",
+        ]);
       }
       if (choice === "allow") return { ok: true };
       if (choice !== "deny-reason") return { ok: false };
       // Dismissing the reason input means "no explanation", not cancelling the denial
-      const why = (
-        await ctx.ui.input("Reason (empty = no explanation)")
-      )?.trim();
+      const why = (await ctx.ui.input("Reason (empty = no explanation)"))?.trim();
       return { ok: false, reason: why || undefined };
     } catch {
       return { ok: false };
@@ -230,8 +211,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
       if (chainResult.kind === "deny") {
         return {
           block: true,
-          reason:
-            chainResult.reason ?? `Permission gate: ${surface} denied by chain`,
+          reason: chainResult.reason ?? `Permission gate: ${surface} denied by chain`,
         };
       }
     }
@@ -275,13 +255,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
 
       for (const segment of parsed.segments) {
         const result = resolveWithCatchAll("bash", segment.raw, config);
-        pgLog(
-          "bash resolve:",
-          segment.raw,
-          "→",
-          result.state,
-          result.reason ?? "",
-        );
+        pgLog("bash resolve:", segment.raw, "→", result.state, result.reason ?? "");
 
         if (result.state === "deny") {
           setStatus(ctx, `Permission gate: bash denied`);
@@ -332,9 +306,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
 
       // Check external_directory surfaces for paths outside cwd
       const isRead = toolName === "read";
-      const extSurface = isRead
-        ? "external_directory_read"
-        : "external_directory";
+      const extSurface = isRead ? "external_directory_read" : "external_directory";
 
       if (isExternalPath(path, ctx.cwd)) {
         // Try the read/write-specific surface first

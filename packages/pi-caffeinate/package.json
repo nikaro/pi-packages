@@ -2,38 +2,37 @@
   "name": "pi-caffeinate",
   "version": "0.1.0",
   "description": "Keeps the computer awake while the pi agent is running",
-  "type": "module",
-  "license": "MIT",
   "keywords": [
-    "pi-package",
-    "pi-extension",
-    "caffeinate",
     "awake",
+    "caffeinate",
+    "pi-extension",
+    "pi-package",
     "sleep"
   ],
+  "license": "MIT",
   "files": [
     "*.ts",
     "README.md",
     "LICENSE"
   ],
+  "type": "module",
   "exports": {
     ".": "./index.ts"
-  },
-  "pi": {
-    "extensions": [
-      "./index.ts"
-    ]
   },
   "scripts": {
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "node --experimental-strip-types --test test/*.test.ts"
   },
+  "devDependencies": {
+    "@types/node": "^26.6.1",
+    "typescript": "^6.0.3"
+  },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*"
   },
-  "devDependencies": {
-    "@biomejs/biome": "^2.5.14",
-    "@types/node": "^26.6.1",
-    "typescript": "^6.0.3"
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
   }
 }

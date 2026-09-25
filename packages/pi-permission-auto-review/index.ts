@@ -1,19 +1,10 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
-import type {
-  ExtensionAPI,
-  ExtensionContext,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { doAuthorize } from "./review.ts";
-import type {
-  AuthorizerLog,
-  AuthorizerVerdict,
-  PromptPermissionDetails,
-} from "./types.ts";
+import type { AuthorizerLog, AuthorizerVerdict, PromptPermissionDetails } from "./types.ts";
 
 const PERMISSION_GATE_READY = "permission-gate:ready";
-const DEBUG =
-  process.env.PI_PERMISSION_DEBUG === "1" ||
-  process.env.PI_PERMISSION_DEBUG === "true";
+const DEBUG = process.env.PI_PERMISSION_DEBUG === "1" || process.env.PI_PERMISSION_DEBUG === "true";
 function arLog(...args: unknown[]): void {
   if (!DEBUG) return;
   const ts = new Date().toISOString();
@@ -80,10 +71,7 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
       arLog("PERMISSION_GATE_READY: no registerAuthorizer");
       return;
     }
-    const authorize = (
-      details: PromptPermissionDetails,
-      log: AuthorizerLog,
-    ) => {
+    const authorize = (details: PromptPermissionDetails, log: AuthorizerLog) => {
       arLog("authorize called:", details.surface, details.value);
       return doAuthorize(
         details,
@@ -98,10 +86,7 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
           return v;
         })
         .catch((err) => {
-          arLog(
-            "authorize threw:",
-            err instanceof Error ? err.message : String(err),
-          );
+          arLog("authorize threw:", err instanceof Error ? err.message : String(err));
           throw err;
         });
     };

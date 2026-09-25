@@ -19,9 +19,7 @@ function fakeModel(): Model<any> {
   return { provider: "test", id: "test-model" } as any;
 }
 
-function fakeDetails(
-  overrides: Partial<PromptPermissionDetails> = {},
-): PromptPermissionDetails {
+function fakeDetails(overrides: Partial<PromptPermissionDetails> = {}): PromptPermissionDetails {
   return {
     requestId: "req-1",
     source: "tool_call",
@@ -33,8 +31,7 @@ function fakeDetails(
 function fakeLog(): AuthorizerLog & {
   entries: Array<{ event: string; details?: Record<string, unknown> }>;
 } {
-  const entries: Array<{ event: string; details?: Record<string, unknown> }> =
-    [];
+  const entries: Array<{ event: string; details?: Record<string, unknown> }> = [];
   return {
     review(event, details) {
       entries.push({ event, details });
@@ -57,9 +54,7 @@ describe("parseVerdict", () => {
   });
 
   it("parses deny", () => {
-    const v = parseVerdict(
-      '{"outcome":"deny","risk":"high","rationale":"dangerous"}',
-    );
+    const v = parseVerdict('{"outcome":"deny","risk":"high","rationale":"dangerous"}');
     assert.deepStrictEqual(v, {
       outcome: "deny",
       risk: "high",
@@ -68,9 +63,7 @@ describe("parseVerdict", () => {
   });
 
   it("parses defer", () => {
-    const v = parseVerdict(
-      '{"outcome":"defer","risk":"medium","rationale":"unclear"}',
-    );
+    const v = parseVerdict('{"outcome":"defer","risk":"medium","rationale":"unclear"}');
     assert.deepStrictEqual(v, {
       outcome: "defer",
       risk: "medium",
@@ -83,9 +76,7 @@ describe("parseVerdict", () => {
   });
 
   it("ignores extra fields", () => {
-    const v = parseVerdict(
-      '{"outcome":"allow","risk":"low","rationale":"ok","extra":"x"}',
-    );
+    const v = parseVerdict('{"outcome":"allow","risk":"low","rationale":"ok","extra":"x"}');
     assert.deepStrictEqual(v, {
       outcome: "allow",
       risk: "low",
@@ -94,10 +85,7 @@ describe("parseVerdict", () => {
   });
 
   it("rejects missing fields", () => {
-    assert.strictEqual(
-      parseVerdict('{"outcome":"allow","risk":"low"}'),
-      undefined,
-    );
+    assert.strictEqual(parseVerdict('{"outcome":"allow","risk":"low"}'), undefined);
   });
 
   it("rejects allow + critical", () => {
@@ -115,9 +103,7 @@ describe("parseVerdict", () => {
   });
 
   it("normalizes invalid risk to medium for defer", () => {
-    const v = parseVerdict(
-      '{"outcome":"defer","risk":"ambiguous","rationale":"unclear"}',
-    );
+    const v = parseVerdict('{"outcome":"defer","risk":"ambiguous","rationale":"unclear"}');
     assert.deepStrictEqual(v, {
       outcome: "defer",
       risk: "medium",
@@ -126,26 +112,19 @@ describe("parseVerdict", () => {
   });
 
   it("rejects empty rationale", () => {
-    assert.strictEqual(
-      parseVerdict('{"outcome":"allow","risk":"low","rationale":""}'),
-      undefined,
-    );
+    assert.strictEqual(parseVerdict('{"outcome":"allow","risk":"low","rationale":""}'), undefined);
   });
 
   it("rejects long rationale", () => {
     const rationale = "x".repeat(601);
     assert.strictEqual(
-      parseVerdict(
-        `{"outcome":"allow","risk":"low","rationale":"${rationale}"}`,
-      ),
+      parseVerdict(`{"outcome":"allow","risk":"low","rationale":"${rationale}"}`),
       undefined,
     );
   });
 
   it("extracts JSON from markdown fence", () => {
-    const v = parseVerdict(
-      '```json\n{"outcome":"allow","risk":"low","rationale":"ok"}\n```',
-    );
+    const v = parseVerdict('```json\n{"outcome":"allow","risk":"low","rationale":"ok"}\n```');
     assert.deepStrictEqual(v, {
       outcome: "allow",
       risk: "low",
@@ -165,10 +144,7 @@ describe("parseVerdict", () => {
   });
 
   it("rejects truncated JSON", () => {
-    assert.strictEqual(
-      parseVerdict('{"outcome":"allow","risk":"low"}'),
-      undefined,
-    );
+    assert.strictEqual(parseVerdict('{"outcome":"allow","risk":"low"}'), undefined);
   });
 });
 
@@ -223,12 +199,7 @@ describe("extractValue", () => {
 
 describe("buildPrompt", () => {
   it("includes surface and value labels", () => {
-    const p = buildPrompt(
-      "external_directory",
-      "/tmp",
-      "/home/user",
-      "read logs",
-    );
+    const p = buildPrompt("external_directory", "/tmp", "/home/user", "read logs");
     assert(p.systemPrompt.includes("Policy:"));
     assert(p.userMessage.includes("Surface: external_directory"));
     assert(p.userMessage.includes("Value: /tmp"));
@@ -265,17 +236,8 @@ describe("buildPrompt", () => {
 describe("reviewWithModel", () => {
   it("returns allow when model says allow", async () => {
     const completeFn = async () =>
-      fakeAssistantMessage(
-        '{"outcome":"allow","risk":"low","rationale":"safe"}',
-      );
-    const result = await reviewWithModel(
-      fakeModel(),
-      "bash",
-      "ls",
-      "/",
-      "",
-      completeFn,
-    );
+      fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"safe"}');
+    const result = await reviewWithModel(fakeModel(), "bash", "ls", "/", "", completeFn);
     assert.strictEqual(result.verdict.kind, "allow");
     assert.strictEqual(result.deferReason, undefined);
     assert(result.latencyMs >= 0);
@@ -283,50 +245,23 @@ describe("reviewWithModel", () => {
 
   it("returns deny when model says deny", async () => {
     const completeFn = async () =>
-      fakeAssistantMessage(
-        '{"outcome":"deny","risk":"high","rationale":"dangerous"}',
-      );
-    const result = await reviewWithModel(
-      fakeModel(),
-      "bash",
-      "rm -rf /",
-      "/",
-      "",
-      completeFn,
-    );
+      fakeAssistantMessage('{"outcome":"deny","risk":"high","rationale":"dangerous"}');
+    const result = await reviewWithModel(fakeModel(), "bash", "rm -rf /", "/", "", completeFn);
     assert.strictEqual(result.verdict.kind, "deny");
-    assert.ok(
-      "reason" in result.verdict && result.verdict.reason === "dangerous",
-    );
+    assert.ok("reason" in result.verdict && result.verdict.reason === "dangerous");
   });
 
   it("returns defer when model says defer", async () => {
     const completeFn = async () =>
-      fakeAssistantMessage(
-        '{"outcome":"defer","risk":"medium","rationale":"unclear"}',
-      );
-    const result = await reviewWithModel(
-      fakeModel(),
-      "bash",
-      "some-cmd",
-      "/",
-      "",
-      completeFn,
-    );
+      fakeAssistantMessage('{"outcome":"defer","risk":"medium","rationale":"unclear"}');
+    const result = await reviewWithModel(fakeModel(), "bash", "some-cmd", "/", "", completeFn);
     assert.strictEqual(result.verdict.kind, "defer");
     assert.strictEqual(result.deferReason, "non-allow-verdict");
   });
 
   it("returns defer on invalid JSON", async () => {
     const completeFn = async () => fakeAssistantMessage("not json");
-    const result = await reviewWithModel(
-      fakeModel(),
-      "bash",
-      "cmd",
-      "/",
-      "",
-      completeFn,
-    );
+    const result = await reviewWithModel(fakeModel(), "bash", "cmd", "/", "", completeFn);
     assert.strictEqual(result.verdict.kind, "defer");
     assert.strictEqual(result.deferReason, "invalid-verdict-json");
     assert.strictEqual(result.rawText, "not json");
@@ -337,18 +272,9 @@ describe("reviewWithModel", () => {
     const completeFn = async () => {
       calls++;
       if (calls === 1) return fakeAssistantMessage("not json");
-      return fakeAssistantMessage(
-        '{"outcome":"allow","risk":"low","rationale":"ok"}',
-      );
+      return fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"ok"}');
     };
-    const result = await reviewWithModel(
-      fakeModel(),
-      "bash",
-      "cmd",
-      "/",
-      "",
-      completeFn,
-    );
+    const result = await reviewWithModel(fakeModel(), "bash", "cmd", "/", "", completeFn);
     assert.strictEqual(calls, 2);
     assert.strictEqual(result.verdict.kind, "allow");
     assert.strictEqual(result.deferReason, undefined);
@@ -359,18 +285,9 @@ describe("reviewWithModel", () => {
     const completeFn = async () => {
       calls++;
       if (calls < 3) return fakeAssistantMessage("");
-      return fakeAssistantMessage(
-        '{"outcome":"allow","risk":"low","rationale":"ok"}',
-      );
+      return fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"ok"}');
     };
-    const result = await reviewWithModel(
-      fakeModel(),
-      "bash",
-      "cmd",
-      "/",
-      "",
-      completeFn,
-    );
+    const result = await reviewWithModel(fakeModel(), "bash", "cmd", "/", "", completeFn);
     assert.strictEqual(calls, 3);
     assert.strictEqual(result.verdict.kind, "allow");
     assert.strictEqual(result.deferReason, undefined);
@@ -382,14 +299,7 @@ describe("reviewWithModel", () => {
       calls++;
       return fakeAssistantMessage("still not json");
     };
-    const result = await reviewWithModel(
-      fakeModel(),
-      "bash",
-      "cmd",
-      "/",
-      "",
-      completeFn,
-    );
+    const result = await reviewWithModel(fakeModel(), "bash", "cmd", "/", "", completeFn);
     assert.strictEqual(calls, 3);
     assert.strictEqual(result.verdict.kind, "defer");
     assert.strictEqual(result.deferReason, "invalid-verdict-json");
@@ -417,14 +327,7 @@ describe("reviewWithModel", () => {
       });
     };
     try {
-      const result = await reviewWithModel(
-        fakeModel(),
-        "bash",
-        "cmd",
-        "/",
-        "",
-        completeFn,
-      );
+      const result = await reviewWithModel(fakeModel(), "bash", "cmd", "/", "", completeFn);
       assert.strictEqual(result.verdict.kind, "defer");
       assert.strictEqual(result.deferReason, "timeout");
     } finally {
@@ -440,14 +343,7 @@ describe("reviewWithModel", () => {
     const completeFn = async () => {
       throw new Error("boom");
     };
-    const result = await reviewWithModel(
-      fakeModel(),
-      "bash",
-      "cmd",
-      "/",
-      "",
-      completeFn,
-    );
+    const result = await reviewWithModel(fakeModel(), "bash", "cmd", "/", "", completeFn);
     assert.strictEqual(result.verdict.kind, "defer");
     assert.strictEqual(result.deferReason, "call-failed");
     assert.strictEqual(result.errorMessage, "boom");
@@ -457,9 +353,7 @@ describe("reviewWithModel", () => {
 describe("doAuthorize", () => {
   it("reviews any surface, not just bash/external_directory", async () => {
     const completeFn = async () =>
-      fakeAssistantMessage(
-        '{"outcome":"allow","risk":"low","rationale":"safe"}',
-      );
+      fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"safe"}');
     const d = fakeDetails({
       accessIntent: {
         surface: "path",
@@ -530,9 +424,7 @@ describe("doAuthorize", () => {
 
   it("allows when model allows", async () => {
     const completeFn = async () =>
-      fakeAssistantMessage(
-        '{"outcome":"allow","risk":"low","rationale":"safe"}',
-      );
+      fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"safe"}');
     const d = fakeDetails({ command: "ls" });
     const log = fakeLog();
     const verdict = await doAuthorize(
@@ -550,9 +442,7 @@ describe("doAuthorize", () => {
 
   it("denies when model denies", async () => {
     const completeFn = async () =>
-      fakeAssistantMessage(
-        '{"outcome":"deny","risk":"high","rationale":"nope"}',
-      );
+      fakeAssistantMessage('{"outcome":"deny","risk":"high","rationale":"nope"}');
     const d = fakeDetails({ command: "rm -rf /" });
     const log = fakeLog();
     const verdict = await doAuthorize(
@@ -568,9 +458,7 @@ describe("doAuthorize", () => {
 
   it("defers when model defers", async () => {
     const completeFn = async () =>
-      fakeAssistantMessage(
-        '{"outcome":"defer","risk":"medium","rationale":"unclear"}',
-      );
+      fakeAssistantMessage('{"outcome":"defer","risk":"medium","rationale":"unclear"}');
     const d = fakeDetails({ command: "weird-cmd" });
     const log = fakeLog();
     const verdict = await doAuthorize(

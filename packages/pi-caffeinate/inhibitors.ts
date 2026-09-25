@@ -16,9 +16,7 @@ export function currentMode(): InhibitMode {
   return process.env.PI_CAFFEINATE_MODE === "sleep" ? "sleep" : "display";
 }
 
-export function getInhibitorCommand(
-  mode: InhibitMode,
-): InhibitorCommand | undefined {
+export function getInhibitorCommand(mode: InhibitMode): InhibitorCommand | undefined {
   if (process.platform === "darwin") {
     return parentBoundUnixCommand("caffeinate", caffeinateArgs(mode));
   }
@@ -38,8 +36,7 @@ export function getInhibitorCommand(
     if (commandExists("caffeinate"))
       return parentBoundUnixCommand("caffeinate", caffeinateArgs(mode));
   }
-  if (process.platform === "win32")
-    return windowsPowerInhibitorCommand("powershell.exe", mode);
+  if (process.platform === "win32") return windowsPowerInhibitorCommand("powershell.exe", mode);
   return undefined;
 }
 
@@ -48,10 +45,7 @@ export function caffeinateArgs(mode: InhibitMode) {
 }
 
 /** Runs the inhibitor under a sh wrapper that kills it if the pi process dies, so a SIGKILLed pi cannot leave the machine awake forever. */
-function parentBoundUnixCommand(
-  command: string,
-  args: string[],
-): InhibitorCommand {
+function parentBoundUnixCommand(command: string, args: string[]): InhibitorCommand {
   return {
     command: "sh",
     args: [
@@ -78,19 +72,10 @@ function commandExists(command: string) {
   return false;
 }
 
-function windowsPowerInhibitorCommand(
-  command: string,
-  mode: InhibitMode,
-): InhibitorCommand {
+function windowsPowerInhibitorCommand(command: string, mode: InhibitMode): InhibitorCommand {
   return {
     command,
-    args: [
-      "-NoProfile",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-Command",
-      windowsInhibitorScript(mode),
-    ],
+    args: ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", windowsInhibitorScript(mode)],
     releaseOnStdinClose: true,
   };
 }

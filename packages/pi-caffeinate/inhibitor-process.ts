@@ -12,16 +12,11 @@ export function startInhibitorProcess(
     stdio: [command.releaseOnStdinClose ? "pipe" : "ignore", "pipe", "pipe"],
   });
   child.once("error", onError);
-  child.once("exit", (code, signal) =>
-    onUnexpectedExit(formatExit(code, signal)),
-  );
+  child.once("exit", (code, signal) => onUnexpectedExit(formatExit(code, signal)));
   return child;
 }
 
-export function stopInhibitorProcess(
-  child: ChildProcess,
-  command: InhibitorCommand | undefined,
-) {
+export function stopInhibitorProcess(child: ChildProcess, command: InhibitorCommand | undefined) {
   child.removeAllListeners("exit");
   child.removeAllListeners("error");
   if (child.killed) return;
@@ -31,12 +26,7 @@ export function stopInhibitorProcess(
     child.stdin.end();
     if (child.exitCode === null && child.signalCode === null) {
       const killTimer = setTimeout(() => {
-        if (
-          child.exitCode === null &&
-          child.signalCode === null &&
-          !child.killed
-        )
-          child.kill();
+        if (child.exitCode === null && child.signalCode === null && !child.killed) child.kill();
       }, 2000);
       killTimer.unref();
       child.once("exit", () => clearTimeout(killTimer));

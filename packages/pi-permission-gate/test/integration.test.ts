@@ -18,9 +18,7 @@ describe("integration: bash allows and denies", () => {
     assert.ok(segments.length > 0);
     assert.strictEqual(segments[0].raw, "docker ps");
     assert.ok(matchPattern(compilePattern("docker ps *"), segments[0].raw));
-    assert.ok(
-      !matchPattern(compilePattern("docker ps *"), segments[0].commandWord),
-    );
+    assert.ok(!matchPattern(compilePattern("docker ps *"), segments[0].commandWord));
   });
 
   it("denies sudo even when compound", () => {
@@ -44,10 +42,7 @@ describe("integration: bash allows and denies", () => {
  * segment (undefined falls to the bash catch-all ask), deny short-circuits,
  * unresolved syntax forces ask, allow only when every segment allowed.
  */
-function decide(
-  command: string,
-  rules: [string, string][],
-): "allow" | "deny" | "ask" {
+function decide(command: string, rules: [string, string][]): "allow" | "deny" | "ask" {
   const { segments, unresolved } = parseCommand(command);
   let hasAsk = unresolved.length > 0;
   for (const segment of segments) {
@@ -81,10 +76,7 @@ describe("integration: substitution and separator verdicts", () => {
   });
 
   it("background & no longer inherits the allow prefix", () => {
-    assert.strictEqual(
-      decide("sleep 10 & rm -rf /", [["sleep *", "allow"]]),
-      "ask",
-    );
+    assert.strictEqual(decide("sleep 10 & rm -rf /", [["sleep *", "allow"]]), "ask");
     assert.strictEqual(
       decide("sleep 10 & sudo rm -rf /", [
         ["sleep *", "allow"],
@@ -99,10 +91,7 @@ describe("integration: substitution and separator verdicts", () => {
   });
 
   it("heredoc forces ask", () => {
-    assert.strictEqual(
-      decide("cat <<EOF\nbody\nEOF", [["cat *", "allow"]]),
-      "ask",
-    );
+    assert.strictEqual(decide("cat <<EOF\nbody\nEOF", [["cat *", "allow"]]), "ask");
   });
 
   it("unbalanced substitution forces ask", () => {

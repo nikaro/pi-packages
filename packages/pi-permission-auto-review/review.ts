@@ -1,22 +1,10 @@
-import type {
-  Api,
-  AssistantMessage,
-  Context,
-  Model,
-} from "@earendil-works/pi-ai";
+import type { Api, AssistantMessage, Context, Model } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type {
-  AuthorizerLog,
-  AuthorizerVerdict,
-  PromptPermissionDetails,
-} from "./types.ts";
+import type { AuthorizerLog, AuthorizerVerdict, PromptPermissionDetails } from "./types.ts";
 
 const STATUS_KEY = "pi-permission-auto-review";
 
-export function setReviewStatus(
-  ctx: ExtensionContext | undefined,
-  text: string | undefined,
-): void {
+export function setReviewStatus(ctx: ExtensionContext | undefined, text: string | undefined): void {
   if (!ctx?.hasUI) return;
   try {
     ctx.ui.setStatus?.(STATUS_KEY, text);
@@ -38,11 +26,7 @@ export function notifyReviewNotice(
   if (!ctx?.hasUI) return;
   const parts: string[] = [];
   if (notice.target)
-    parts.push(
-      notice.target.length > 30
-        ? `${notice.target.slice(0, 29)}…`
-        : notice.target,
-    );
+    parts.push(notice.target.length > 30 ? `${notice.target.slice(0, 29)}…` : notice.target);
   parts.push(notice.outcome);
   if (notice.reason) parts.push(notice.reason);
   const level = notice.outcome === "deny" ? "warning" : "info";
@@ -113,8 +97,7 @@ export function extractValue(
     details.command,
     details.value,
   ];
-  for (const v of candidates)
-    if (typeof v === "string" && v.length > 0) return v;
+  for (const v of candidates) if (typeof v === "string" && v.length > 0) return v;
   return undefined;
 }
 
@@ -126,18 +109,14 @@ export function buildPrompt(
 ): { systemPrompt: string; userMessage: string } {
   const cleanValue = value.replace(/[\n\r`]/g, "");
   const cleanCwd = cwd.replace(/[\n\r`]/g, "");
-  const truncated = Array.from(userContext)
-    .slice(0, MAX_USER_CONTEXT_CHARS)
-    .join("");
+  const truncated = Array.from(userContext).slice(0, MAX_USER_CONTEXT_CHARS).join("");
   return {
     systemPrompt: PERMISSION_REVIEW_PROMPT,
     userMessage: `Surface: ${surface}\nValue: ${cleanValue}\nWorking directory: ${cleanCwd}\nUser context: ${truncated}`,
   };
 }
 
-type ParseResult =
-  | { ok: true; verdict: Verdict }
-  | { ok: false; reason: string };
+type ParseResult = { ok: true; verdict: Verdict } | { ok: false; reason: string };
 
 function parseVerdictResult(text: string): ParseResult {
   const cleaned = text.replace(/```[a-z]*\n?/g, "").trim();
@@ -155,8 +134,7 @@ function parseVerdictResult(text: string): ParseResult {
       hasJsonError = true;
       continue;
     }
-    if (!parsed || typeof parsed !== "object")
-      return { ok: false, reason: "schema" };
+    if (!parsed || typeof parsed !== "object") return { ok: false, reason: "schema" };
 
     const p = parsed as Record<string, unknown>;
     const outcome = p.outcome;
@@ -164,11 +142,7 @@ function parseVerdictResult(text: string): ParseResult {
       return { ok: false, reason: "schema" };
 
     const rationale = p.rationale;
-    if (
-      typeof rationale !== "string" ||
-      rationale.length === 0 ||
-      rationale.length > 600
-    )
+    if (typeof rationale !== "string" || rationale.length === 0 || rationale.length > 600)
       return { ok: false, reason: "schema" };
 
     const riskRaw = p.risk;
@@ -176,12 +150,7 @@ function parseVerdictResult(text: string): ParseResult {
       return { ok: false, reason: "allow-critical" };
 
     let risk: Verdict["risk"] | undefined;
-    if (
-      riskRaw === "low" ||
-      riskRaw === "medium" ||
-      riskRaw === "high" ||
-      riskRaw === "critical"
-    ) {
+    if (riskRaw === "low" || riskRaw === "medium" || riskRaw === "high" || riskRaw === "critical") {
       risk = riskRaw as Verdict["risk"];
     } else if (outcome === "defer") {
       risk = "medium";
@@ -225,12 +194,7 @@ export async function reviewWithModel(
   const timeoutMs = getTimeoutMs();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const startedAt = Date.now();
-  const { systemPrompt, userMessage } = buildPrompt(
-    surface,
-    value,
-    cwd,
-    userContext,
-  );
+  const { systemPrompt, userMessage } = buildPrompt(surface, value, cwd, userContext);
 
   try {
     const context: Context = {
@@ -257,8 +221,7 @@ export async function reviewWithModel(
       context.messages.push(reply);
       context.messages.push({
         role: "user" as const,
-        content:
-          "Format correction: return exactly one JSON object matching the required schema.",
+        content: "Format correction: return exactly one JSON object matching the required schema.",
         timestamp: Date.now(),
       });
       reply = await completeFn(model, context, {
@@ -273,8 +236,7 @@ export async function reviewWithModel(
 
     if (!parsed.ok) {
       let deferReason: string;
-      if (text === "" && reply.stopReason === "length")
-        deferReason = "empty-response-length";
+      if (text === "" && reply.stopReason === "length") deferReason = "empty-response-length";
       else if (reply.stopReason === "error") deferReason = "call-failed";
       else deferReason = `invalid-verdict-${parsed.reason}`;
       return {
@@ -354,25 +316,18 @@ function logReview(
     value: options.value,
   };
   if (options.modelId !== undefined) entry.modelId = options.modelId;
-  if (options.deferReason !== undefined)
-    entry.deferReason = options.deferReason;
+  if (options.deferReason !== undefined) entry.deferReason = options.deferReason;
   if (options.rawResponse !== undefined)
     entry.rawResponse =
-      options.rawResponse.length > 2000
-        ? options.rawResponse.slice(0, 2000)
-        : options.rawResponse;
+      options.rawResponse.length > 2000 ? options.rawResponse.slice(0, 2000) : options.rawResponse;
   if (options.stopReason !== undefined) entry.stopReason = options.stopReason;
-  if (options.errorMessage !== undefined)
-    entry.errorMessage = options.errorMessage;
+  if (options.errorMessage !== undefined) entry.errorMessage = options.errorMessage;
   log.review("permission_auto_review.decision", entry);
 }
 
 export function surfaceOf(details: PromptPermissionDetails): string {
   return (
-    details.accessIntent?.surface ??
-    details.surface ??
-    details.payload?.request?.surface ??
-    ""
+    details.accessIntent?.surface ?? details.surface ?? details.payload?.request?.surface ?? ""
   );
 }
 
@@ -402,8 +357,7 @@ export async function doAuthorize(
     return { kind: "defer" };
   }
 
-  const resolvedCompleteFn =
-    ctx?.modelRegistry?.complete.bind(ctx.modelRegistry) ?? completeFn;
+  const resolvedCompleteFn = ctx?.modelRegistry?.complete.bind(ctx.modelRegistry) ?? completeFn;
   const resolvedUserContext = getLatestUserMessage();
   const value = extractValue(details, surface);
   if (!resolvedCompleteFn || !value) {
@@ -455,9 +409,7 @@ export async function doAuthorize(
     latencyMs: result.latencyMs,
     verdict: result.verdict.kind,
     deferReason: result.deferReason,
-    rawResponse: result.deferReason?.startsWith("invalid-verdict")
-      ? result.rawText
-      : undefined,
+    rawResponse: result.deferReason?.startsWith("invalid-verdict") ? result.rawText : undefined,
     stopReason: result.stopReason,
     errorMessage: result.errorMessage,
   });

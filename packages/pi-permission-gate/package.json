@@ -2,39 +2,38 @@
   "name": "pi-permission-gate",
   "version": "1.0.0",
   "description": "Minimal permissions gate with authorizer chain for pi",
-  "type": "module",
-  "license": "MIT",
   "keywords": [
-    "pi-package",
     "pi-extension",
+    "pi-package",
     "security"
   ],
+  "license": "MIT",
   "files": [
     "*.ts",
     "schema.json",
     "README.md",
     "LICENSE"
   ],
+  "type": "module",
   "exports": {
     ".": "./index.ts"
-  },
-  "pi": {
-    "extensions": [
-      "./index.ts"
-    ]
   },
   "scripts": {
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "node --experimental-strip-types --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.1",
+    "typescript": "^6.0.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",
     "@earendil-works/pi-coding-agent": "*",
     "@earendil-works/pi-tui": "*"
   },
-  "devDependencies": {
-    "@biomejs/biome": "^2.5.14",
-    "@types/node": "^26.6.1",
-    "typescript": "^6.0.3"
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
   }
 }

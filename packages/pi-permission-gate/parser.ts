@@ -79,12 +79,7 @@ function findRegionEnd(
  * text is kept verbatim in the outer segment while its content recurses, so the
  * caller sees one flat segment list covering everything bash would execute.
  */
-function collectSegments(
-  input: string,
-  depth: number,
-  out: string[],
-  unresolved: string[],
-): void {
+function collectSegments(input: string, depth: number, out: string[], unresolved: string[]): void {
   if (depth > MAX_DEPTH) {
     unresolved.push("max substitution depth");
     const t = input.trim();
@@ -226,9 +221,7 @@ function collectSegments(
         // Background separator, unless part of a redirection (&> >& <&).
         const prev = i > 0 ? input[i - 1] : "";
         const isRedirect =
-          rest.startsWith("&>") ||
-          (prev === ">" && !prevEscaped) ||
-          (prev === "<" && !prevEscaped);
+          rest.startsWith("&>") || (prev === ">" && !prevEscaped) || (prev === "<" && !prevEscaped);
         if (!isRedirect) {
           push();
           continue;
