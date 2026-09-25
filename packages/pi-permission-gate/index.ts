@@ -51,24 +51,34 @@ function resolveValue(
   surface: string,
   value: string,
   config: ResolvedConfig,
-): { state: "allow" | "deny" | "ask"; reason?: string } | undefined {
+): { state: "allow" | "deny" | "ask"; reason?: string; matchedPattern?: string } | undefined {
   const rules = config.surfaces.get(surface)?.rules;
   if (!rules) return undefined;
 
-  let lastMatch: { state: "allow" | "deny" | "ask"; reason?: string } | undefined;
+  let lastMatch:
+    | { state: "allow" | "deny" | "ask"; reason?: string; matchedPattern?: string }
+    | undefined;
   for (const rule of rules) {
     if (matchPattern(rule.pattern, value)) {
-      lastMatch = { state: rule.state, reason: rule.reason };
+      lastMatch = { state: rule.state, reason: rule.reason, matchedPattern: rule.pattern.raw };
     }
   }
   return lastMatch;
+}
+
+function isRulePrefixLiteral(patternRaw: string): boolean {
+  const firstSpecial = patternRaw.search(/[*?]/);
+  if (firstSpecial === -1) return true;
+  if (firstSpecial === 0) return false;
+  // Must have at least one non-space character before the first wildcard
+  return /^\S+/.test(patternRaw.slice(0, firstSpecial));
 }
 
 function resolveWithCatchAll(
   surface: string,
   value: string,
   config: ResolvedConfig,
-): { state: "allow" | "deny" | "ask"; reason?: string } {
+): { state: "allow" | "deny" | "ask"; reason?: string; matchedPattern?: string } {
   const result = resolveValue(surface, value, config);
   if (result) return result;
   const catchAll = resolveValue("*", "*", config);
@@ -264,6 +274,13 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
         if (result.state === "ask") {
           hasAsk = true;
           askReason ??= result.reason;
+        } else if (
+          result.state === "allow" &&
+          result.matchedPattern &&
+          !isRulePrefixLiteral(result.matchedPattern)
+        ) {
+          hasAsk = true;
+          askReason ??= `Bash rule "${result.matchedPattern}" does not start with a command word`;
         }
       }
 
