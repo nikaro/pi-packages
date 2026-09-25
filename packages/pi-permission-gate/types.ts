@@ -44,7 +44,7 @@ export type Authorizer = (
 
 export interface PermissionGateReadyEvent {
   sessionId: string;
-  registerAuthorizer: (name: string, authorizer: Authorizer) => void;
+  registerAuthorizer: (name: string, authorizer: Authorizer) => () => void;
 }
 
 export const PERMISSION_GATE_READY = "permission-gate:ready";

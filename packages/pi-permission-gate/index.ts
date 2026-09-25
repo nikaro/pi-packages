@@ -97,6 +97,10 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
       registerAuthorizer: (name: string, authorizer: Authorizer) => {
         pgLog("registerAuthorizer:", name);
         authorizers.set(name, authorizer);
+        return () => {
+          pgLog("unregisterAuthorizer:", name);
+          authorizers.delete(name);
+        };
       },
     };
     _readyEvent = event;
