@@ -53,7 +53,7 @@ export default function (pi: ExtensionAPI) {
   }
 
   function warnIfAllDomainsAllowed(ctx: ExtensionContext): void {
-    const config = loadConfig(ctx.cwd);
+    const config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
     if (allowsAllDomains(config.network?.allowedDomains)) {
       ctx.ui.notify(
         'Sandbox network policy allows all domains (allowedDomains contains "*").',
@@ -63,7 +63,7 @@ export default function (pi: ExtensionAPI) {
   }
 
   async function enableSandbox(ctx: ExtensionContext, setProxyEnvironment: boolean): Promise<void> {
-    const config = loadConfig(ctx.cwd);
+    const config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
     try {
       await initializeSandbox(sandboxManager, config);
       if (setProxyEnvironment && supportsNodeEnvProxy(process.versions.node)) {
@@ -90,7 +90,7 @@ export default function (pi: ExtensionAPI) {
     async execute(id, params, signal, onUpdate, ctx) {
       const runBash = () => {
         if (!sandboxEnabled || !sandboxInitialized) {
-          if (loadConfig(ctx.cwd).enabled) {
+          if (loadConfig(ctx.cwd, ctx.isProjectTrusted()).enabled) {
             throw new Error(
               "Sandbox initialization failed. Bash is unavailable. " +
                 "Disable sandbox in config (enabled: false) to use unconfined bash.",
@@ -102,7 +102,7 @@ export default function (pi: ExtensionAPI) {
           operations: createSandboxedBashOps(
             sandboxManager,
             userShellPath,
-            loadConfig(ctx.cwd).network?.sshProxy !== false,
+            loadConfig(ctx.cwd, ctx.isProjectTrusted()).network?.sshProxy !== false,
           ),
           shellPath: userShellPath,
         }).execute(id, params, signal, onUpdate, ctx);
@@ -132,7 +132,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("user_bash", async (event, ctx) => {
     if (!sandboxEnabled || !sandboxInitialized) return;
 
-    const config = loadConfig(ctx.cwd);
+    const config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
     if (config.sandboxUserShell !== true) return;
     for (const domain of extractDomainsFromCommand(event.command)) {
       if (!domainIsAllowed(domain, config.network?.allowedDomains ?? [])) {
@@ -157,7 +157,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("tool_call", async (event, ctx) => {
     if (!sandboxEnabled) return;
-    const config = loadConfig(ctx.cwd);
+    const config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
     if (!config.enabled) return;
 
     if (sandboxInitialized && isToolCallEventType("bash", event)) {
@@ -198,7 +198,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("session_start", async (_event, ctx) => {
-    if (!loadConfig(ctx.cwd).enabled) {
+    if (!loadConfig(ctx.cwd, ctx.isProjectTrusted()).enabled) {
       sandboxEnabled = false;
       ctx.ui.notify("Sandbox disabled via config", "info");
       return;
