@@ -7,8 +7,6 @@ export type InhibitMode = "sleep" | "display";
 export interface InhibitorCommand {
   command: string;
   args: string[];
-  /** The inhibitor loop watches stdin and releases when it closes (Windows SetThreadExecutionState). */
-  releaseOnStdinClose?: boolean;
 }
 
 /** "sleep" keeps the system awake and lets the display blank; "display" keeps both awake. */
@@ -25,8 +23,6 @@ export function getInhibitorCommand(mode: InhibitMode): InhibitorCommand | undef
     return undefined;
   }
   if (process.platform === "linux") {
-    const psPath = resolveCommand("powershell.exe");
-    if (isWsl() && psPath) return windowsPowerInhibitorCommand(psPath, mode);
     const siPath = resolveCommand("systemd-inhibit");
     if (siPath) {
       return parentBoundUnixCommand(siPath, [
@@ -40,10 +36,6 @@ export function getInhibitorCommand(mode: InhibitMode): InhibitorCommand | undef
     }
     const cPath = resolveCommand("caffeinate");
     if (cPath) return parentBoundUnixCommand(cPath, caffeinateArgs(mode));
-  }
-  if (process.platform === "win32") {
-    const psPath = resolveCommand("powershell.exe");
-    if (psPath) return windowsPowerInhibitorCommand(psPath, mode);
   }
   return undefined;
 }
@@ -73,34 +65,12 @@ function unixParentBoundScript() {
 
 function resolveCommand(command: string): string | undefined {
   const searchPath = process.env.PATH ?? "";
-  const separator = process.platform === "win32" ? ";" : ":";
-  for (const directory of searchPath.split(separator)) {
+  for (const directory of searchPath.split(":")) {
     if (!directory) continue;
     const fullPath = path.join(directory, command);
     if (existsSync(fullPath)) return fullPath;
   }
   return undefined;
-}
-
-function windowsPowerInhibitorCommand(command: string, mode: InhibitMode): InhibitorCommand {
-  return {
-    command,
-    args: ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", windowsInhibitorScript(mode)],
-    releaseOnStdinClose: true,
-  };
-}
-
-export function windowsInhibitorScript(mode: InhibitMode) {
-  const flags = mode === "sleep" ? "0x80000001" : "0x80000003";
-  return `$ErrorActionPreference = 'Stop'; Add-Type -Namespace Native -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'; $flags = [uint32]'${flags}'; $release = [uint32]'0x80000000'; $stdin = [Console]::OpenStandardInput(); $buffer = New-Object byte[] 1; $readTask = $stdin.ReadAsync($buffer, 0, 1); try { while ($true) { [Native.Power]::SetThreadExecutionState($flags) | Out-Null; if ($readTask.Wait(30000)) { break } } } finally { [Native.Power]::SetThreadExecutionState($release) | Out-Null }`;
-}
-
-function isWsl() {
-  try {
-    return existsSync("/proc/sys/fs/binfmt_misc/WSLInterop");
-  } catch {
-    return false;
-  }
 }
 
 export function formatMode(mode: InhibitMode) {

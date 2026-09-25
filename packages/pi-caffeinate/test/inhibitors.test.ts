@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  caffeinateArgs,
-  currentMode,
-  formatMode,
-  getInhibitorCommand,
-  windowsInhibitorScript,
-} from "../inhibitors.ts";
+import { caffeinateArgs, currentMode, formatMode, getInhibitorCommand } from "../inhibitors.ts";
 
 describe("mode", () => {
   it("defaults to display and follows PI_CAFFEINATE_MODE", () => {
@@ -23,14 +17,6 @@ describe("caffeinate flags", () => {
   it("uses correct flags per mode", () => {
     expect(caffeinateArgs("display")).toEqual(["-dimsu"]);
     expect(caffeinateArgs("sleep")).toEqual(["-ims"]);
-  });
-});
-
-describe("windows inhibitor script", () => {
-  it("sets and releases execution state", () => {
-    expect(windowsInhibitorScript("sleep")).toContain("0x80000001");
-    expect(windowsInhibitorScript("display")).toContain("0x80000003");
-    expect(windowsInhibitorScript("display")).toContain("0x80000000");
   });
 });
 

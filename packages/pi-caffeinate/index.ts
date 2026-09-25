@@ -72,7 +72,7 @@ export default function caffeinate(pi: ExtensionAPI) {
 
   function stop() {
     if (!child) return;
-    stopInhibitorProcess(child, command);
+    stopInhibitorProcess(child);
     child = undefined;
     command = undefined;
     updateStatus();

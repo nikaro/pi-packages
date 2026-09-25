@@ -1,5 +1,4 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import process from "node:process";
 import type { InhibitorCommand } from "./inhibitors.ts";
 
 export function startInhibitorProcess(
@@ -9,33 +8,18 @@ export function startInhibitorProcess(
 ): ChildProcess {
   const child = spawn(command.command, command.args, {
     detached: false,
-    stdio: [command.releaseOnStdinClose ? "pipe" : "ignore", "pipe", "pipe"],
+    stdio: ["ignore", "pipe", "pipe"],
   });
   child.once("error", onError);
   child.once("exit", (code, signal) => onUnexpectedExit(formatExit(code, signal)));
   return child;
 }
 
-export function stopInhibitorProcess(child: ChildProcess, command: InhibitorCommand | undefined) {
+export function stopInhibitorProcess(child: ChildProcess) {
   child.removeAllListeners("exit");
   child.removeAllListeners("error");
   if (child.killed) return;
-
-  if (command?.releaseOnStdinClose && child.stdin && !child.stdin.destroyed) {
-    // The PowerShell loop releases SetThreadExecutionState and exits when stdin closes.
-    child.stdin.end();
-    if (child.exitCode === null && child.signalCode === null) {
-      const killTimer = setTimeout(() => {
-        if (child.exitCode === null && child.signalCode === null && !child.killed) child.kill();
-      }, 2000);
-      killTimer.unref();
-      child.once("exit", () => clearTimeout(killTimer));
-    }
-  } else if (process.platform === "win32") {
-    child.kill();
-  } else {
-    child.kill("SIGTERM");
-  }
+  child.kill("SIGTERM");
 }
 
 function formatExit(code: number | null, signal: NodeJS.Signals | null) {
