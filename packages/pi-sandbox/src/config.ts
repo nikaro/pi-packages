@@ -25,6 +25,7 @@ export type SandboxConfigFile = Omit<Partial<SandboxConfig>, "network" | "filesy
 export const DEFAULT_CONFIG: SandboxConfig = {
   enabled: true,
   sandboxUserShell: false,
+  enableWeakerNetworkIsolation: true,
   network: {
     allowUnauthenticatedSocksProxy: process.platform === "darwin",
     sshProxy: true,

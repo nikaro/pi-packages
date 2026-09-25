@@ -70,7 +70,7 @@ export function buildRuntimeConfig(
     },
     // Extension-only keys (enabled, sandboxUserShell) ride along and are
     // stripped by the runtime's schema validation at initialize() time.
-    enableWeakerNetworkIsolation: true,
+    enableWeakerNetworkIsolation: config.enableWeakerNetworkIsolation ?? true,
   };
 }
 
