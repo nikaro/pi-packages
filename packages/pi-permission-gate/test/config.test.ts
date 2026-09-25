@@ -8,6 +8,7 @@ const GLOBAL_CONFIG = join(TMP_DIR, "permissions.json");
 const PROJECT_DIR = join(TMP_DIR, ".pi");
 const PROJECT_CONFIG = join(PROJECT_DIR, "permissions.json");
 
+/** Capture warnConfig output (console.error) while running fn. */
 function captureWarns<T>(fn: () => T): { result: T; warns: string[] } {
   const warns: string[] = [];
   const original = console.error;
@@ -101,12 +102,15 @@ describe("loadConfig fail-safe", () => {
     rmSync(TMP_DIR, { recursive: true, force: true });
     mkdirSync(TMP_DIR, { recursive: true });
     writeFileSync(GLOBAL_CONFIG, "{not json");
+    // A valid project config must not be trusted while the global file is broken
     mkdirSync(PROJECT_DIR, { recursive: true });
     writeFileSync(PROJECT_CONFIG, JSON.stringify({ permission: { bash: { "*": "allow" } } }));
 
     const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, true, TMP_DIR));
 
     expect(warns.some((w) => w.includes(GLOBAL_CONFIG))).toBe(true);
+    // Ask-all floor covers the catch-all surface and the path tools (which
+    // never consult the catch-all in index.ts); bash falls to the catch-all.
     expect(config.surfaces.get("bash")).toBeUndefined();
     for (const surface of ["*", "path", "external_directory", "external_directory_read"]) {
       const rules = config.surfaces.get(surface)!.rules;
@@ -115,6 +119,7 @@ describe("loadConfig fail-safe", () => {
       expect(rules[0].state).toBe("ask");
     }
     expect(config.authorizerChain).toEqual([]);
+    // Project rules were not merged on top of the floor
     expect(config.surfaces.get("*")!.rules).toHaveLength(1);
 
     rmSync(TMP_DIR, { recursive: true, force: true });

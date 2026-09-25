@@ -12,6 +12,11 @@ type Handler = (event: any, ctx: ExtensionContext) => any;
 
 let sandboxExecAvailable: boolean | undefined;
 
+/**
+ * The test drives the real ASRT manager, which needs sandbox-exec. Restricted
+ * environments may ship the binary but block its execution, hence a probe
+ * rather than an existsSync check.
+ */
 function sandboxExecWorks(): boolean {
   if (sandboxExecAvailable === undefined) {
     const probe = spawnSync(
@@ -88,25 +93,34 @@ function session(cwd: string) {
   };
 }
 
-const darwinWithSandbox = process.platform === "darwin" && sandboxExecWorks();
+const darwinWithSandbox = () => process.platform === "darwin" && sandboxExecWorks();
 
-describe.skipIf(!darwinWithSandbox)("session isolation", () => {
+describe("session isolation", () => {
   const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
   let root: string;
+  let session_: ReturnType<typeof session> | undefined;
 
   afterEach(async () => {
-    if (originalAgentDir === undefined) {
-      delete process.env.PI_CODING_AGENT_DIR;
-    } else {
-      process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+    try {
+      // Shut down even when an assertion failed, so the sandbox manager and its
+      // ssh proxy do not outlive the test run.
+      await session_?.shutdown();
+    } finally {
+      session_ = undefined;
+      if (originalAgentDir === undefined) {
+        delete process.env.PI_CODING_AGENT_DIR;
+      } else {
+        process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+      }
+      if (root) rmSync(root, { recursive: true, force: true });
     }
-    if (root) rmSync(root, { recursive: true, force: true });
   });
 
   it(
     "runs sandboxed with the ssh proxy and shares the user-shell session",
     { timeout: 15000 },
-    async () => {
+    async (ctx) => {
+      ctx.skip(!darwinWithSandbox(), "sandbox-exec unavailable");
       root = mkdtempSync(join(tmpdir(), "pi-sandbox-sessions-"));
       process.env.PI_CODING_AGENT_DIR = join(root, "agent");
       mkdirSync(process.env.PI_CODING_AGENT_DIR);
@@ -119,14 +133,13 @@ describe.skipIf(!darwinWithSandbox)("session isolation", () => {
           filesystem: { denyRead: [], allowRead: [], allowWrite: [root], denyWrite: [] },
         }),
       );
-      const session_ = session(root);
+      session_ = session(root);
       await session_.start();
       const command = `printf '%s' "$GIT_SSH_COMMAND"`;
       const proxyCommand = await session_.bash(command);
       expect(proxyCommand).toMatch(/ProxyCommand/);
       expect(await session_.bash(command)).toBe(proxyCommand);
       expect(await session_.userBash(command)).toBe(proxyCommand);
-      await session_.shutdown();
     },
   );
 });

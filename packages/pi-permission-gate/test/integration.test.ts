@@ -8,6 +8,7 @@ describe("integration: bash allows and denies", () => {
     expect(segments.length).toBeGreaterThan(0);
     expect(segments[0].raw).toBe("ls -la");
     expect(matchPattern(compilePattern("ls *"), segments[0].raw)).toBe(true);
+    // Literal "ls" also matches via prefix logic, so use a non-matching literal
     expect(matchPattern(compilePattern("cat"), segments[0].raw)).toBe(false);
   });
 
@@ -35,6 +36,11 @@ describe("integration: bash allows and denies", () => {
   });
 });
 
+/**
+ * Mirror of the gate's bash decision over parsed segments: last-match-wins per
+ * segment (undefined falls to the bash catch-all ask), deny short-circuits,
+ * unresolved syntax forces ask, allow only when every segment allowed.
+ */
 function decide(command: string, rules: [string, string][]): "allow" | "deny" | "ask" {
   const { segments, unresolved } = parseCommand(command);
   let hasAsk = unresolved.length > 0;

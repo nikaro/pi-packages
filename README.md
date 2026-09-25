@@ -57,7 +57,7 @@ individual extensions interactively.
 ```bash
 pnpm install
 pnpm check      # TypeScript
-pnpm test       # node --test
+pnpm test       # vitest
 ```
 
 Packages are wired via pnpm workspaces (`packages/*`).

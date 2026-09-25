@@ -20,6 +20,10 @@ function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
+/**
+ * Stand-in for the real manager: exec is exercised without an OS sandbox
+ * session, so the wrap is the identity function and no proxy is running.
+ */
 function fakeManager(): SandboxManagerInstance {
   return {
     wrapWithSandbox: async (command: string) => command,
@@ -127,6 +131,8 @@ describe("exec", () => {
     const { command, pidPath } = backgroundNodeCommand(cwd, "setInterval(() => {}, 1000);");
     trackBackgroundProcess(pidPath);
 
+    // The background process inherits stdout/stderr indefinitely. Exec should
+    // return after its post-exit idle grace, not wait for natural pipe EOF.
     const started = Date.now();
     const { exitCode } = await exec(command, cwd, { onData: () => {} });
     const elapsed = Date.now() - started;
@@ -182,11 +188,12 @@ setInterval(() => {}, 1000);
     const { cwd, exec } = createExecTestContext();
     const controller = new AbortController();
     const abortTimer = setTimeout(() => controller.abort(), 50);
-
-    await expect(
-      exec("sleep 5", cwd, { onData: () => {}, signal: controller.signal }),
-    ).rejects.toThrow("aborted");
-
-    clearTimeout(abortTimer);
+    try {
+      await expect(
+        exec("sleep 5", cwd, { onData: () => {}, signal: controller.signal }),
+      ).rejects.toThrow("aborted");
+    } finally {
+      clearTimeout(abortTimer);
+    }
   });
 });

@@ -38,6 +38,7 @@ describe("matchPattern", () => {
     const p = compilePattern("git *");
     expect(matchPattern(p, "git status")).toBe(true);
     expect(matchPattern(p, "git log --oneline")).toBe(true);
+    // Trailing " *" makes the space optional so bare commands match too
     expect(matchPattern(p, "git")).toBe(true);
     expect(matchPattern(p, "gitx")).toBe(false);
   });
