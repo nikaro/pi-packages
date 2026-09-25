@@ -11,7 +11,7 @@ releases the inhibitor when the run ends.
 - Windows: PowerShell `SetThreadExecutionState`
 - A watcher kills the inhibitor if the pi process dies, so a SIGKILLed pi cannot
   leave the machine awake forever.
-- Shows a `☕` status-line entry while active.
+- Shows a coffee-cup (`U+F0F4`) status-line entry while active.
 
 ## Mode
 

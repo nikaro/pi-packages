@@ -13,7 +13,6 @@ import type {
 } from "./types.ts";
 import { PERMISSION_GATE_READY } from "./types.ts";
 
-const STATUS_KEY = "pi-permission-gate";
 const DEBUG = process.env.PI_PERMISSION_DEBUG === "1" || process.env.PI_PERMISSION_DEBUG === "true";
 function pgLog(...args: unknown[]): void {
   if (!DEBUG) return;
@@ -66,15 +65,6 @@ function resolveWithCatchAll(
   if (result) return result;
   const catchAll = resolveValue("*", "*", config);
   return catchAll ?? { state: "ask" };
-}
-
-function setStatus(ctx: ExtensionContext | undefined, text: string | undefined): void {
-  if (!ctx?.hasUI) return;
-  try {
-    ctx.ui.setStatus?.(STATUS_KEY, text);
-  } catch {
-    // best effort
-  }
 }
 
 export default function permissionGateExtension(pi: ExtensionAPI): void {
@@ -189,8 +179,6 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     ctx: ExtensionContext,
     reason?: string,
   ): Promise<{ block?: boolean; reason?: string } | undefined> {
-    setStatus(ctx, `Permission gate: asking ${surface}…`);
-
     const log: AuthorizerLog = {
       review: (event, details) => {
         // no-op — minimal gate, no persistent logging
@@ -206,7 +194,6 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     const chainResult = await runChain(surface, value, log);
 
     if (chainResult) {
-      setStatus(ctx, `Permission gate: ${surface} → ${chainResult.kind}`);
       if (chainResult.kind === "allow") return {}; // chain decided allow
       if (chainResult.kind === "deny") {
         return {
@@ -218,7 +205,6 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
 
     // All deferred — ask user
     const answer = await askUser(ctx, surface, value, reason);
-    setStatus(ctx, undefined);
     if (answer.ok) return {}; // user approved
     return {
       block: true,
@@ -258,7 +244,6 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
         pgLog("bash resolve:", segment.raw, "→", result.state, result.reason ?? "");
 
         if (result.state === "deny") {
-          setStatus(ctx, `Permission gate: bash denied`);
           return {
             block: true,
             reason: result.reason ?? `Permission gate: bash command denied`,

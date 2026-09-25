@@ -11,6 +11,9 @@ import {
 
 const STATUS_KEY = "caffeinate";
 
+// nf-fa-coffee (U+F0F4); kept as one constant so a missing-glyph font is a one-line swap
+const STATUS_ICON = "\uf0f4";
+
 export default function caffeinate(pi: ExtensionAPI) {
   let activeRuns = 0;
   let child: ChildProcess | undefined;
@@ -25,7 +28,10 @@ export default function caffeinate(pi: ExtensionAPI) {
   }
 
   function updateStatus() {
-    sessionCtx?.ui.setStatus(STATUS_KEY, child ? `☕ ${formatMode(currentMode())}` : undefined);
+    sessionCtx?.ui.setStatus(
+      STATUS_KEY,
+      child ? `${STATUS_ICON} ${formatMode(currentMode())}` : undefined,
+    );
   }
 
   function start() {

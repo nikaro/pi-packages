@@ -2,9 +2,11 @@ import type { Api, AssistantMessage, Context, Model } from "@earendil-works/pi-a
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { AuthorizerLog, AuthorizerVerdict, PromptPermissionDetails } from "./types.ts";
 
+// nf-fa-eye (U+F06E); kept as one constant so a missing-glyph font is a one-line swap
+const REVIEW_STATUS_ICON = "\uf06e";
 const STATUS_KEY = "pi-permission-auto-review";
 
-export function setReviewStatus(ctx: ExtensionContext | undefined, text: string | undefined): void {
+function setReviewStatus(ctx: ExtensionContext | undefined, text: string | undefined): void {
   if (!ctx?.hasUI) return;
   try {
     ctx.ui.setStatus?.(STATUS_KEY, text);
@@ -372,10 +374,7 @@ export async function doAuthorize(
     return { kind: "defer" };
   }
 
-  setReviewStatus(
-    ctx,
-    `pi-permission-auto-review: reviewing ${surface} · ${value.length > 40 ? `${value.slice(0, 39)}…` : value}`,
-  );
+  setReviewStatus(ctx, `${REVIEW_STATUS_ICON} reviewing permission`);
   const result = await reviewWithModel(
     model,
     surface,
