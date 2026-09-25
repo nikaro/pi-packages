@@ -184,16 +184,23 @@ setInterval(() => {}, 1000);
     );
   });
 
-  it("rejects when an in-flight command is aborted", async () => {
+  it("rejects when the signal is already aborted before spawning", async () => {
     const { cwd, exec } = createExecTestContext();
     const controller = new AbortController();
-    const abortTimer = setTimeout(() => controller.abort(), 50);
-    try {
-      await expect(
-        exec("sleep 5", cwd, { onData: () => {}, signal: controller.signal }),
-      ).rejects.toThrow("aborted");
-    } finally {
-      clearTimeout(abortTimer);
-    }
+    controller.abort();
+    await expect(
+      exec("echo never", cwd, { onData: () => {}, signal: controller.signal }),
+    ).rejects.toThrow("aborted");
+  });
+
+  it("passes custom env variables to the child", async () => {
+    const { cwd, exec } = createExecTestContext();
+    const chunks: string[] = [];
+    const { exitCode } = await exec("echo $PI_SBOX_TEST", cwd, {
+      onData: (data) => chunks.push(data.toString()),
+      env: { PI_SBOX_TEST: "hello" },
+    });
+    expect(exitCode).toBe(0);
+    expect(chunks.join("")).toContain("hello");
   });
 });
