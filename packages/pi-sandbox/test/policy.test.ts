@@ -40,6 +40,15 @@ describe("policy", () => {
     expect(matchesPattern(join(root, "file.txt"), [join(root, "*.pem")])).toBe(false);
   });
 
+  it("supports ? as a single-character glob wildcard", () => {
+    expect(matchesPattern("a.txt", ["?.txt"])).toBe(true);
+    expect(matchesPattern("ab.txt", ["?.txt"])).toBe(false);
+    expect(matchesPattern(".txt", ["?.txt"])).toBe(false);
+    expect(matchesPattern("test?.txt", ["test?.txt"])).toBe(true);
+    expect(matchesPattern("test1.txt", ["test?.txt"])).toBe(true);
+    expect(matchesPattern("test12.txt", ["test?.txt"])).toBe(false);
+  });
+
   it("canonicalizes symlinks and nonexistent descendants", () => {
     const root = mkdtempSync(join(tmpdir(), "pi-sandbox-canonical-"));
     const real = join(root, "real");

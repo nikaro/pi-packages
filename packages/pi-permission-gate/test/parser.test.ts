@@ -182,6 +182,15 @@ describe("substitution regions", () => {
     expect(unresolved).toHaveLength(0);
   });
 
+  it("recurses into arithmetic expansion containing command substitution", () => {
+    const { segments } = parseCommand("echo $(( $(sudo ls) ))");
+    expect(segments).toHaveLength(2);
+    expect(segments[0].raw).toBe("echo $(( $(sudo ls) ))");
+    expect(segments[0].commandWord).toBe("echo");
+    expect(segments[1].raw).toBe("sudo ls");
+    expect(segments[1].commandWord).toBe("sudo");
+  });
+
   it("ignores substitution inside single quotes", () => {
     const { segments, unresolved } = parseCommand("echo '$(sudo x)'");
     expect(segments).toHaveLength(1);
@@ -203,6 +212,28 @@ describe("substitution regions", () => {
     const { segments, unresolved } = parseCommand('cat <<< "x"');
     expect(unresolved).toHaveLength(0);
     expect(segments).toHaveLength(1);
+  });
+
+  it("treats $'...' as a quoted region", () => {
+    const { segments, unresolved } = parseCommand("echo $'hello\\nworld'");
+    expect(segments).toHaveLength(1);
+    expect(segments[0].raw).toBe("echo $'hello\\nworld'");
+    expect(unresolved).toHaveLength(0);
+  });
+
+  it("does not split on newline inside $'...'", () => {
+    const { segments, unresolved } = parseCommand("echo $'a\\nb'; ls");
+    expect(segments).toHaveLength(2);
+    expect(segments[0].raw).toBe("echo $'a\\nb'");
+    expect(segments[1].raw).toBe("ls");
+    expect(unresolved).toHaveLength(0);
+  });
+
+  it("reports unterminated $'...' as unresolved", () => {
+    const { segments, unresolved } = parseCommand("echo $'hello");
+    expect(segments.length).toBeGreaterThanOrEqual(0);
+    expect(unresolved.length).toBeGreaterThan(0);
+    expect(unresolved[0]).toContain("$'");
   });
 
   it("reports excessive nesting as unresolved", () => {

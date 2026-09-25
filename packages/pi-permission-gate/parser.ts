@@ -171,8 +171,18 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
       }
       current += input.slice(i, end + 1);
       const inner = input.slice(i + 3, end);
-      if (inner.includes("$(") || inner.includes("`")) {
-        regions.push(inner);
+      let j = 0;
+      while (j < inner.length) {
+        const slice = inner.slice(j);
+        if (slice.startsWith("$(") || slice.startsWith("`")) {
+          const kind = slice.startsWith("$(") ? "paren" : "backtick";
+          const innerEnd = findRegionEnd(inner, j + 2, kind, 1);
+          if (innerEnd === null) break;
+          regions.push(inner.slice(j + 2, innerEnd));
+          j = innerEnd + 1;
+        } else {
+          j++;
+        }
       }
       i = end;
       continue;
