@@ -75,6 +75,8 @@ export default function (pi: ExtensionAPI) {
       updateStatus(ctx, true);
     } catch (error) {
       sandboxEnabled = false;
+      sandboxInitialized = false;
+      updateStatus(ctx, false);
       ctx.ui.notify(
         `Sandbox initialization failed: ${error instanceof Error ? error.message : String(error)}`,
         "error",
@@ -88,6 +90,12 @@ export default function (pi: ExtensionAPI) {
     async execute(id, params, signal, onUpdate, ctx) {
       const runBash = () => {
         if (!sandboxEnabled || !sandboxInitialized) {
+          if (loadConfig(ctx.cwd).enabled) {
+            throw new Error(
+              "Sandbox initialization failed. Bash is unavailable. " +
+                "Disable sandbox in config (enabled: false) to use unconfined bash.",
+            );
+          }
           return localBash.execute(id, params, signal, onUpdate, ctx);
         }
         return createBashToolDefinition(localCwd, {
@@ -206,6 +214,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_shutdown", async (_event, ctx) => {
     if (!sandboxInitialized) return;
     sandboxEnabled = false;
+    sandboxInitialized = false;
     updateStatus(ctx, false);
     try {
       await sandboxManager.reset();
