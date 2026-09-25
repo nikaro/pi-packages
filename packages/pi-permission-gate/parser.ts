@@ -8,7 +8,8 @@
  * Command substitution `$(...)`, backticks, and process substitution `<(...)`/`>(...)`
  * are atomic within their segment — their content is a command list that is parsed
  * recursively and whose segments are included in the output, so nested commands are
- * evaluated too. `$((...))` arithmetic is an atomic literal (it executes nothing).
+ * evaluated too. `$((...))` arithmetic is recursed into when it contains command
+ * substitutions, since bash evaluates `$(...)` inside arithmetic expressions.
  * Constructs the scanner cannot delimit (unbalanced regions, nesting beyond
  * `MAX_DEPTH`) and heredocs (`<<`, whose body is data, not a command list) are
  * reported in `unresolved`: callers must treat such commands as unclassifiable
@@ -133,7 +134,7 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
     }
 
     if (subActive && ch === "$" && rest.startsWith("$((")) {
-      // Arithmetic expansion executes nothing: atomic literal, no recursion.
+      // Arithmetic expansion can contain command substitutions; recurse into it.
       const end = findRegionEnd(input, i + 3, "paren", 2);
       if (end === null) {
         unresolved.push("unterminated $(( ))");
@@ -141,6 +142,10 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
         return;
       }
       current += input.slice(i, end + 1);
+      const inner = input.slice(i + 3, end);
+      if (inner.includes("$(") || inner.includes("`")) {
+        regions.push(inner);
+      }
       i = end;
       continue;
     }
