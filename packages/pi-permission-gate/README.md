@@ -6,9 +6,11 @@ Replaces `@gotgenes/pi-permission-system` with a much simpler implementation.
 
 ## Features
 
-- Config-based allow / deny / ask for `bash`, `path`, `external_directory`, `external_directory_read`, and catch-all `*`
+- Config-based allow / deny / ask for `bash`, `path`, `external_directory`,
+  `external_directory_read`, and catch-all `*`
 - Authorizer chain for model-backed review (e.g. `auto-review`)
-- Falls back to a themed ask dialog (allow / deny / deny with reason) when the chain defers; a reason is forwarded to the model
+- Falls back to a themed ask dialog (allow / deny / deny with reason) when the
+  chain defers; a reason is forwarded to the model
 - Always active — no `--safe` flag
 
 ## Install
@@ -52,12 +54,14 @@ Create `~/.pi/agent/permissions.json`:
 }
 ```
 
-Project-local overrides: `.pi/permissions.json` (applied on top of global, last-match-wins).
+Project-local overrides: `.pi/permissions.json` (applied on top of global,
+last-match-wins).
 
 ### Pattern syntax
 
 - **Glob patterns** with `*` (any chars) and `?` (one char)
-- **Literal strings** match exactly or as prefix (`"git status"` matches `"git status --short"`)
+- **Literal strings** match exactly or as prefix (`"git status"` matches
+  `"git status --short"`)
 - **String values**: `"allow"`, `"deny"`, `"ask"`
 - **Object values** for deny with reason: `{ "action": "deny", "reason": "…" }`
 
@@ -66,14 +70,14 @@ Project-local overrides: `.pi/permissions.json` (applied on top of global, last-
 The gate fails safe on config errors — every invalid value degrades to `"ask"`
 with a `console.error` warning naming the file, surface, and pattern:
 
-- Rule states must be `"allow"`, `"deny"`, or `"ask"`; typos (e.g. `"alow"`)
-  or other invalid values become `"ask"`
+- Rule states must be `"allow"`, `"deny"`, or `"ask"`; typos (e.g. `"alow"`) or
+  other invalid values become `"ask"`
 - Surface values must be objects of rules; a string or other non-object value
   makes that surface ask-all
 - A file that exists but cannot be parsed, or lacks a `permission` object, is
   treated as broken: a broken **global** config makes every tool call require
-  confirmation until fixed (project configs are ignored in that state); a
-  broken **project** config is ignored while global rules still apply
+  confirmation until fixed (project configs are ignored in that state); a broken
+  **project** config is ignored while global rules still apply
 - A missing file is normal — the gate simply has no rules at that level
 
 ### Surfaces
@@ -90,19 +94,22 @@ with a `console.error` warning naming the file, surface, and pattern:
 
 Bash commands are decomposed before matching:
 
-- **Separators**: `&&`, `||`, `;`, `|`, `|&`, a single `&` (background), and unquoted newlines
-  split the command into segments. Each segment is matched against the `bash` surface, and
-  a deny on any segment blocks the whole command. Redirections like `2>&1`, `&>`, `>&`, `<&`
-  are not separators.
-- **Substitution is evaluated, not trusted**: `$(...)`, backticks, and process substitution
-  `<(...)` / `>(...)` stay part of their segment, but their content is parsed recursively and
-  every resulting segment is matched too. `echo $(sudo rm x)` therefore hits `sudo *` even when
-  `echo *` is allowed. `$((...))` arithmetic is treated as an inert literal.
-- **Unclassifiable commands never allow**: heredocs (`<<`) and syntax the parser cannot fully
-  resolve (unbalanced substitution, nesting beyond 8 levels) force the ask path — the authorizer
-  chain and then UI confirmation — regardless of allow rules.
-- **Known limitation**: commands that execute other programs as arguments (e.g. `find -exec`,
-  `xargs`) run them within the allow-listed segment; allow-list those commands deliberately.
+- **Separators**: `&&`, `||`, `;`, `|`, `|&`, a single `&` (background), and
+  unquoted newlines split the command into segments. Each segment is matched
+  against the `bash` surface, and a deny on any segment blocks the whole
+  command. Redirections like `2>&1`, `&>`, `>&`, `<&` are not separators.
+- **Substitution is evaluated, not trusted**: `$(...)`, backticks, and process
+  substitution `<(...)` / `>(...)` stay part of their segment, but their content
+  is parsed recursively and every resulting segment is matched too.
+  `echo $(sudo rm x)` therefore hits `sudo *` even when `echo *` is allowed.
+  `$((...))` arithmetic is treated as an inert literal.
+- **Unclassifiable commands never allow**: heredocs (`<<`) and syntax the parser
+  cannot fully resolve (unbalanced substitution, nesting beyond 8 levels) force
+  the ask path — the authorizer chain and then UI confirmation — regardless of
+  allow rules.
+- **Known limitation**: commands that execute other programs as arguments (e.g.
+  `find -exec`, `xargs`) run them within the allow-listed segment; allow-list
+  those commands deliberately.
 
 ## Authorizer chain
 
@@ -111,7 +118,8 @@ When a rule says `"ask"`, the gate iterates `authorizerChain` in order:
 - First non-defer verdict wins (`allow` or `deny`)
 - If all defer or chain is empty, falls back to the UI prompt
 
-Extensions register themselves by listening for the `permission-gate:ready` event:
+Extensions register themselves by listening for the `permission-gate:ready`
+event:
 
 ```typescript
 pi.events.on("permission-gate:ready", ({ registerAuthorizer }) => {

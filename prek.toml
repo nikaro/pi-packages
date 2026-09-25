@@ -1,0 +1,57 @@
+#:schema https://www.schemastore.org/prek.json
+
+default_install_hook_types = ["commit-msg", "pre-commit"]
+
+[[repos]]
+repo = "builtin"
+hooks = [
+  { id = "check-added-large-files" },
+  { id = "check-case-conflict" },
+  { id = "check-merge-conflict" },
+  { id = "check-symlinks" },
+  { id = "detect-private-key" },
+  { id = "end-of-file-fixer" },
+  { id = "mixed-line-ending" },
+  { id = "trailing-whitespace" },
+  {
+    id = "require-pattern",
+    name = "conventional commits",
+    description = "Commit message must follow Conventional Commits: type[scope][!]: description",
+    stages = ["commit-msg"],
+    args = ['^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]+\))?!?: .+'],
+  },
+]
+
+[[repos]]
+repo = "https://github.com/rvben/rumdl-pre-commit"
+rev = "v0.2.62"
+hooks = [
+  { id = "rumdl" },
+  { id = "rumdl-fmt" },
+]
+
+[[repos]]
+repo = "local"
+hooks = [
+  {
+    id = "typecheck",
+    name = "typecheck",
+    language = "system",
+    entry = "pnpm -r check",
+    pass_filenames = false,
+  },
+  {
+    id = "format",
+    name = "format",
+    language = "system",
+    entry = "pnpm run format",
+    pass_filenames = false,
+  },
+  {
+    id = "lint",
+    name = "lint",
+    language = "system",
+    entry = "pnpm run lint",
+    pass_filenames = false,
+  },
+]

@@ -4,13 +4,15 @@ Personal [Pi](https://pi.dev) packages monorepo.
 
 ## Packages
 
-| Package | Description |
-|---------|-------------|
-| [`pi-permission-gate`](packages/pi-permission-gate) | Minimal permissions gate with authorizer chain |
-| [`pi-permission-auto-review`](packages/pi-permission-auto-review) | Model-backed risk reviewer for permission asks |
-| [`pi-caffeinate`](packages/pi-caffeinate) | Keeps the computer awake while the agent is running |
+| Package                                                           | Description                                         |
+| ----------------------------------------------------------------- | --------------------------------------------------- |
+| [`pi-permission-gate`](packages/pi-permission-gate)               | Minimal permissions gate with authorizer chain      |
+| [`pi-permission-auto-review`](packages/pi-permission-auto-review) | Model-backed risk reviewer for permission asks      |
+| [`pi-caffeinate`](packages/pi-caffeinate)                         | Keeps the computer awake while the agent is running |
 
-The repository root is a meta-package: a single install loads the extensions of all packages below `packages/`, plus the [`subagent` skill](skills/subagent) (parallel headless `pi -p` delegation).
+The repository root is a meta-package: a single install loads the extensions of
+all packages below `packages/`, plus the [`subagent` skill](skills/subagent)
+(parallel headless `pi -p` delegation).
 
 ```bash
 pi install git:git.karolak.fr/nicolas/pi-packages
@@ -28,7 +30,8 @@ Or add to `~/.pi/agent/settings.json`:
 
 ### Loading individual extensions
 
-A project can load only some extensions by narrowing the entry in `.pi/settings.json`:
+A project can load only some extensions by narrowing the entry in
+`.pi/settings.json`:
 
 ```json
 {
@@ -41,7 +44,8 @@ A project can load only some extensions by narrowing the entry in `.pi/settings.
 }
 ```
 
-Filters accept `!path` to exclude and `[]` to load none. `pi config` toggles individual extensions interactively.
+Filters accept `!path` to exclude and `[]` to load none. `pi config` toggles
+individual extensions interactively.
 
 ## Development
 
