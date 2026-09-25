@@ -187,6 +187,10 @@ export function createSandboxedBashOps(
     async exec(command, cwd, { onData, signal, timeout, env }) {
       if (!existsSync(cwd)) throw new Error(`Working directory does not exist: ${cwd}`);
 
+      if (signal?.aborted) {
+        throw new Error("aborted");
+      }
+
       const { shell, args } = getShellConfig(shellPath);
 
       // OpenSSH does not honor ALL_PROXY, unlike most of the tools that use
@@ -207,9 +211,6 @@ export function createSandboxedBashOps(
         stdio: ["ignore", "pipe", "pipe"],
       });
 
-      let timedOut = false;
-      let timeoutHandle: NodeJS.Timeout | undefined;
-
       const killProcessGroup = () => {
         if (!child.pid) return;
         try {
@@ -218,6 +219,15 @@ export function createSandboxedBashOps(
           child.kill("SIGKILL");
         }
       };
+
+      if (signal?.aborted) {
+        killProcessGroup();
+        throw new Error("aborted");
+      }
+      signal?.addEventListener("abort", killProcessGroup, { once: true });
+
+      let timedOut = false;
+      let timeoutHandle: NodeJS.Timeout | undefined;
 
       if (timeout !== undefined && timeout > 0) {
         timeoutHandle = setTimeout(() => {
@@ -228,7 +238,6 @@ export function createSandboxedBashOps(
 
       child.stdout?.on("data", onData);
       child.stderr?.on("data", onData);
-      signal?.addEventListener("abort", killProcessGroup, { once: true });
 
       try {
         const exitCode = await waitForChildProcess(child);
