@@ -49,6 +49,31 @@ describe("AskDialog", () => {
     expect(seen).toEqual(["allow", "deny-reason", undefined]);
   });
 
+  it("navigates up with arrow and k keys", () => {
+    const d = dialog(() => {});
+    d.handleInput("\x1b[B"); // down → Deny
+    d.handleInput("\x1b[B"); // down → Deny with reason
+    expect(d.render(80).join("\n")).toContain("accent(▶ Deny with reason");
+    d.handleInput("\x1b[A"); // up → Deny
+    expect(d.render(80).join("\n")).toContain("accent(▶ Deny)");
+    d.handleInput("k"); // vim up → Allow
+    expect(d.render(80).join("\n")).toContain("accent(▶ Allow)");
+  });
+
+  it("ignores unrecognized keys", () => {
+    let renderCount = 0;
+    const d = new AskDialog(
+      theme,
+      { surface: "bash", value: "ls" },
+      () => {},
+      () => renderCount++,
+    );
+    const before = d.render(80).join("\n");
+    d.handleInput("x");
+    expect(d.render(80).join("\n")).toBe(before);
+    expect(renderCount).toBe(0);
+  });
+
   it("hard-wraps long value lines at the render width", () => {
     const d = new AskDialog(
       theme,

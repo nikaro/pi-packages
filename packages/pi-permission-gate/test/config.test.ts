@@ -222,6 +222,71 @@ describe("loadConfig fail-safe", () => {
     rmSync(TMP_DIR, { recursive: true, force: true });
   });
 
+  it("warns when the global config lacks a permission key", () => {
+    rmSync(TMP_DIR, { recursive: true, force: true });
+    mkdirSync(TMP_DIR, { recursive: true });
+    writeFileSync(GLOBAL_CONFIG, JSON.stringify({ notPermission: true }));
+
+    const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
+
+    expect(warns.some((w) => w.includes('must be an object with a "permission" key'))).toBe(true);
+    expect(config.surfaces.get("bash")).toBeUndefined();
+    expect(config.authorizerChain).toEqual([]);
+
+    rmSync(TMP_DIR, { recursive: true, force: true });
+  });
+
+  it("merges project-only surfaces alongside global surfaces", () => {
+    rmSync(TMP_DIR, { recursive: true, force: true });
+    mkdirSync(TMP_DIR, { recursive: true });
+    writeFileSync(
+      GLOBAL_CONFIG,
+      JSON.stringify({
+        permission: {
+          bash: { "*": "ask" },
+        },
+      }),
+    );
+    mkdirSync(PROJECT_DIR, { recursive: true });
+    writeFileSync(
+      PROJECT_CONFIG,
+      JSON.stringify({
+        permission: {
+          path: { "*": "deny" },
+        },
+      }),
+    );
+
+    const config = loadConfig(TMP_DIR, true, TMP_DIR);
+    const bashRules = config.surfaces.get("bash")!.rules;
+    expect(bashRules).toHaveLength(1);
+    const pathRules = config.surfaces.get("path")!.rules;
+    expect(pathRules).toHaveLength(1);
+    expect(pathRules[0].pattern.raw).toBe("*");
+    expect(pathRules[0].state).toBe("deny");
+
+    rmSync(TMP_DIR, { recursive: true, force: true });
+  });
+
+  it("warns when authorizerChain is not an array", () => {
+    rmSync(TMP_DIR, { recursive: true, force: true });
+    mkdirSync(TMP_DIR, { recursive: true });
+    writeFileSync(
+      GLOBAL_CONFIG,
+      JSON.stringify({
+        authorizerChain: "not-an-array",
+        permission: {},
+      }),
+    );
+
+    const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
+
+    expect(warns.some((w) => w.includes("must be an array"))).toBe(true);
+    expect(config.authorizerChain).toEqual([]);
+
+    rmSync(TMP_DIR, { recursive: true, force: true });
+  });
+
   it("drops non-string authorizerChain entries", () => {
     rmSync(TMP_DIR, { recursive: true, force: true });
     mkdirSync(TMP_DIR, { recursive: true });

@@ -32,6 +32,17 @@ function fakeManager(): SandboxManagerInstance {
   } as unknown as SandboxManagerInstance;
 }
 
+function slowFakeManager(): SandboxManagerInstance {
+  return {
+    wrapWithSandbox: async (command: string) => {
+      await new Promise((r) => setTimeout(r, 50));
+      return command;
+    },
+    getSocksProxyPort: () => undefined,
+    cleanupAfterCommand: () => {},
+  } as unknown as SandboxManagerInstance;
+}
+
 function createExecTestContext(): {
   cwd: string;
   exec: ReturnType<typeof createSandboxedBashOps>["exec"];
@@ -191,6 +202,21 @@ setInterval(() => {}, 1000);
     await expect(
       exec("echo never", cwd, { onData: () => {}, signal: controller.signal }),
     ).rejects.toThrow("aborted");
+  });
+
+  it("rejects when aborted during sandbox wrap", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "pi-sandbox-wrap-"));
+    execTestCwd = cwd;
+    const exec = createSandboxedBashOps(slowFakeManager(), undefined, false).exec;
+    const controller = new AbortController();
+    const abortTimer = setTimeout(() => controller.abort(), 25);
+    try {
+      await expect(
+        exec("echo hello", cwd, { onData: () => {}, signal: controller.signal }),
+      ).rejects.toThrow("aborted");
+    } finally {
+      clearTimeout(abortTimer);
+    }
   });
 
   it("passes custom env variables to the child", async () => {
