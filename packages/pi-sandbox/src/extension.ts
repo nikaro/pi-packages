@@ -171,8 +171,14 @@ export default function (pi: ExtensionAPI) {
       }
     }
 
-    if (isToolCallEventType("read", event)) {
-      const path = canonicalizePath(event.input.path);
+    if (
+      isToolCallEventType("read", event) ||
+      isToolCallEventType("grep", event) ||
+      isToolCallEventType("find", event) ||
+      isToolCallEventType("ls", event)
+    ) {
+      const input = event.input as { path?: string };
+      const path = canonicalizePath(input.path || ".");
       if (!matchesPattern(path, config.filesystem?.allowRead ?? [])) {
         return {
           block: true,
