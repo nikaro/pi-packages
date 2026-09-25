@@ -236,6 +236,41 @@ describe("substitution regions", () => {
     expect(unresolved[0]).toContain("$'");
   });
 
+  it("recurses into arithmetic expansion containing backticks", () => {
+    const { segments } = parseCommand("echo $(( 1 + `ls` ))");
+    expect(segments).toHaveLength(2);
+    expect(segments[0].raw).toBe("echo $(( 1 + `ls` ))");
+    expect(segments[1].raw).toBe("ls");
+  });
+
+  it("reports unterminated arithmetic expansion", () => {
+    const { segments, unresolved } = parseCommand("echo $((1+2");
+    expect(segments.length).toBeGreaterThanOrEqual(0);
+    expect(unresolved.length).toBeGreaterThan(0);
+    expect(unresolved[0]).toContain("$(( )");
+  });
+
+  it("reports an unterminated backtick substitution", () => {
+    const { segments, unresolved } = parseCommand("echo `sudo x");
+    expect(segments.length).toBeGreaterThanOrEqual(0);
+    expect(unresolved.length).toBeGreaterThan(0);
+    expect(unresolved[0]).toContain("backtick");
+  });
+
+  it("decomposes an output process substitution >(...)", () => {
+    const { segments } = parseCommand("sort >(wc)");
+    expect(segments).toHaveLength(2);
+    expect(segments[0].raw).toBe("sort >(wc)");
+    expect(segments[1].raw).toBe("wc");
+  });
+
+  it("reports unterminated process substitution", () => {
+    const { segments, unresolved } = parseCommand("echo <(x");
+    expect(segments.length).toBeGreaterThanOrEqual(0);
+    expect(unresolved.length).toBeGreaterThan(0);
+    expect(unresolved[0]).toContain("process substitution");
+  });
+
   it("reports excessive nesting as unresolved", () => {
     const deep = `${"$(".repeat(10)}x${")".repeat(10)}`;
     const { unresolved } = parseCommand(deep);
