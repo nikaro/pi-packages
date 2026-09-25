@@ -13,6 +13,9 @@
       "./skills"
     ]
   },
+  "dependencies": {
+    "@anthropic-ai/sandbox-runtime": "0.0.77"
+  },
   "scripts": {
     "check": "pnpm -r check",
     "lint": "oxlint --deny-warnings --type-check packages/ && oxfmt --check packages/",

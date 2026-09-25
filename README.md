@@ -15,6 +15,10 @@ The repository root is a meta-package: a single install loads the extensions of
 all packages below `packages/`, plus the [`subagent` skill](skills/subagent)
 (parallel headless `pi -p` delegation).
 
+Runtime dependencies of `packages/*` are mirrored in the root `package.json`:
+pi's git installer runs `npm install` at the repository root only, so
+workspace-level dependencies are invisible to it.
+
 ```bash
 pi install git:git.karolak.fr/nicolas/pi-packages
 ```
