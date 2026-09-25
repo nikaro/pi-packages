@@ -179,7 +179,11 @@ export default function (pi: ExtensionAPI) {
     ) {
       const input = event.input as { path?: string };
       const path = canonicalizePath(input.path || ".");
-      if (!matchesPattern(path, config.filesystem?.allowRead ?? [])) {
+      const effectiveReadPaths = [
+        ...(config.filesystem?.allowRead ?? []),
+        ...(config.filesystem?.allowWrite ?? []),
+      ];
+      if (!matchesPattern(path, effectiveReadPaths)) {
         return {
           block: true,
           reason: `Sandbox: read access denied for "${path}".`,
