@@ -19,6 +19,8 @@ const STATUS_RESET = "\x1b[39m";
 
 export default function caffeinate(pi: ExtensionAPI) {
   let activeRuns = 0;
+  let sessionGen = 0;
+  let runGen = 0;
   let child: ChildProcess | undefined;
   let command: InhibitorCommand | undefined;
   let sessionCtx: ExtensionContext | undefined;
@@ -80,6 +82,7 @@ export default function caffeinate(pi: ExtensionAPI) {
 
   pi.on("session_start", (_event, ctx) => {
     // A session_start during an active run means the session was replaced; release the inhibitor.
+    sessionGen += 1;
     activeRuns = 0;
     sessionCtx = ctx;
     stop();
@@ -87,11 +90,13 @@ export default function caffeinate(pi: ExtensionAPI) {
 
   pi.on("agent_start", async (_event, ctx) => {
     activeRuns += 1;
+    runGen = sessionGen;
     sessionCtx = ctx;
     start();
   });
 
   pi.on("agent_end", async (_event, ctx) => {
+    if (runGen !== sessionGen) return;
     activeRuns = Math.max(0, activeRuns - 1);
     sessionCtx = ctx;
     // Nested/subagent runs overlap, so only release once the last run ends.
