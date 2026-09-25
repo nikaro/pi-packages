@@ -96,6 +96,18 @@ describe("separators", () => {
     expect(segments).toHaveLength(1);
   });
 
+  it("splits ampersand after escaped greater-than", () => {
+    const { segments } = parseCommand("echo \\>&2 foo");
+    expect(segments).toHaveLength(2);
+    expect(segments[0].raw).toBe("echo \\>");
+    expect(segments[1].raw).toBe("2 foo");
+  });
+
+  it("does not split redirect after literal backslash", () => {
+    const { segments } = parseCommand("echo \\\\\>&2");
+    expect(segments).toHaveLength(1);
+  });
+
   it("does not split an escaped semicolon", () => {
     const { segments } = parseCommand("find . -name x -exec rm {} \\;");
     expect(segments).toHaveLength(1);

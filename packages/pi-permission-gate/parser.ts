@@ -82,7 +82,7 @@ function findRegionEnd(
  */
 function isEscaped(input: string, pos: number): boolean {
   let count = 0;
-  for (let j = pos; j >= 0 && input[j] === "\\"; j--) count++;
+  for (let j = pos - 1; j >= 0 && input[j] === "\\"; j--) count++;
   return count % 2 === 1;
 }
 
