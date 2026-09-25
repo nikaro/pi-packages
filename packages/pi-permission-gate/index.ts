@@ -1,4 +1,6 @@
-import { isAbsolute, resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { type AskChoice, AskDialog } from "./ask-dialog.ts";
@@ -29,14 +31,20 @@ function pgLog(...args: unknown[]): void {
   }
 }
 
-function isExternalPath(value: string, cwd: string): boolean {
-  if (value.startsWith("~")) return true;
-  if (!isAbsolute(value)) {
-    const resolved = resolve(cwd, value);
-    // If the resolved path is not within cwd, it's external
-    return !resolved.startsWith(`${cwd}/`) && resolved !== cwd;
+function normalizeForComparison(value: string): string {
+  const expanded = value.replace(/^~(?=$|\/)/, homedir());
+  const absolute = resolve(expanded);
+  try {
+    return realpathSync.native(absolute);
+  } catch {
+    return absolute;
   }
-  return !value.startsWith(`${cwd}/`) && value !== cwd;
+}
+
+function isExternalPath(value: string, cwd: string): boolean {
+  const resolved = normalizeForComparison(value);
+  const resolvedCwd = normalizeForComparison(cwd);
+  return !resolved.startsWith(`${resolvedCwd}/`) && resolved !== resolvedCwd;
 }
 
 function resolveValue(
