@@ -8,7 +8,7 @@ export function startInhibitorProcess(
 ): ChildProcess {
   const child = spawn(command.command, command.args, {
     detached: false,
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["ignore", "ignore", "ignore"],
   });
   child.once("error", onError);
   child.once("exit", (code, signal) => onUnexpectedExit(formatExit(code, signal)));
