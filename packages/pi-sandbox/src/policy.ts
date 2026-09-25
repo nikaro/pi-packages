@@ -63,8 +63,11 @@ export function matchesPattern(filePath: string, patterns: string[]): boolean {
   const absolutePath = canonicalizePath(filePath);
   return patterns.some((pattern) => {
     const absolutePattern = pattern.includes("*") ? expandPath(pattern) : canonicalizePath(pattern);
-    if (pattern.includes("*")) {
-      const escaped = absolutePattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+    if (pattern.includes("*") || pattern.includes("?")) {
+      const escaped = absolutePattern
+        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+        .replace(/\*/g, ".*")
+        .replace(/\?/g, ".");
       return new RegExp(`^${escaped}$`).test(absolutePath);
     }
     const separator = absolutePattern.endsWith("/") ? "" : "/";
