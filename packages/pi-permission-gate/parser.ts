@@ -125,6 +125,31 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
     // Substitution still executes inside double quotes.
     const subActive = unquoted || inDouble;
 
+    // ANSI-C quoting: $'...' treats \' as an escaped quote, so we must
+    // scan to the matching unescaped ' rather than let the quote tracker
+    // toggle on every ' character.
+    if (unquoted && ch === "$" && rest.startsWith("$'")) {
+      let j = i + 2;
+      const end = input.length;
+      while (j < end) {
+        if (input[j] === "\\" && j + 1 < end) {
+          j += 2;
+        } else if (input[j] === "'") {
+          break;
+        } else {
+          j++;
+        }
+      }
+      if (j === end) {
+        unresolved.push("unterminated $'...'");
+        push();
+        return;
+      }
+      current += input.slice(i, j + 1);
+      i = j;
+      continue;
+    }
+
     if (subActive && ch === "\\") {
       // Escaped character: never a region start or separator, keep verbatim.
       current += ch;
