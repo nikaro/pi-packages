@@ -374,7 +374,7 @@ export async function doAuthorize(
     return { kind: "defer" };
   }
 
-  setReviewStatus(ctx, `${REVIEW_STATUS_ICON} reviewing permission`);
+  setReviewStatus(ctx, `${REVIEW_STATUS_ICON}\u2009 reviewing permission`);
   const result = await reviewWithModel(
     model,
     surface,
