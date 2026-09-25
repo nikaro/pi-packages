@@ -80,6 +80,12 @@ function findRegionEnd(
  * text is kept verbatim in the outer segment while its content recurses, so the
  * caller sees one flat segment list covering everything bash would execute.
  */
+function isEscaped(input: string, pos: number): boolean {
+  let count = 0;
+  for (let j = pos; j >= 0 && input[j] === "\\"; j--) count++;
+  return count % 2 === 1;
+}
+
 function collectSegments(input: string, depth: number, out: string[], unresolved: string[]): void {
   if (depth > MAX_DEPTH) {
     unresolved.push("max substitution depth");
@@ -91,7 +97,6 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
   let current = "";
   let inSingle = false;
   let inDouble = false;
-  let prevEscaped = false;
   // Region contents recurse only after this level is fully split, so inner
   // segments are emitted after the outer segment that contains them.
   const regions: string[] = [];
@@ -104,7 +109,6 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
   for (let i = 0; i < input.length; i++) {
     const ch = input[i];
     const rest = input.slice(i);
-    prevEscaped = false;
 
     if (ch === "'" && !inDouble) {
       inSingle = !inSingle;
@@ -153,7 +157,6 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
     if (subActive && ch === "\\") {
       // Escaped character: never a region start or separator, keep verbatim.
       current += ch;
-      prevEscaped = true;
       if (i + 1 < input.length) current += input[++i];
       continue;
     }
@@ -251,7 +254,9 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
         // Background separator, unless part of a redirection (&> >& <&).
         const prev = i > 0 ? input[i - 1] : "";
         const isRedirect =
-          rest.startsWith("&>") || (prev === ">" && !prevEscaped) || (prev === "<" && !prevEscaped);
+          rest.startsWith("&>") ||
+          (prev === ">" && !isEscaped(input, i - 1)) ||
+          (prev === "<" && !isEscaped(input, i - 1));
         if (!isRedirect) {
           push();
           continue;
