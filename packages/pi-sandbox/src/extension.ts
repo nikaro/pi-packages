@@ -45,11 +45,10 @@ export default function (pi: ExtensionAPI) {
   let sandboxInitialized = false;
 
   function updateStatus(ctx: ExtensionContext, enabled: boolean) {
-    // Thin space (U+2009) between icon and text: the footer collapses runs of
-    // regular spaces, so it is the only way to widen the gap past one space.
+    // No extra gap: the lock glyph carries its own visual padding.
     ctx.ui.setStatus(
       STATUS_KEY,
-      enabled ? `${STATUS_COLOR}${STATUS_ICON}\u2009 sandboxed${STATUS_RESET}` : undefined,
+      enabled ? `${STATUS_COLOR}${STATUS_ICON} sandboxed${STATUS_RESET}` : undefined,
     );
   }
 
