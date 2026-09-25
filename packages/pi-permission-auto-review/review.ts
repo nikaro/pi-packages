@@ -366,7 +366,7 @@ export async function doAuthorize(
     logReview(log, {
       requestId: details.requestId,
       surface,
-      value: "",
+      value: value ?? "",
       modelId: `${model.provider}/${model.id}`,
       latencyMs: 0,
       verdict: "defer",
