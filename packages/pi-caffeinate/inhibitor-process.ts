@@ -17,7 +17,6 @@ export function startInhibitorProcess(
 
 export function stopInhibitorProcess(child: ChildProcess) {
   child.removeAllListeners("exit");
-  child.removeAllListeners("error");
   if (child.killed) return;
   child.kill("SIGTERM");
 }
