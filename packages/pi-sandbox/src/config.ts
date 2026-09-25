@@ -43,10 +43,10 @@ export const DEFAULT_CONFIG: SandboxConfig = {
     deniedDomains: [],
   },
   filesystem: {
-    denyRead: ["/Users", "/home"],
+    denyRead: ["/Users", "/home", "**/.env", "**/.env.*", "**/*.pem", "**/*.key"],
     allowRead: [".", "~/.config", "~/.local", "Library"],
     allowWrite: [".", "/tmp"],
-    denyWrite: [".env", ".env.*", "*.pem", "*.key"],
+    denyWrite: ["**/.env", "**/.env.*", "**/*.pem", "**/*.key"],
   },
 };
 
