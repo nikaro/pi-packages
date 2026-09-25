@@ -200,8 +200,9 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
           "Deny with reason…",
         ]);
       }
-      if (choice === "allow") return { ok: true };
-      if (choice !== "deny-reason") return { ok: false };
+      const wantsReason = choice === "deny-reason" || choice?.includes("…");
+      if (choice?.toLowerCase() === "allow") return { ok: true };
+      if (!wantsReason) return { ok: false };
       // Dismissing the reason input means "no explanation", not cancelling the denial
       const why = (await ctx.ui.input("Reason (empty = no explanation)"))?.trim();
       return { ok: false, reason: why || undefined };
