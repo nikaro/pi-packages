@@ -192,6 +192,8 @@ export function loadConfig(
   if (isProjectTrusted) {
     projectPath = join(cwd, CONFIG_DIR_NAME, "permissions.json");
     project = loadRawConfig(projectPath);
+  } else {
+    project = undefined;
   }
   if (project === BROKEN) {
     warnConfig(projectPath, "project config is broken; ignoring project rules");
