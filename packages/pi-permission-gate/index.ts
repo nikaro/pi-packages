@@ -350,6 +350,17 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
         }
       }
 
+      const catchAllResult = resolveValue("*", toolName, config);
+      if (catchAllResult?.state === "deny") {
+        return {
+          block: true,
+          reason: catchAllResult.reason ?? `Permission gate: ${toolName} denied`,
+        };
+      }
+      if (catchAllResult?.state === "ask") {
+        return handleAsk("*", toolName, ctx, catchAllResult.reason);
+      }
+
       return {}; // evaluated: path allowed
     }
 
