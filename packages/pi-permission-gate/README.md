@@ -8,7 +8,7 @@ Replaces `@gotgenes/pi-permission-system` with a much simpler implementation.
 
 - Config-based allow / deny / ask for `bash`, `path`, `external_directory`, `external_directory_read`, and catch-all `*`
 - Authorizer chain for model-backed review (e.g. `auto-review`)
-- Falls back to `ctx.ui.confirm` when the chain defers
+- Falls back to a themed ask dialog (allow / deny / deny with reason) when the chain defers; a reason is forwarded to the model
 - Always active — no `--safe` flag
 
 ## Install
@@ -108,7 +108,7 @@ Bash commands are decomposed before matching:
 
 When a rule says `"ask"`, the gate iterates `authorizerChain` in order:
 - First non-defer verdict wins (`allow` or `deny`)
-- If all defer or chain is empty, falls back to UI confirmation
+- If all defer or chain is empty, falls back to the UI prompt
 
 Extensions register themselves by listening for the `permission-gate:ready` event:
 

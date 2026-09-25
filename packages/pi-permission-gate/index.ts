@@ -4,6 +4,7 @@ import type {
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
+import { type AskChoice, AskDialog } from "./ask-dialog.ts";
 import { loadConfig, type ResolvedConfig } from "./config.ts";
 import { matchPattern } from "./matcher.ts";
 import { parseCommand } from "./parser.ts";
@@ -168,15 +169,36 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     surface: string,
     value: string,
     reason?: string,
-  ): Promise<boolean> {
-    if (!ctx.hasUI) return false;
+  ): Promise<{ ok: boolean; reason?: string }> {
+    if (!ctx.hasUI) return { ok: false, reason: "non-interactive session" };
     try {
-      return await ctx.ui.confirm(
-        `Permission gate: ${surface}`,
-        `${value}${reason ? `\n\n${reason}` : ""}\n\nAllow this ${surface} action?`,
-      );
+      let choice: AskChoice | string | undefined;
+      if (ctx.mode === "tui") {
+        // Custom dialog: pi's selector paints its whole title bold, which is
+        // what made the ask render bold wall-to-wall
+        choice = await ctx.ui.custom<AskChoice | undefined>(
+          (tui, theme, _keybindings, done) =>
+            new AskDialog(theme, { surface, value, reason }, done, () =>
+              tui.requestRender(),
+            ),
+          { overlay: false },
+        );
+      } else {
+        const message = `${value}${reason ? `\n\n${reason}` : ""}\n\nAllow this ${surface} action?`;
+        choice = await ctx.ui.select(
+          `Permission gate: ${surface}\n${message}`,
+          ["Allow", "Deny", "Deny with reason…"],
+        );
+      }
+      if (choice === "allow") return { ok: true };
+      if (choice !== "deny-reason") return { ok: false };
+      // Dismissing the reason input means "no explanation", not cancelling the denial
+      const why = (
+        await ctx.ui.input("Reason (empty = no explanation)")
+      )?.trim();
+      return { ok: false, reason: why || undefined };
     } catch {
-      return false;
+      return { ok: false };
     }
   }
 
@@ -215,10 +237,15 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     }
 
     // All deferred — ask user
-    const ok = await askUser(ctx, surface, value, reason);
+    const answer = await askUser(ctx, surface, value, reason);
     setStatus(ctx, undefined);
-    if (ok) return {}; // user approved
-    return { block: true, reason: `Permission gate: ${surface} rejected` };
+    if (answer.ok) return {}; // user approved
+    return {
+      block: true,
+      reason: answer.reason
+        ? `Permission gate: ${surface} rejected: ${answer.reason}`
+        : `Permission gate: ${surface} rejected`,
+    };
   }
 
   pi.on("tool_call", async (event, ctx) => {
