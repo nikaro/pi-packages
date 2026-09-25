@@ -20,7 +20,7 @@
   },
   "scripts": {
     "check": "tsc -p tsconfig.json --noEmit",
-    "test": "node --experimental-strip-types --test test/*.test.ts"
+    "test": "vitest run"
   },
   "devDependencies": {
     "@types/node": "^26.6.1",

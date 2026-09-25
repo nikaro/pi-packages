@@ -1,58 +1,56 @@
-import assert from "node:assert";
-import { describe, it } from "node:test";
+import { describe, expect, it } from "vitest";
 import { compilePattern, matchPattern } from "../matcher.ts";
 
 describe("compilePattern", () => {
-  it("compiles literal", () => {
+  it("compiles a literal", () => {
     const p = compilePattern("git status");
-    assert.strictEqual(p.regex, null);
-    assert.strictEqual(p.literal, "git status");
+    expect(p.regex).toBeNull();
+    expect(p.literal).toBe("git status");
   });
 
-  it("compiles glob with *", () => {
+  it("compiles a glob with *", () => {
     const p = compilePattern("git *");
-    assert.ok(p.regex);
-    assert.strictEqual(p.literal, null);
+    expect(p.regex).toBeTruthy();
+    expect(p.literal).toBeNull();
   });
 
-  it("compiles glob with ?", () => {
+  it("compiles a glob with ?", () => {
     const p = compilePattern("git ?");
-    assert.ok(p.regex);
+    expect(p.regex).toBeTruthy();
   });
 });
 
 describe("matchPattern", () => {
-  it("literal exact match", () => {
+  it("matches a literal exactly", () => {
     const p = compilePattern("ls");
-    assert.ok(matchPattern(p, "ls"));
-    assert.ok(!matchPattern(p, "lsa"));
+    expect(matchPattern(p, "ls")).toBe(true);
+    expect(matchPattern(p, "lsa")).toBe(false);
   });
 
-  it("literal prefix match", () => {
+  it("matches a literal with a prefix", () => {
     const p = compilePattern("git status");
-    assert.ok(matchPattern(p, "git status"));
-    assert.ok(matchPattern(p, "git status --short"));
-    assert.ok(!matchPattern(p, "git stash"));
+    expect(matchPattern(p, "git status")).toBe(true);
+    expect(matchPattern(p, "git status --short")).toBe(true);
+    expect(matchPattern(p, "git stash")).toBe(false);
   });
 
-  it("glob * matches any chars", () => {
+  it("matches any characters with glob *", () => {
     const p = compilePattern("git *");
-    assert.ok(matchPattern(p, "git status"));
-    assert.ok(matchPattern(p, "git log --oneline"));
-    // Trailing " *" makes the space optional so bare commands match too
-    assert.ok(matchPattern(p, "git"));
-    assert.ok(!matchPattern(p, "gitx"));
+    expect(matchPattern(p, "git status")).toBe(true);
+    expect(matchPattern(p, "git log --oneline")).toBe(true);
+    expect(matchPattern(p, "git")).toBe(true);
+    expect(matchPattern(p, "gitx")).toBe(false);
   });
 
-  it("glob ? matches one char", () => {
+  it("matches a single character with glob ?", () => {
     const p = compilePattern("a?c");
-    assert.ok(matchPattern(p, "abc"));
-    assert.ok(!matchPattern(p, "abbc"));
+    expect(matchPattern(p, "abc")).toBe(true);
+    expect(matchPattern(p, "abbc")).toBe(false);
   });
 
-  it("glob matches path patterns", () => {
+  it("matches path patterns", () => {
     const p = compilePattern("/etc/*");
-    assert.ok(matchPattern(p, "/etc/passwd"));
-    assert.ok(!matchPattern(p, "/usr/etc/foo"));
+    expect(matchPattern(p, "/etc/passwd")).toBe(true);
+    expect(matchPattern(p, "/usr/etc/foo")).toBe(false);
   });
 });

@@ -1,7 +1,6 @@
-import assert from "node:assert";
+import { describe, expect, it } from "vitest";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, it } from "node:test";
 import { loadConfig } from "../config.ts";
 
 const TMP_DIR = join(process.cwd(), ".tmp-test-config");
@@ -9,7 +8,6 @@ const GLOBAL_CONFIG = join(TMP_DIR, "permissions.json");
 const PROJECT_DIR = join(TMP_DIR, ".pi");
 const PROJECT_CONFIG = join(PROJECT_DIR, "permissions.json");
 
-/** Capture warnConfig output (console.error) while running fn. */
 function captureWarns<T>(fn: () => T): { result: T; warns: string[] } {
   const warns: string[] = [];
   const original = console.error;
@@ -24,15 +22,15 @@ function captureWarns<T>(fn: () => T): { result: T; warns: string[] } {
 }
 
 describe("loadConfig", () => {
-  it("returns empty config when no files exist", () => {
+  it("returns an empty config when no files exist", () => {
     rmSync(TMP_DIR, { recursive: true, force: true });
     const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
-    assert.deepStrictEqual(config.authorizerChain, []);
-    assert.strictEqual(config.surfaces.size, 0);
-    assert.strictEqual(warns.length, 0);
+    expect(config.authorizerChain).toEqual([]);
+    expect(config.surfaces.size).toBe(0);
+    expect(warns).toHaveLength(0);
   });
 
-  it("merges global and project with last-match-wins", () => {
+  it("merges global and project config with last-match-wins", () => {
     mkdirSync(TMP_DIR, { recursive: true });
     writeFileSync(
       GLOBAL_CONFIG,
@@ -60,11 +58,11 @@ describe("loadConfig", () => {
 
     const config = loadConfig(TMP_DIR, true, TMP_DIR);
     const bashRules = config.surfaces.get("bash")!.rules;
-    assert.strictEqual(bashRules.length, 3);
-    assert.strictEqual(bashRules[0].pattern.raw, "*");
-    assert.strictEqual(bashRules[1].pattern.raw, "ls");
-    assert.strictEqual(bashRules[2].pattern.raw, "ls");
-    assert.strictEqual(bashRules[2].state, "deny");
+    expect(bashRules).toHaveLength(3);
+    expect(bashRules[0].pattern.raw).toBe("*");
+    expect(bashRules[1].pattern.raw).toBe("ls");
+    expect(bashRules[2].pattern.raw).toBe("ls");
+    expect(bashRules[2].state).toBe("deny");
 
     rmSync(TMP_DIR, { recursive: true, force: true });
   });
@@ -91,8 +89,8 @@ describe("loadConfig", () => {
 
     const config = loadConfig(TMP_DIR, false, TMP_DIR);
     const bashRules = config.surfaces.get("bash")!.rules;
-    assert.strictEqual(bashRules.length, 1);
-    assert.strictEqual(bashRules[0].pattern.raw, "*");
+    expect(bashRules).toHaveLength(1);
+    expect(bashRules[0].pattern.raw).toBe("*");
 
     rmSync(TMP_DIR, { recursive: true, force: true });
   });
@@ -103,25 +101,21 @@ describe("loadConfig fail-safe", () => {
     rmSync(TMP_DIR, { recursive: true, force: true });
     mkdirSync(TMP_DIR, { recursive: true });
     writeFileSync(GLOBAL_CONFIG, "{not json");
-    // A valid project config must not be trusted while the global file is broken
     mkdirSync(PROJECT_DIR, { recursive: true });
     writeFileSync(PROJECT_CONFIG, JSON.stringify({ permission: { bash: { "*": "allow" } } }));
 
     const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, true, TMP_DIR));
 
-    assert.ok(warns.some((w) => w.includes(GLOBAL_CONFIG)));
-    // Ask-all floor covers the catch-all surface and the path tools (which
-    // never consult the catch-all in index.ts); bash falls to the catch-all.
-    assert.strictEqual(config.surfaces.get("bash"), undefined);
+    expect(warns.some((w) => w.includes(GLOBAL_CONFIG))).toBe(true);
+    expect(config.surfaces.get("bash")).toBeUndefined();
     for (const surface of ["*", "path", "external_directory", "external_directory_read"]) {
       const rules = config.surfaces.get(surface)!.rules;
-      assert.strictEqual(rules.length, 1, surface);
-      assert.strictEqual(rules[0].pattern.raw, "*", surface);
-      assert.strictEqual(rules[0].state, "ask", surface);
+      expect(rules).toHaveLength(1);
+      expect(rules[0].pattern.raw).toBe("*");
+      expect(rules[0].state).toBe("ask");
     }
-    assert.deepStrictEqual(config.authorizerChain, []);
-    // Project rules were not merged on top of the floor
-    assert.strictEqual(config.surfaces.get("*")!.rules.length, 1);
+    expect(config.authorizerChain).toEqual([]);
+    expect(config.surfaces.get("*")!.rules).toHaveLength(1);
 
     rmSync(TMP_DIR, { recursive: true, force: true });
   });
@@ -133,8 +127,8 @@ describe("loadConfig fail-safe", () => {
 
     const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
 
-    assert.ok(warns.length > 0);
-    assert.strictEqual(config.surfaces.get("path")!.rules[0].state, "ask");
+    expect(warns.length).toBeGreaterThan(0);
+    expect(config.surfaces.get("path")!.rules[0].state).toBe("ask");
 
     rmSync(TMP_DIR, { recursive: true, force: true });
   });
@@ -154,15 +148,15 @@ describe("loadConfig fail-safe", () => {
     const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
 
     const rules = config.surfaces.get("bash")!.rules;
-    assert.strictEqual(rules.length, 3);
+    expect(rules).toHaveLength(3);
     const ls = rules.find((r) => r.pattern.raw === "ls");
-    assert.strictEqual(ls?.state, "ask");
+    expect(ls?.state).toBe("ask");
     const rm = rules.find((r) => r.pattern.raw === "rm *");
-    assert.strictEqual(rm?.state, "ask");
+    expect(rm?.state).toBe("ask");
     const star = rules.find((r) => r.pattern.raw === "*");
-    assert.strictEqual(star?.state, "ask");
-    assert.ok(warns.length >= 2);
-    assert.ok(warns.every((w) => w.includes(GLOBAL_CONFIG)));
+    expect(star?.state).toBe("ask");
+    expect(warns.length).toBeGreaterThanOrEqual(2);
+    expect(warns.every((w) => w.includes(GLOBAL_CONFIG))).toBe(true);
 
     rmSync(TMP_DIR, { recursive: true, force: true });
   });
@@ -175,13 +169,13 @@ describe("loadConfig fail-safe", () => {
     const { result: config } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
 
     const rules = config.surfaces.get("bash")!.rules;
-    assert.strictEqual(rules.length, 1);
-    assert.strictEqual(rules[0].state, "ask");
+    expect(rules).toHaveLength(1);
+    expect(rules[0].state).toBe("ask");
 
     rmSync(TMP_DIR, { recursive: true, force: true });
   });
 
-  it("treats a string surface as ask-all, other surfaces untouched", () => {
+  it("treats a string surface as ask-all, leaves other surfaces untouched", () => {
     rmSync(TMP_DIR, { recursive: true, force: true });
     mkdirSync(TMP_DIR, { recursive: true });
     writeFileSync(
@@ -192,12 +186,12 @@ describe("loadConfig fail-safe", () => {
     const { result: config } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
 
     const bash = config.surfaces.get("bash")!.rules;
-    assert.strictEqual(bash.length, 1);
-    assert.strictEqual(bash[0].pattern.raw, "*");
-    assert.strictEqual(bash[0].state, "ask");
+    expect(bash).toHaveLength(1);
+    expect(bash[0].pattern.raw).toBe("*");
+    expect(bash[0].state).toBe("ask");
     const path = config.surfaces.get("path")!.rules;
-    assert.strictEqual(path.length, 1);
-    assert.strictEqual(path[0].state, "ask");
+    expect(path).toHaveLength(1);
+    expect(path[0].state).toBe("ask");
 
     rmSync(TMP_DIR, { recursive: true, force: true });
   });
@@ -214,11 +208,11 @@ describe("loadConfig fail-safe", () => {
 
     const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, true, TMP_DIR));
 
-    assert.ok(warns.some((w) => w.includes(PROJECT_CONFIG)));
+    expect(warns.some((w) => w.includes(PROJECT_CONFIG))).toBe(true);
     const bash = config.surfaces.get("bash")!.rules;
-    assert.strictEqual(bash.length, 2);
-    assert.strictEqual(bash[0].pattern.raw, "*");
-    assert.strictEqual(bash[0].state, "ask");
+    expect(bash).toHaveLength(2);
+    expect(bash[0].pattern.raw).toBe("*");
+    expect(bash[0].state).toBe("ask");
 
     rmSync(TMP_DIR, { recursive: true, force: true });
   });
@@ -236,7 +230,7 @@ describe("loadConfig fail-safe", () => {
 
     const { result: config } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
 
-    assert.deepStrictEqual(config.authorizerChain, ["auto-review"]);
+    expect(config.authorizerChain).toEqual(["auto-review"]);
 
     rmSync(TMP_DIR, { recursive: true, force: true });
   });

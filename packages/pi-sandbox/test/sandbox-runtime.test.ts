@@ -1,10 +1,8 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test, { type TestContext } from "node:test";
+import { afterEach, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
-
-import assert from "node:assert/strict";
 
 import { DEFAULT_CONFIG } from "../src/config.ts";
 import { canonicalizePath } from "../src/policy.ts";
@@ -15,14 +13,13 @@ import {
   supportsNodeEnvProxy,
 } from "../src/sandbox-runtime.ts";
 
+let execTestCwd: string | undefined;
+let execTestPidPaths: string[] = [];
+
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
-/**
- * Stand-in for the real manager: exec is exercised without an OS sandbox
- * session, so the wrap is the identity function and no proxy is running.
- */
 function fakeManager(): SandboxManagerInstance {
   return {
     wrapWithSandbox: async (command: string) => command,
@@ -31,22 +28,17 @@ function fakeManager(): SandboxManagerInstance {
   } as unknown as SandboxManagerInstance;
 }
 
-function createExecTestContext(t: TestContext) {
+function createExecTestContext(): {
+  cwd: string;
+  exec: ReturnType<typeof createSandboxedBashOps>["exec"];
+  trackBackgroundProcess: (pidPath: string) => void;
+} {
   const cwd = mkdtempSync(join(tmpdir(), "pi-sandbox-exec-"));
-  const backgroundPidPaths: string[] = [];
-
-  t.after(() => {
-    try {
-      for (const pidPath of backgroundPidPaths) terminateRecordedProcess(pidPath);
-    } finally {
-      rmSync(cwd, { recursive: true, force: true });
-    }
-  });
-
+  execTestCwd = cwd;
   return {
     cwd,
     exec: createSandboxedBashOps(fakeManager(), undefined, false).exec,
-    trackBackgroundProcess: (pidPath: string) => backgroundPidPaths.push(pidPath),
+    trackBackgroundProcess: (pidPath: string) => execTestPidPaths.push(pidPath),
   };
 }
 
@@ -65,6 +57,18 @@ function terminateRecordedProcess(pidPath: string): void {
   }
 }
 
+afterEach(() => {
+  try {
+    for (const pidPath of execTestPidPaths) terminateRecordedProcess(pidPath);
+  } finally {
+    if (execTestCwd) {
+      rmSync(execTestCwd, { recursive: true, force: true });
+      execTestCwd = undefined;
+    }
+    execTestPidPaths = [];
+  }
+});
+
 function backgroundNodeCommand(cwd: string, source: string): { command: string; pidPath: string } {
   const pidPath = join(cwd, "background.pid");
   const childSource = [
@@ -78,59 +82,62 @@ function backgroundNodeCommand(cwd: string, source: string): { command: string; 
   return { command, pidPath };
 }
 
-test("buildRuntimeConfig canonicalizes non-glob filesystem paths", () => {
-  const runtime = buildRuntimeConfig({
-    ...DEFAULT_CONFIG,
-    filesystem: {
-      ...DEFAULT_CONFIG.filesystem!,
-      denyRead: ["/tmp"],
-      allowRead: [],
-      allowWrite: ["/tmp"],
-      denyWrite: ["*.key"],
-    },
+describe("buildRuntimeConfig", () => {
+  it("canonicalizes non-glob filesystem paths", () => {
+    const runtime = buildRuntimeConfig({
+      ...DEFAULT_CONFIG,
+      filesystem: {
+        ...DEFAULT_CONFIG.filesystem!,
+        denyRead: ["/tmp"],
+        allowRead: [],
+        allowWrite: ["/tmp"],
+        denyWrite: ["*.key"],
+      },
+    });
+
+    expect(runtime.filesystem?.denyRead).toEqual([canonicalizePath("/tmp")]);
+    expect(runtime.filesystem?.allowRead?.includes(canonicalizePath("/tmp"))).toBe(true);
+    expect(runtime.filesystem?.allowWrite).toEqual([canonicalizePath("/tmp")]);
+    expect(runtime.filesystem?.denyWrite).toEqual(["*.key"]);
   });
 
-  assert.deepEqual(runtime.filesystem?.denyRead, [canonicalizePath("/tmp")]);
-  assert.equal(runtime.filesystem?.allowRead?.includes(canonicalizePath("/tmp")), true);
-  assert.deepEqual(runtime.filesystem?.allowWrite, [canonicalizePath("/tmp")]);
-  assert.deepEqual(runtime.filesystem?.denyWrite, ["*.key"]);
+  it("exposes the bundled seccomp helper on Linux", () => {
+    const runtime = buildRuntimeConfig(DEFAULT_CONFIG, "linux");
+    const runtimeEntryUrl = import.meta.resolve("@anthropic-ai/sandbox-runtime");
+    const seccompPath = canonicalizePath(
+      fileURLToPath(new URL("../vendor/seccomp", runtimeEntryUrl)),
+    );
+
+    expect(runtime.filesystem?.allowRead?.includes(seccompPath)).toBe(true);
+  });
 });
 
-test("buildRuntimeConfig exposes the bundled seccomp helper on Linux", () => {
-  const runtime = buildRuntimeConfig(DEFAULT_CONFIG, "linux");
-  const runtimeEntryUrl = import.meta.resolve("@anthropic-ai/sandbox-runtime");
-  const seccompPath = canonicalizePath(
-    fileURLToPath(new URL("../vendor/seccomp", runtimeEntryUrl)),
-  );
-
-  assert.equal(runtime.filesystem?.allowRead?.includes(seccompPath), true);
+describe("supportsNodeEnvProxy", () => {
+  it("observes Node release boundaries", () => {
+    expect(supportsNodeEnvProxy("22.20.0")).toBe(false);
+    expect(supportsNodeEnvProxy("22.21.0")).toBe(true);
+    expect(supportsNodeEnvProxy("23.9.0")).toBe(false);
+    expect(supportsNodeEnvProxy("24.0.0")).toBe(true);
+  });
 });
 
-test("supportsNodeEnvProxy observes Node release boundaries", () => {
-  assert.equal(supportsNodeEnvProxy("22.20.0"), false);
-  assert.equal(supportsNodeEnvProxy("22.21.0"), true);
-  assert.equal(supportsNodeEnvProxy("23.9.0"), false);
-  assert.equal(supportsNodeEnvProxy("24.0.0"), true);
-});
+describe("exec", () => {
+  it("resolves when the command exits even if a daemonized grandchild holds the stdio pipes", async () => {
+    const { cwd, exec, trackBackgroundProcess } = createExecTestContext();
+    const { command, pidPath } = backgroundNodeCommand(cwd, "setInterval(() => {}, 1000);");
+    trackBackgroundProcess(pidPath);
 
-test("exec resolves when the command exits even if a daemonized grandchild holds the stdio pipes", async (t) => {
-  const { cwd, exec, trackBackgroundProcess } = createExecTestContext(t);
-  const { command, pidPath } = backgroundNodeCommand(cwd, "setInterval(() => {}, 1000);");
-  trackBackgroundProcess(pidPath);
+    const started = Date.now();
+    const { exitCode } = await exec(command, cwd, { onData: () => {} });
+    const elapsed = Date.now() - started;
 
-  // The background process inherits stdout/stderr indefinitely. Exec should
-  // return after its post-exit idle grace, not wait for natural pipe EOF.
-  const started = Date.now();
-  const { exitCode } = await exec(command, cwd, { onData: () => {} });
-  const elapsed = Date.now() - started;
+    expect(exitCode).toBe(0);
+    expect(elapsed).toBeLessThan(2000);
+  });
 
-  assert.equal(exitCode, 0);
-  assert.ok(elapsed < 2000, `exec returned after ${elapsed}ms; expected early teardown`);
-});
-
-test("exec drains output that stays active after the direct child exits", async (t) => {
-  const { cwd, exec, trackBackgroundProcess } = createExecTestContext(t);
-  const writerSource = `
+  it("drains output that stays active after the direct child exits", async () => {
+    const { cwd, exec, trackBackgroundProcess } = createExecTestContext();
+    const writerSource = `
 let tick = 0;
 const writer = setInterval(() => {
   tick += 1;
@@ -140,46 +147,46 @@ const writer = setInterval(() => {
 }, 50);
 setInterval(() => {}, 1000);
 `;
-  const { command, pidPath } = backgroundNodeCommand(cwd, writerSource);
-  trackBackgroundProcess(pidPath);
+    const { command, pidPath } = backgroundNodeCommand(cwd, writerSource);
+    trackBackgroundProcess(pidPath);
 
-  const chunks: Buffer[] = [];
-  const started = Date.now();
-  const { exitCode } = await exec(command, cwd, { onData: (data) => chunks.push(data) });
-  const elapsed = Date.now() - started;
-  const output = Buffer.concat(chunks).toString("utf8");
+    const chunks: Buffer[] = [];
+    const started = Date.now();
+    const { exitCode } = await exec(command, cwd, { onData: (data) => chunks.push(data) });
+    const elapsed = Date.now() - started;
+    const output = Buffer.concat(chunks).toString("utf8");
 
-  assert.equal(exitCode, 0);
-  for (let tick = 1; tick <= 6; tick += 1) {
-    assert.ok(output.includes(`stdout-${tick}\n`), `missing stdout token ${tick}`);
-    assert.ok(output.includes(`stderr-${tick}\n`), `missing stderr token ${tick}`);
-  }
-  assert.ok(elapsed < 2000, `exec returned after ${elapsed}ms; expected idle teardown`);
-});
+    expect(exitCode).toBe(0);
+    for (let tick = 1; tick <= 6; tick += 1) {
+      expect(output).toContain(`stdout-${tick}\n`);
+      expect(output).toContain(`stderr-${tick}\n`);
+    }
+    expect(elapsed).toBeLessThan(2000);
+  });
 
-test("exec returns a nonzero exit code", async (t) => {
-  const { cwd, exec } = createExecTestContext(t);
+  it("returns a nonzero exit code", async () => {
+    const { cwd, exec } = createExecTestContext();
 
-  assert.deepEqual(await exec("exit 7", cwd, { onData: () => {} }), { exitCode: 7 });
-});
+    expect(await exec("exit 7", cwd, { onData: () => {} })).toEqual({ exitCode: 7 });
+  });
 
-test("exec rejects after its command timeout", async (t) => {
-  const { cwd, exec } = createExecTestContext(t);
+  it("rejects after its command timeout", async () => {
+    const { cwd, exec } = createExecTestContext();
 
-  await assert.rejects(
-    exec("sleep 5", cwd, { onData: () => {}, timeout: 0.05 }),
-    new Error("timeout:0.05"),
-  );
-});
+    await expect(exec("sleep 5", cwd, { onData: () => {}, timeout: 0.05 })).rejects.toThrow(
+      "timeout:0.05",
+    );
+  });
 
-test("exec rejects when an in-flight command is aborted", async (t) => {
-  const { cwd, exec } = createExecTestContext(t);
-  const controller = new AbortController();
-  const abortTimer = setTimeout(() => controller.abort(), 50);
-  t.after(() => clearTimeout(abortTimer));
+  it("rejects when an in-flight command is aborted", async () => {
+    const { cwd, exec } = createExecTestContext();
+    const controller = new AbortController();
+    const abortTimer = setTimeout(() => controller.abort(), 50);
 
-  await assert.rejects(
-    exec("sleep 5", cwd, { onData: () => {}, signal: controller.signal }),
-    new Error("aborted"),
-  );
+    await expect(
+      exec("sleep 5", cwd, { onData: () => {}, signal: controller.signal }),
+    ).rejects.toThrow("aborted");
+
+    clearTimeout(abortTimer);
+  });
 });

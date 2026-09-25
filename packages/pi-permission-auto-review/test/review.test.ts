@@ -1,5 +1,4 @@
-import assert from "node:assert";
-import { describe, it } from "node:test";
+import { describe, expect, it } from "vitest";
 import type { AssistantMessage, Model } from "@earendil-works/pi-ai";
 import {
   buildPrompt,
@@ -46,7 +45,7 @@ function fakeLog(): AuthorizerLog & {
 describe("parseVerdict", () => {
   it("parses allow", () => {
     const v = parseVerdict('{"outcome":"allow","risk":"low","rationale":"ok"}');
-    assert.deepStrictEqual(v, {
+    expect(v).toEqual({
       outcome: "allow",
       risk: "low",
       rationale: "ok",
@@ -55,7 +54,7 @@ describe("parseVerdict", () => {
 
   it("parses deny", () => {
     const v = parseVerdict('{"outcome":"deny","risk":"high","rationale":"dangerous"}');
-    assert.deepStrictEqual(v, {
+    expect(v).toEqual({
       outcome: "deny",
       risk: "high",
       rationale: "dangerous",
@@ -64,7 +63,7 @@ describe("parseVerdict", () => {
 
   it("parses defer", () => {
     const v = parseVerdict('{"outcome":"defer","risk":"medium","rationale":"unclear"}');
-    assert.deepStrictEqual(v, {
+    expect(v).toEqual({
       outcome: "defer",
       risk: "medium",
       rationale: "unclear",
@@ -72,12 +71,12 @@ describe("parseVerdict", () => {
   });
 
   it("rejects invalid JSON", () => {
-    assert.strictEqual(parseVerdict("not json"), undefined);
+    expect(parseVerdict("not json")).toBeUndefined();
   });
 
   it("ignores extra fields", () => {
     const v = parseVerdict('{"outcome":"allow","risk":"low","rationale":"ok","extra":"x"}');
-    assert.deepStrictEqual(v, {
+    expect(v).toEqual({
       outcome: "allow",
       risk: "low",
       rationale: "ok",
@@ -85,47 +84,40 @@ describe("parseVerdict", () => {
   });
 
   it("rejects missing fields", () => {
-    assert.strictEqual(parseVerdict('{"outcome":"allow","risk":"low"}'), undefined);
+    expect(parseVerdict('{"outcome":"allow","risk":"low"}')).toBeUndefined();
   });
 
   it("rejects allow + critical", () => {
-    assert.strictEqual(
-      parseVerdict('{"outcome":"allow","risk":"critical","rationale":"bad"}'),
-      undefined,
-    );
+    expect(parseVerdict('{"outcome":"allow","risk":"critical","rationale":"bad"}')).toBeUndefined();
   });
 
-  it("rejects bad risk for allow", () => {
-    assert.strictEqual(
-      parseVerdict('{"outcome":"allow","risk":"unknown","rationale":"ok"}'),
-      undefined,
-    );
+  it("rejects a bad risk for allow", () => {
+    expect(parseVerdict('{"outcome":"allow","risk":"unknown","rationale":"ok"}')).toBeUndefined();
   });
 
-  it("normalizes invalid risk to medium for defer", () => {
+  it("normalizes an invalid risk to medium for defer", () => {
     const v = parseVerdict('{"outcome":"defer","risk":"ambiguous","rationale":"unclear"}');
-    assert.deepStrictEqual(v, {
+    expect(v).toEqual({
       outcome: "defer",
       risk: "medium",
       rationale: "unclear",
     });
   });
 
-  it("rejects empty rationale", () => {
-    assert.strictEqual(parseVerdict('{"outcome":"allow","risk":"low","rationale":""}'), undefined);
+  it("rejects an empty rationale", () => {
+    expect(parseVerdict('{"outcome":"allow","risk":"low","rationale":""}')).toBeUndefined();
   });
 
-  it("rejects long rationale", () => {
+  it("rejects a long rationale", () => {
     const rationale = "x".repeat(601);
-    assert.strictEqual(
+    expect(
       parseVerdict(`{"outcome":"allow","risk":"low","rationale":"${rationale}"}`),
-      undefined,
-    );
+    ).toBeUndefined();
   });
 
-  it("extracts JSON from markdown fence", () => {
+  it("extracts JSON from a markdown fence", () => {
     const v = parseVerdict('```json\n{"outcome":"allow","risk":"low","rationale":"ok"}\n```');
-    assert.deepStrictEqual(v, {
+    expect(v).toEqual({
       outcome: "allow",
       risk: "low",
       rationale: "ok",
@@ -136,7 +128,7 @@ describe("parseVerdict", () => {
     const v = parseVerdict(
       'Sure! Here is the verdict: {"outcome":"deny","risk":"high","rationale":"nope"} Hope that helps.',
     );
-    assert.deepStrictEqual(v, {
+    expect(v).toEqual({
       outcome: "deny",
       risk: "high",
       rationale: "nope",
@@ -144,7 +136,7 @@ describe("parseVerdict", () => {
   });
 
   it("rejects truncated JSON", () => {
-    assert.strictEqual(parseVerdict('{"outcome":"allow","risk":"low"}'), undefined);
+    expect(parseVerdict('{"outcome":"allow","risk":"low"}')).toBeUndefined();
   });
 });
 
@@ -159,12 +151,12 @@ describe("extractValue", () => {
       path: "/c/d",
       value: "/e/f",
     });
-    assert.strictEqual(extractValue(d, "external_directory"), "/a/b");
+    expect(extractValue(d, "external_directory")).toBe("/a/b");
   });
 
   it("external_directory falls back to path", () => {
     const d = fakeDetails({ path: "/c/d", value: "/e/f" });
-    assert.strictEqual(extractValue(d, "external_directory"), "/c/d");
+    expect(extractValue(d, "external_directory")).toBe("/c/d");
   });
 
   it("bash prefers accessIntent.matchValues[0]", () => {
@@ -177,12 +169,12 @@ describe("extractValue", () => {
       command: "ls",
       value: "cat",
     });
-    assert.strictEqual(extractValue(d, "bash"), "rm -rf /");
+    expect(extractValue(d, "bash")).toBe("rm -rf /");
   });
 
   it("bash falls back to value", () => {
     const d = fakeDetails({ value: "cat" });
-    assert.strictEqual(extractValue(d, "bash"), "cat");
+    expect(extractValue(d, "bash")).toBe("cat");
   });
 
   it("bash with only accessIntent returns matchValues[0]", () => {
@@ -193,81 +185,81 @@ describe("extractValue", () => {
         boundaryValue: null,
       },
     });
-    assert.strictEqual(extractValue(d, "bash"), "rm -rf /");
+    expect(extractValue(d, "bash")).toBe("rm -rf /");
   });
 });
 
 describe("buildPrompt", () => {
   it("includes surface and value labels", () => {
     const p = buildPrompt("external_directory", "/tmp", "/home/user", "read logs");
-    assert(p.systemPrompt.includes("Policy:"));
-    assert(p.userMessage.includes("Surface: external_directory"));
-    assert(p.userMessage.includes("Value: /tmp"));
-    assert(p.userMessage.includes("Working directory: /home/user"));
-    assert(p.userMessage.includes("User context: read logs"));
+    expect(p.systemPrompt).toContain("Policy:");
+    expect(p.userMessage).toContain("Surface: external_directory");
+    expect(p.userMessage).toContain("Value: /tmp");
+    expect(p.userMessage).toContain("Working directory: /home/user");
+    expect(p.userMessage).toContain("User context: read logs");
   });
 
-  it("includes surface label for bash", () => {
+  it("includes a surface label for bash", () => {
     const p = buildPrompt("bash", "ls -la", "/home/user", "list files");
-    assert(p.systemPrompt.includes("Policy:"));
-    assert(p.userMessage.includes("Surface: bash"));
-    assert(p.userMessage.includes("Value: ls -la"));
-    assert(p.userMessage.includes("Working directory: /home/user"));
-    assert(p.userMessage.includes("User context: list files"));
+    expect(p.systemPrompt).toContain("Policy:");
+    expect(p.userMessage).toContain("Surface: bash");
+    expect(p.userMessage).toContain("Value: ls -la");
+    expect(p.userMessage).toContain("Working directory: /home/user");
+    expect(p.userMessage).toContain("User context: list files");
   });
 
   it("truncates user context", () => {
     const long = "x".repeat(1000);
     const p = buildPrompt("bash", "ls", "/", long);
-    assert(p.userMessage.includes("x".repeat(500)));
-    assert(!p.userMessage.includes("x".repeat(501)));
+    expect(p.userMessage).toContain("x".repeat(500));
+    expect(p.userMessage).not.toContain("x".repeat(501));
   });
 
   it("sanitizes newlines and backticks", () => {
     const p = buildPrompt("bash", "ls`\nrm", "/ho`me", "");
-    assert(p.userMessage.includes("Value: lsrm"));
-    assert(p.userMessage.includes("Working directory: /home"));
-    assert(!p.userMessage.includes("ls`"));
-    assert(!p.userMessage.includes("`rm"));
-    assert(!p.userMessage.includes("ho`me"));
+    expect(p.userMessage).toContain("Value: lsrm");
+    expect(p.userMessage).toContain("Working directory: /home");
+    expect(p.userMessage).not.toContain("ls`");
+    expect(p.userMessage).not.toContain("`rm");
+    expect(p.userMessage).not.toContain("ho`me");
   });
 });
 
 describe("reviewWithModel", () => {
-  it("returns allow when model says allow", async () => {
+  it("returns allow when the model says allow", async () => {
     const completeFn = async () =>
       fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"safe"}');
     const result = await reviewWithModel(fakeModel(), "bash", "ls", "/", "", completeFn);
-    assert.strictEqual(result.verdict.kind, "allow");
-    assert.strictEqual(result.deferReason, undefined);
-    assert(result.latencyMs >= 0);
+    expect(result.verdict.kind).toBe("allow");
+    expect(result.deferReason).toBeUndefined();
+    expect(result.latencyMs).toBeGreaterThanOrEqual(0);
   });
 
-  it("returns deny when model says deny", async () => {
+  it("returns deny when the model says deny", async () => {
     const completeFn = async () =>
       fakeAssistantMessage('{"outcome":"deny","risk":"high","rationale":"dangerous"}');
     const result = await reviewWithModel(fakeModel(), "bash", "rm -rf /", "/", "", completeFn);
-    assert.strictEqual(result.verdict.kind, "deny");
-    assert.ok("reason" in result.verdict && result.verdict.reason === "dangerous");
+    expect(result.verdict.kind).toBe("deny");
+    expect("reason" in result.verdict && result.verdict.reason === "dangerous").toBe(true);
   });
 
-  it("returns defer when model says defer", async () => {
+  it("returns defer when the model says defer", async () => {
     const completeFn = async () =>
       fakeAssistantMessage('{"outcome":"defer","risk":"medium","rationale":"unclear"}');
     const result = await reviewWithModel(fakeModel(), "bash", "some-cmd", "/", "", completeFn);
-    assert.strictEqual(result.verdict.kind, "defer");
-    assert.strictEqual(result.deferReason, "non-allow-verdict");
+    expect(result.verdict.kind).toBe("defer");
+    expect(result.deferReason).toBe("non-allow-verdict");
   });
 
   it("returns defer on invalid JSON", async () => {
     const completeFn = async () => fakeAssistantMessage("not json");
     const result = await reviewWithModel(fakeModel(), "bash", "cmd", "/", "", completeFn);
-    assert.strictEqual(result.verdict.kind, "defer");
-    assert.strictEqual(result.deferReason, "invalid-verdict-json");
-    assert.strictEqual(result.rawText, "not json");
+    expect(result.verdict.kind).toBe("defer");
+    expect(result.deferReason).toBe("invalid-verdict-json");
+    expect(result.rawText).toBe("not json");
   });
 
-  it("retries and succeeds on second valid JSON", async () => {
+  it("retries and succeeds on the second valid JSON", async () => {
     let calls = 0;
     const completeFn = async () => {
       calls++;
@@ -275,12 +267,12 @@ describe("reviewWithModel", () => {
       return fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"ok"}');
     };
     const result = await reviewWithModel(fakeModel(), "bash", "cmd", "/", "", completeFn);
-    assert.strictEqual(calls, 2);
-    assert.strictEqual(result.verdict.kind, "allow");
-    assert.strictEqual(result.deferReason, undefined);
+    expect(calls).toBe(2);
+    expect(result.verdict.kind).toBe("allow");
+    expect(result.deferReason).toBeUndefined();
   });
 
-  it("retries when response is empty", async () => {
+  it("retries when the response is empty", async () => {
     let calls = 0;
     const completeFn = async () => {
       calls++;
@@ -288,9 +280,9 @@ describe("reviewWithModel", () => {
       return fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"ok"}');
     };
     const result = await reviewWithModel(fakeModel(), "bash", "cmd", "/", "", completeFn);
-    assert.strictEqual(calls, 3);
-    assert.strictEqual(result.verdict.kind, "allow");
-    assert.strictEqual(result.deferReason, undefined);
+    expect(calls).toBe(3);
+    expect(result.verdict.kind).toBe("allow");
+    expect(result.deferReason).toBeUndefined();
   });
 
   it("defers after retries exhaust on persistent invalid JSON", async () => {
@@ -300,10 +292,10 @@ describe("reviewWithModel", () => {
       return fakeAssistantMessage("still not json");
     };
     const result = await reviewWithModel(fakeModel(), "bash", "cmd", "/", "", completeFn);
-    assert.strictEqual(calls, 3);
-    assert.strictEqual(result.verdict.kind, "defer");
-    assert.strictEqual(result.deferReason, "invalid-verdict-json");
-    assert.strictEqual(result.rawText, "still not json");
+    expect(calls).toBe(3);
+    expect(result.verdict.kind).toBe("defer");
+    expect(result.deferReason).toBe("invalid-verdict-json");
+    expect(result.rawText).toBe("still not json");
   });
 
   it("returns defer on timeout", async () => {
@@ -328,8 +320,8 @@ describe("reviewWithModel", () => {
     };
     try {
       const result = await reviewWithModel(fakeModel(), "bash", "cmd", "/", "", completeFn);
-      assert.strictEqual(result.verdict.kind, "defer");
-      assert.strictEqual(result.deferReason, "timeout");
+      expect(result.verdict.kind).toBe("defer");
+      expect(result.deferReason).toBe("timeout");
     } finally {
       if (prev === undefined) {
         delete process.env.PI_BASH_AUTO_REVIEW_TIMEOUT_MS;
@@ -344,9 +336,9 @@ describe("reviewWithModel", () => {
       throw new Error("boom");
     };
     const result = await reviewWithModel(fakeModel(), "bash", "cmd", "/", "", completeFn);
-    assert.strictEqual(result.verdict.kind, "defer");
-    assert.strictEqual(result.deferReason, "call-failed");
-    assert.strictEqual(result.errorMessage, "boom");
+    expect(result.verdict.kind).toBe("defer");
+    expect(result.deferReason).toBe("call-failed");
+    expect(result.errorMessage).toBe("boom");
   });
 });
 
@@ -370,10 +362,10 @@ describe("doAuthorize", () => {
       () => "",
       completeFn,
     );
-    assert.strictEqual(verdict.kind, "allow");
+    expect(verdict.kind).toBe("allow");
   });
 
-  it("defers when no model", async () => {
+  it("defers when no model is available", async () => {
     const d = fakeDetails({ command: "ls" });
     const log = fakeLog();
     const verdict = await doAuthorize(
@@ -384,11 +376,11 @@ describe("doAuthorize", () => {
       () => "",
       undefined,
     );
-    assert.strictEqual(verdict.kind, "defer");
-    assert.strictEqual(log.entries[0]?.details?.deferReason, "no-model");
+    expect(verdict.kind).toBe("defer");
+    expect(log.entries[0]?.details?.deferReason).toBe("no-model");
   });
 
-  it("defers when no value", async () => {
+  it("defers when there is no value", async () => {
     const d = fakeDetails({
       command: undefined,
       value: null,
@@ -418,11 +410,11 @@ describe("doAuthorize", () => {
       () => "",
       undefined,
     );
-    assert.strictEqual(verdict.kind, "defer");
-    assert.ok(log.entries[0]?.details?.modelId);
+    expect(verdict.kind).toBe("defer");
+    expect(log.entries[0]?.details?.modelId).toBeTruthy();
   });
 
-  it("allows when model allows", async () => {
+  it("allows when the model allows", async () => {
     const completeFn = async () =>
       fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"safe"}');
     const d = fakeDetails({ command: "ls" });
@@ -435,12 +427,12 @@ describe("doAuthorize", () => {
       () => "",
       completeFn,
     );
-    assert.strictEqual(verdict.kind, "allow");
-    assert.strictEqual(log.entries[0]?.details?.verdict, "allow");
-    assert.ok(log.entries[0]?.details?.modelId);
+    expect(verdict.kind).toBe("allow");
+    expect(log.entries[0]?.details?.verdict).toBe("allow");
+    expect(log.entries[0]?.details?.modelId).toBeTruthy();
   });
 
-  it("denies when model denies", async () => {
+  it("denies when the model denies", async () => {
     const completeFn = async () =>
       fakeAssistantMessage('{"outcome":"deny","risk":"high","rationale":"nope"}');
     const d = fakeDetails({ command: "rm -rf /" });
@@ -453,10 +445,10 @@ describe("doAuthorize", () => {
       () => "",
       completeFn,
     );
-    assert.strictEqual(verdict.kind, "deny");
+    expect(verdict.kind).toBe("deny");
   });
 
-  it("defers when model defers", async () => {
+  it("defers when the model defers", async () => {
     const completeFn = async () =>
       fakeAssistantMessage('{"outcome":"defer","risk":"medium","rationale":"unclear"}');
     const d = fakeDetails({ command: "weird-cmd" });
@@ -469,7 +461,7 @@ describe("doAuthorize", () => {
       () => "",
       completeFn,
     );
-    assert.strictEqual(verdict.kind, "defer");
+    expect(verdict.kind).toBe("defer");
   });
 });
 
@@ -479,12 +471,12 @@ describe("surfaceOf", () => {
       accessIntent: { surface: "bash", matchValues: [], boundaryValue: null },
       surface: "external_directory",
     });
-    assert.strictEqual(surfaceOf(d), "bash");
+    expect(surfaceOf(d)).toBe("bash");
   });
 
   it("falls back to details.surface", () => {
     const d = fakeDetails({ surface: "bash" });
-    assert.strictEqual(surfaceOf(d), "bash");
+    expect(surfaceOf(d)).toBe("bash");
   });
 
   it("falls back to payload.request.surface", () => {
@@ -494,6 +486,6 @@ describe("surfaceOf", () => {
         request: { surface: "bash" },
       } as unknown as PromptPermissionDetails["payload"],
     });
-    assert.strictEqual(surfaceOf(d), "bash");
+    expect(surfaceOf(d)).toBe("bash");
   });
 });

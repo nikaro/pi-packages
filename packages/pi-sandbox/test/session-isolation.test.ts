@@ -1,12 +1,10 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
-
-import assert from "node:assert/strict";
+import { afterEach, describe, expect, it } from "vitest";
 
 import extension from "../src/extension.ts";
 
@@ -14,11 +12,6 @@ type Handler = (event: any, ctx: ExtensionContext) => any;
 
 let sandboxExecAvailable: boolean | undefined;
 
-/**
- * The test drives the real ASRT manager, which needs sandbox-exec. Restricted
- * environments may ship the binary but block its execution, hence a probe
- * rather than an existsSync check.
- */
 function sandboxExecWorks(): boolean {
   if (sandboxExecAvailable === undefined) {
     const probe = spawnSync(
@@ -60,7 +53,7 @@ function session(cwd: string) {
   return {
     async start() {
       await handlers.get("session_start")!({ reason: "startup" }, ctx);
-      assert.deepEqual(errors, []);
+      expect(errors).toEqual([]);
     },
     async shutdown() {
       await handlers.get("session_shutdown")!({ reason: "quit" }, ctx);
@@ -80,7 +73,7 @@ function session(cwd: string) {
     },
     async userBash(command: string) {
       const result = await handlers.get("user_bash")!({ command, cwd }, ctx);
-      assert.ok(result.operations);
+      expect(result.operations).toBeTruthy();
       let output = "";
       const execution = await result.operations.exec(command, cwd, {
         timeout: 5,
@@ -89,44 +82,51 @@ function session(cwd: string) {
           output += data.toString();
         },
       });
-      assert.equal(execution.exitCode, 0, output);
+      expect(execution.exitCode).toBe(0);
       return output;
     },
   };
 }
 
-test(
-  "bash runs sandboxed with the ssh proxy and the user shell shares the session",
-  {
-    skip: process.platform !== "darwin" || !sandboxExecWorks(),
-    timeout: 15_000,
-  },
-  async (t) => {
-    const root = mkdtempSync(join(tmpdir(), "pi-sandbox-sessions-"));
-    const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
-    process.env.PI_CODING_AGENT_DIR = join(root, "agent");
-    mkdirSync(process.env.PI_CODING_AGENT_DIR);
-    writeFileSync(
-      join(process.env.PI_CODING_AGENT_DIR, "sandbox.json"),
-      JSON.stringify({
-        enabled: true,
-        sandboxUserShell: true,
-        network: { allowedDomains: ["localhost"], deniedDomains: [] },
-        filesystem: { denyRead: [], allowRead: [], allowWrite: [root], denyWrite: [] },
-      }),
-    );
-    const session_ = session(root);
-    t.after(async () => {
+const darwinWithSandbox = process.platform === "darwin" && sandboxExecWorks();
+
+describe.skipIf(!darwinWithSandbox)("session isolation", () => {
+  const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+  let root: string;
+
+  afterEach(async () => {
+    if (originalAgentDir === undefined) {
+      delete process.env.PI_CODING_AGENT_DIR;
+    } else {
+      process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+    }
+    if (root) rmSync(root, { recursive: true, force: true });
+  });
+
+  it(
+    "runs sandboxed with the ssh proxy and shares the user-shell session",
+    { timeout: 15000 },
+    async () => {
+      root = mkdtempSync(join(tmpdir(), "pi-sandbox-sessions-"));
+      process.env.PI_CODING_AGENT_DIR = join(root, "agent");
+      mkdirSync(process.env.PI_CODING_AGENT_DIR);
+      writeFileSync(
+        join(process.env.PI_CODING_AGENT_DIR, "sandbox.json"),
+        JSON.stringify({
+          enabled: true,
+          sandboxUserShell: true,
+          network: { allowedDomains: ["localhost"], deniedDomains: [] },
+          filesystem: { denyRead: [], allowRead: [], allowWrite: [root], denyWrite: [] },
+        }),
+      );
+      const session_ = session(root);
+      await session_.start();
+      const command = `printf '%s' "$GIT_SSH_COMMAND"`;
+      const proxyCommand = await session_.bash(command);
+      expect(proxyCommand).toMatch(/ProxyCommand/);
+      expect(await session_.bash(command)).toBe(proxyCommand);
+      expect(await session_.userBash(command)).toBe(proxyCommand);
       await session_.shutdown();
-      if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
-      else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
-      rmSync(root, { recursive: true, force: true });
-    });
-    await session_.start();
-    const command = `printf '%s' "$GIT_SSH_COMMAND"`;
-    const proxyCommand = await session_.bash(command);
-    assert.match(proxyCommand, /ProxyCommand/);
-    assert.equal(await session_.bash(command), proxyCommand);
-    assert.equal(await session_.userBash(command), proxyCommand);
-  },
-);
+    },
+  );
+});

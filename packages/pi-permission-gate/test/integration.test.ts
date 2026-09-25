@@ -1,47 +1,40 @@
-import assert from "node:assert";
-import { describe, it } from "node:test";
+import { describe, expect, it } from "vitest";
 import { compilePattern, matchPattern } from "../matcher.ts";
 import { parseCommand } from "../parser.ts";
 
 describe("integration: bash allows and denies", () => {
-  it("allows ls when ls is in allowed list", () => {
+  it("allows ls when ls is in the allowed list", () => {
     const { segments } = parseCommand("ls -la");
-    assert.ok(segments.length > 0);
-    assert.strictEqual(segments[0].raw, "ls -la");
-    assert.ok(matchPattern(compilePattern("ls *"), segments[0].raw));
-    // Literal "ls" also matches via prefix logic, so use a non-matching literal
-    assert.ok(!matchPattern(compilePattern("cat"), segments[0].raw));
+    expect(segments.length).toBeGreaterThan(0);
+    expect(segments[0].raw).toBe("ls -la");
+    expect(matchPattern(compilePattern("ls *"), segments[0].raw)).toBe(true);
+    expect(matchPattern(compilePattern("cat"), segments[0].raw)).toBe(false);
   });
 
-  it("allows docker ps when docker ps is in allowed list", () => {
+  it("allows docker ps when docker ps is in the allowed list", () => {
     const { segments } = parseCommand("docker ps");
-    assert.ok(segments.length > 0);
-    assert.strictEqual(segments[0].raw, "docker ps");
-    assert.ok(matchPattern(compilePattern("docker ps *"), segments[0].raw));
-    assert.ok(!matchPattern(compilePattern("docker ps *"), segments[0].commandWord));
+    expect(segments.length).toBeGreaterThan(0);
+    expect(segments[0].raw).toBe("docker ps");
+    expect(matchPattern(compilePattern("docker ps *"), segments[0].raw)).toBe(true);
+    expect(matchPattern(compilePattern("docker ps *"), segments[0].commandWord)).toBe(false);
   });
 
   it("denies sudo even when compound", () => {
     const { segments } = parseCommand("echo hello && sudo ls");
     const sudoSeg = segments.find((s) => s.commandWord === "sudo");
-    assert.ok(sudoSeg);
-    assert.strictEqual(sudoSeg.raw, "sudo ls");
-    assert.ok(matchPattern(compilePattern("sudo *"), sudoSeg.raw));
+    expect(sudoSeg).toBeTruthy();
+    expect(sudoSeg!.raw).toBe("sudo ls");
+    expect(matchPattern(compilePattern("sudo *"), sudoSeg!.raw)).toBe(true);
   });
 
-  it("matches glob on compound commands", () => {
+  it("matches a glob on compound commands", () => {
     const { segments } = parseCommand("git status && git diff");
-    assert.strictEqual(segments.length, 2);
-    assert.ok(matchPattern(compilePattern("git status *"), segments[0].raw));
-    assert.ok(matchPattern(compilePattern("git diff *"), segments[1].raw));
+    expect(segments).toHaveLength(2);
+    expect(matchPattern(compilePattern("git status *"), segments[0].raw)).toBe(true);
+    expect(matchPattern(compilePattern("git diff *"), segments[1].raw)).toBe(true);
   });
 });
 
-/**
- * Mirror of the gate's bash decision over parsed segments: last-match-wins per
- * segment (undefined falls to the bash catch-all ask), deny short-circuits,
- * unresolved syntax forces ask, allow only when every segment allowed.
- */
 function decide(command: string, rules: [string, string][]): "allow" | "deny" | "ask" {
   const { segments, unresolved } = parseCommand(command);
   let hasAsk = unresolved.length > 0;
@@ -57,56 +50,54 @@ function decide(command: string, rules: [string, string][]): "allow" | "deny" | 
 }
 
 describe("integration: substitution and separator verdicts", () => {
-  it("denies substituted deny-listed command (was silent allow)", () => {
+  it("denies a substituted deny-listed command", () => {
     const verdict = decide("echo $(sudo cat /etc/shadow)", [
       ["echo *", "allow"],
       ["sudo *", "deny"],
     ]);
-    assert.strictEqual(verdict, "deny");
+    expect(verdict).toBe("deny");
   });
 
-  it("asks when substituted command is not allow-listed", () => {
+  it("asks when a substituted command is not allow-listed", () => {
     const verdict = decide("echo $(x)", [["echo *", "allow"]]);
-    assert.strictEqual(verdict, "ask");
+    expect(verdict).toBe("ask");
   });
 
   it("allows substitution when every level is allow-listed", () => {
     const verdict = decide("git log $(git branch)", [["git *", "allow"]]);
-    assert.strictEqual(verdict, "allow");
+    expect(verdict).toBe("allow");
   });
 
-  it("background & no longer inherits the allow prefix", () => {
-    assert.strictEqual(decide("sleep 10 & rm -rf /", [["sleep *", "allow"]]), "ask");
-    assert.strictEqual(
+  it("does not let background & inherit the allow prefix", () => {
+    expect(decide("sleep 10 & rm -rf /", [["sleep *", "allow"]])).toBe("ask");
+    expect(
       decide("sleep 10 & sudo rm -rf /", [
         ["sleep *", "allow"],
         ["sudo *", "deny"],
       ]),
-      "deny",
-    );
+    ).toBe("deny");
   });
 
-  it("newline no longer inherits the allow prefix", () => {
-    assert.strictEqual(decide("ls \nrm -rf /", [["ls", "allow"]]), "ask");
+  it("does not let newline inherit the allow prefix", () => {
+    expect(decide("ls \nrm -rf /", [["ls", "allow"]])).toBe("ask");
   });
 
-  it("heredoc forces ask", () => {
-    assert.strictEqual(decide("cat <<EOF\nbody\nEOF", [["cat *", "allow"]]), "ask");
+  it("forces ask on heredoc", () => {
+    expect(decide("cat <<EOF\nbody\nEOF", [["cat *", "allow"]])).toBe("ask");
   });
 
-  it("unbalanced substitution forces ask", () => {
-    assert.strictEqual(decide("echo $(x", [["echo *", "allow"]]), "ask");
+  it("forces ask on unbalanced substitution", () => {
+    expect(decide("echo $(x", [["echo *", "allow"]])).toBe("ask");
   });
 
-  it("benign commands still evaluate as allow", () => {
-    assert.strictEqual(
+  it("still evaluates benign commands as allow", () => {
+    expect(
       decide("foo 2>&1 | bar", [
         ["foo *", "allow"],
         ["bar *", "allow"],
       ]),
-      "allow",
-    );
-    assert.strictEqual(decide("foo &>log", [["foo *", "allow"]]), "allow");
-    assert.strictEqual(decide("echo $((1+1))", [["echo *", "allow"]]), "allow");
+    ).toBe("allow");
+    expect(decide("foo &>log", [["foo *", "allow"]])).toBe("allow");
+    expect(decide("echo $((1+1))", [["echo *", "allow"]])).toBe("allow");
   });
 });

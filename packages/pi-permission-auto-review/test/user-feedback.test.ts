@@ -1,5 +1,4 @@
-import assert from "node:assert";
-import { describe, it } from "node:test";
+import { describe, expect, it } from "vitest";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { notifyReviewNotice } from "../review.ts";
 
@@ -14,12 +13,12 @@ function fakeCtx(ui?: FakeUI): ExtensionContext {
 
 describe("notifyReviewNotice", () => {
   it("does nothing when there is no UI", () => {
-    assert.doesNotThrow(() =>
+    expect(() =>
       notifyReviewNotice(undefined, {
         outcome: "allow",
         surface: "bash",
       }),
-    );
+    ).not.toThrow();
   });
 
   it("notifies with joined parts", () => {
@@ -31,21 +30,21 @@ describe("notifyReviewNotice", () => {
       target: "ls -la",
       reason: "safe command",
     });
-    assert.strictEqual(ui.notifyCalls.length, 1);
-    assert.ok(ui.notifyCalls[0].message.includes("ls -la"));
-    assert.ok(ui.notifyCalls[0].message.includes("allow"));
-    assert.ok(ui.notifyCalls[0].message.includes("safe command"));
-    assert.strictEqual(ui.notifyCalls[0].level, "info");
+    expect(ui.notifyCalls).toHaveLength(1);
+    expect(ui.notifyCalls[0].message).toContain("ls -la");
+    expect(ui.notifyCalls[0].message).toContain("allow");
+    expect(ui.notifyCalls[0].message).toContain("safe command");
+    expect(ui.notifyCalls[0].level).toBe("info");
   });
 
-  it("uses warning level for deny", () => {
+  it("uses the warning level for deny", () => {
     const ui: FakeUI = { notifyCalls: [] };
     ui.notify = (message, level) => ui.notifyCalls.push({ message, level });
     notifyReviewNotice(fakeCtx(ui), {
       outcome: "deny",
       surface: "bash",
     });
-    assert.strictEqual(ui.notifyCalls[0].level, "warning");
+    expect(ui.notifyCalls[0].level).toBe("warning");
   });
 
   it("omits undefined parts", () => {
@@ -55,8 +54,8 @@ describe("notifyReviewNotice", () => {
       outcome: "defer",
       surface: "bash",
     });
-    assert.ok(ui.notifyCalls[0].message.includes("defer"));
-    assert.ok(!ui.notifyCalls[0].message.includes("undefined"));
+    expect(ui.notifyCalls[0].message).toContain("defer");
+    expect(ui.notifyCalls[0].message).not.toContain("undefined");
   });
 
   it("swallows ui.notify throws", () => {
@@ -66,8 +65,8 @@ describe("notifyReviewNotice", () => {
         throw new Error("ui broken");
       },
     };
-    assert.doesNotThrow(() =>
+    expect(() =>
       notifyReviewNotice(fakeCtx(ui), { outcome: "allow", surface: "bash" }),
-    );
+    ).not.toThrow();
   });
 });
