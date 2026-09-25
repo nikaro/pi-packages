@@ -32,7 +32,7 @@ Network rules (`allowedDomains`, `allowUnixSockets`, `allowMachLookup`,
 `allowWrite`, `denyWrite`) follow the ASRT schema and support `~` expansion and
 `*` globs. Deny rules always win over allow rules.
 
-While active, the status line shows a lock entry.
+While active, the status line shows a red lock entry.
 
 ## Credits
 

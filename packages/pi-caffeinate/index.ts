@@ -13,6 +13,9 @@ const STATUS_KEY = "caffeinate";
 
 // nf-fa-coffee (U+F0F4); kept as one constant so a missing-glyph font is a one-line swap
 const STATUS_ICON = "\uf0f4";
+// Coffee brown (xterm 256 color 130): warm and low-key, unlike an alarm red.
+const STATUS_COLOR = "\x1b[38;5;130m";
+const STATUS_RESET = "\x1b[39m";
 
 export default function caffeinate(pi: ExtensionAPI) {
   let activeRuns = 0;
@@ -28,9 +31,13 @@ export default function caffeinate(pi: ExtensionAPI) {
   }
 
   function updateStatus() {
+    // Thin space (U+2009) between icon and text: the footer collapses runs of
+    // regular spaces, so it is the only way to widen the gap past one space.
     sessionCtx?.ui.setStatus(
       STATUS_KEY,
-      child ? `${STATUS_ICON} ${formatMode(currentMode())}` : undefined,
+      child
+        ? `${STATUS_COLOR}${STATUS_ICON}\u2009 ${formatMode(currentMode())}${STATUS_RESET}`
+        : undefined,
     );
   }
 

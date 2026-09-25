@@ -29,6 +29,9 @@ import {
 // nf-fa-lock (U+F023); kept as one constant so a missing-glyph font is a one-line swap
 const STATUS_ICON = "\uf023";
 const STATUS_KEY = "sandbox";
+// Red: the entry marks an active security boundary, worth noticing at a glance.
+const STATUS_COLOR = "\x1b[31m";
+const STATUS_RESET = "\x1b[39m";
 
 export default function (pi: ExtensionAPI) {
   // Upstream ASRT exposes the manager as a process-wide singleton.
@@ -42,7 +45,12 @@ export default function (pi: ExtensionAPI) {
   let sandboxInitialized = false;
 
   function updateStatus(ctx: ExtensionContext, enabled: boolean) {
-    ctx.ui.setStatus(STATUS_KEY, enabled ? `${STATUS_ICON} sandboxed` : undefined);
+    // Thin space (U+2009) between icon and text: the footer collapses runs of
+    // regular spaces, so it is the only way to widen the gap past one space.
+    ctx.ui.setStatus(
+      STATUS_KEY,
+      enabled ? `${STATUS_COLOR}${STATUS_ICON}\u2009 sandboxed${STATUS_RESET}` : undefined,
+    );
   }
 
   function warnIfAllDomainsAllowed(ctx: ExtensionContext): void {
