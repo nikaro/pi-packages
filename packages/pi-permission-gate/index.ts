@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { normalize, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { type AskChoice, AskDialog } from "./ask-dialog.ts";
@@ -38,6 +38,16 @@ function normalizeForComparison(value: string): string {
     return realpathSync.native(absolute);
   } catch {
     return absolute;
+  }
+}
+
+function normalizePathForRules(input: string, cwd: string): string {
+  let value = input.replace(/^~(?=$|\/)/, homedir());
+  value = normalize(value);
+  try {
+    return realpathSync.native(value.startsWith("/") ? value : resolve(cwd, value));
+  } catch {
+    return value;
   }
 }
 
@@ -309,8 +319,10 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
         return undefined;
       }
 
+      const normPath = normalizePathForRules(path, ctx.cwd);
+
       // Always check path surface first
-      const pathResult = resolveValue("path", path, config);
+      const pathResult = resolveValue("path", normPath, config);
       if (pathResult?.state === "deny") {
         return {
           block: true,
@@ -324,7 +336,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
 
       if (isExternalPath(path, ctx.cwd)) {
         // Try the read/write-specific surface first
-        let extResult = resolveValue(extSurface, path, config);
+        let extResult = resolveValue(extSurface, normPath, config);
         // Fall back to generic external_directory
         if (!extResult) {
           extResult = resolveValue("external_directory", path, config);
