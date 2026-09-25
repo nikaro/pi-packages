@@ -18,13 +18,18 @@ export function currentMode(): InhibitMode {
 
 export function getInhibitorCommand(mode: InhibitMode): InhibitorCommand | undefined {
   if (process.platform === "darwin") {
-    return parentBoundUnixCommand("caffeinate", caffeinateArgs(mode));
+    const caffeinatePath = resolveCommand("caffeinate");
+    if (caffeinatePath) {
+      return parentBoundUnixCommand(caffeinatePath, caffeinateArgs(mode));
+    }
+    return undefined;
   }
   if (process.platform === "linux") {
-    if (isWsl() && commandExists("powershell.exe"))
-      return windowsPowerInhibitorCommand("powershell.exe", mode);
-    if (commandExists("systemd-inhibit")) {
-      return parentBoundUnixCommand("systemd-inhibit", [
+    const psPath = resolveCommand("powershell.exe");
+    if (isWsl() && psPath) return windowsPowerInhibitorCommand(psPath, mode);
+    const siPath = resolveCommand("systemd-inhibit");
+    if (siPath) {
+      return parentBoundUnixCommand(siPath, [
         `--what=${mode === "display" ? "idle:sleep" : "sleep"}`,
         "--who=pi-caffeinate",
         "--why=Pi agent is running",
@@ -33,10 +38,13 @@ export function getInhibitorCommand(mode: InhibitMode): InhibitorCommand | undef
         "infinity",
       ]);
     }
-    if (commandExists("caffeinate"))
-      return parentBoundUnixCommand("caffeinate", caffeinateArgs(mode));
+    const cPath = resolveCommand("caffeinate");
+    if (cPath) return parentBoundUnixCommand(cPath, caffeinateArgs(mode));
   }
-  if (process.platform === "win32") return windowsPowerInhibitorCommand("powershell.exe", mode);
+  if (process.platform === "win32") {
+    const psPath = resolveCommand("powershell.exe");
+    if (psPath) return windowsPowerInhibitorCommand(psPath, mode);
+  }
   return undefined;
 }
 
@@ -63,13 +71,15 @@ function unixParentBoundScript() {
   return `parent=$1; shift; "$@" & child=$!; ( while kill -0 "$parent" 2>/dev/null; do sleep 5; done; kill "$child" 2>/dev/null ) & watcher=$!; cleanup() { kill "$watcher" 2>/dev/null; kill "$child" 2>/dev/null; wait "$child" 2>/dev/null; }; trap 'cleanup; exit 0' INT TERM HUP EXIT; wait "$child"; status=$?; kill "$watcher" 2>/dev/null; trap - EXIT; exit "$status"`;
 }
 
-function commandExists(command: string) {
+function resolveCommand(command: string): string | undefined {
   const searchPath = process.env.PATH ?? "";
   const separator = process.platform === "win32" ? ";" : ":";
   for (const directory of searchPath.split(separator)) {
-    if (directory && existsSync(path.join(directory, command))) return true;
+    if (!directory) continue;
+    const fullPath = path.join(directory, command);
+    if (existsSync(fullPath)) return fullPath;
   }
-  return false;
+  return undefined;
 }
 
 function windowsPowerInhibitorCommand(command: string, mode: InhibitMode): InhibitorCommand {

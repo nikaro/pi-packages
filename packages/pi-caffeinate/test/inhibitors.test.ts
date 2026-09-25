@@ -47,7 +47,7 @@ describe.runIf(process.platform === "darwin")("macOS inhibitor", () => {
     expect(command).toBeTruthy();
     expect(command!.command).toBe("sh");
     expect(command!.args[3]).toBe(String(process.pid));
-    expect(command!.args).toContain("caffeinate");
+    expect(command!.args.some((a) => a === "caffeinate" || a.endsWith("/caffeinate"))).toBe(true);
     expect(command!.args).toContain("-dimsu");
   });
 });
