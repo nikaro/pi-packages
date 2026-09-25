@@ -10,11 +10,17 @@ function arLog(...args: unknown[]): void {
   const ts = new Date().toISOString();
   const line = `[${ts}] [auto-review] ${args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ")}\n`;
   try {
-    const { appendFileSync, mkdirSync } = require("node:fs");
+    const { appendFileSync, chmodSync, mkdirSync } = require("node:fs");
     const { resolve } = require("node:path");
     const dir = resolve(process.env.HOME ?? "/tmp", ".pi/agent/logs");
     mkdirSync(dir, { recursive: true });
-    appendFileSync(resolve(dir, "permission-debug.log"), line);
+    const logPath = resolve(dir, "permission-debug.log");
+    appendFileSync(logPath, line);
+    try {
+      chmodSync(logPath, 0o600);
+    } catch {
+      // best effort
+    }
   } catch {
     console.error("[auto-review]", ...args);
   }

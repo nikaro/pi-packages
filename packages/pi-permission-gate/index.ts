@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { chmodSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { normalize, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -26,6 +26,11 @@ function pgLog(...args: unknown[]): void {
     const dir = resolve(process.env.HOME ?? "/tmp", ".pi/agent/logs");
     mkdirSync(dir, { recursive: true });
     appendFileSync(resolve(dir, "permission-debug.log"), line);
+    try {
+      chmodSync(resolve(dir, "permission-debug.log"), 0o600);
+    } catch {
+      // best effort
+    }
   } catch {
     console.error("[permission-gate]", ...args);
   }
