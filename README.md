@@ -6,6 +6,7 @@ Personal [Pi](https://pi.dev) packages monorepo.
 
 | Package                                                           | Description                                         |
 | ----------------------------------------------------------------- | --------------------------------------------------- |
+| [`pi-sandbox`](packages/pi-sandbox)                               | OS-level sandboxing for bash with hard-block policy |
 | [`pi-permission-gate`](packages/pi-permission-gate)               | Minimal permissions gate with authorizer chain      |
 | [`pi-permission-auto-review`](packages/pi-permission-auto-review) | Model-backed risk reviewer for permission asks      |
 | [`pi-caffeinate`](packages/pi-caffeinate)                         | Keeps the computer awake while the agent is running |

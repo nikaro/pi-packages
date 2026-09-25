@@ -1,0 +1,42 @@
+# pi-sandbox
+
+OS-level sandboxing for pi bash commands. Based on
+[pi-sandbox](https://github.com/carderne/pi-sandbox) by Chris Arderne, which in
+turn derives from the
+[sandbox example](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/examples/extensions/sandbox/index.ts)
+in pi-mono by Mario Zechner.
+
+Runs bash inside an OS sandbox (macOS Seatbelt, Linux Bubblewrap) via
+[@anthropic-ai/sandbox-runtime](https://github.com/anthropics/sandbox-runtime)
+(Apache-2.0), and enforces a read/write path and network-domain policy on the
+`read`, `write` and `edit` tools.
+
+Policy is **hard-block**: violations are denied with a reason, nothing prompts
+at runtime and nothing can widen the sandbox mid-session. To change what is
+allowed, edit `sandbox.json` — the only deliberate hole, and one the sandbox
+itself protects from agent writes.
+
+## Configuration
+
+Config is read from `~/.pi/agent/sandbox.json` (global) and
+`<project>/.pi/sandbox.json` (project overrides global). The schema is the ASRT
+`SandboxRuntimeConfig` plus:
+
+- `enabled` (default `true`) — set `false` to run without sandboxing
+- `sandboxUserShell` (default `false`) — when `true`, the user's own `!`/`!!`
+  shell commands are domain-checked and sandboxed too; by default they stay
+  outside the sandbox
+
+Network rules (`allowedDomains`, `allowUnixSockets`, `allowMachLookup`,
+`allowLocalBinding`) and filesystem rules (`denyRead`, `allowRead`,
+`allowWrite`, `denyWrite`) follow the ASRT schema and support `~` expansion and
+`*` globs. Deny rules always win over allow rules.
+
+While active, the status line shows a lock entry.
+
+## Credits
+
+- Chris Arderne, [pi-sandbox](https://github.com/carderne/pi-sandbox) (MIT)
+- Mario Zechner, pi-mono sandbox example (MIT)
+- Anthropic, [sandbox-runtime](https://github.com/anthropics/sandbox-runtime)
+  (Apache-2.0)
