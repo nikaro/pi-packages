@@ -8,6 +8,9 @@
   "pi": {
     "extensions": [
       "./packages/*/index.ts"
+    ],
+    "skills": [
+      "./skills"
     ]
   },
   "scripts": {
