@@ -35,7 +35,6 @@ type ResolvedModel = {
   apiKey?: string;
   headers?: Record<string, string>;
   env?: Record<string, string>;
-  baseUrl?: string;
 };
 
 type ConsolidationCtx = {
@@ -61,10 +60,6 @@ type ReflectorStageResult = {
 
 function sourceEntriesAfter(entries: Entry[], index: number): Entry[] {
   return entries.slice(index + 1).filter(isSourceEntry);
-}
-
-function appendEntry(pi: ExtensionAPI, customType: string, data: unknown): void {
-  pi.appendEntry(customType, data);
 }
 
 function mergeReflections(existing: Reflection[], additional: Reflection[]): Reflection[] {
@@ -135,10 +130,6 @@ function anyStageDue(
   );
 }
 
-function shouldNotifyWorker(ctx: ConsolidationCtx): boolean {
-  return ctx.hasUI;
-}
-
 function makeModelResolver(ctx: ConsolidationCtx): () => Promise<ResolvedModel | undefined> {
   let cached: ResolvedModel | undefined;
   return async () => {
@@ -160,7 +151,6 @@ async function resolveSessionModelAuth(ctx: ConsolidationCtx): Promise<ResolvedM
     apiKey: auth.apiKey as string | undefined,
     headers: auth.headers as Record<string, string> | undefined,
     env: auth.env as Record<string, string> | undefined,
-    baseUrl: auth.baseUrl as string | undefined,
   };
 }
 
@@ -303,9 +293,9 @@ async function runObserverStage(
   const priorReflections = memory.reflections.map(reflectionToSummaryLine);
   const priorObservations = memory.observations.map(observationToSummaryLine);
 
-  if (shouldNotifyWorker(ctx))
+  if (ctx.hasUI)
     ctx.ui?.notify(
-      `Observational memory: observer running on ~${chunkTokens.toLocaleString()}-token chunk`,
+      `Memory: observer running on ~${chunkTokens.toLocaleString()}-token chunk`,
       "info",
     );
 
@@ -338,9 +328,9 @@ async function runObserverStage(
     // A deliberate empty is normal, not a warning. Hold off re-reading the
     // same chunk until new tokens arrive.
     runtime.observerEmptyBackoff = { sessionIdentity: identity, coverageId, tokensAtEmpty: tokens };
-    if (shouldNotifyWorker(ctx))
+    if (ctx.hasUI)
       ctx.ui?.notify(
-        "Observational memory: observer found nothing new in this chunk (coverage unchanged; will retry later)",
+        "Memory: observer found nothing new in this chunk (coverage unchanged; will retry later)",
         "info",
       );
     return "continue";
@@ -349,10 +339,10 @@ async function runObserverStage(
 
   const data = buildObservationsRecordedData(observations, coversUpToId);
   if (!data) return "continue";
-  appendEntry(pi, OM_OBSERVATIONS_RECORDED, data);
-  if (shouldNotifyWorker(ctx))
+  pi.appendEntry(OM_OBSERVATIONS_RECORDED, data);
+  if (ctx.hasUI)
     ctx.ui?.notify(
-      `Observational memory: ${observations.length} observation${observations.length === 1 ? "" : "s"} recorded`,
+      `Memory: ${observations.length} observation${observations.length === 1 ? "" : "s"} recorded`,
       "info",
     );
   return "continue";
@@ -377,9 +367,9 @@ async function runReflectorStage(
   const observationCoverageId = latestCoverageMarkerId(entries, OM_OBSERVATIONS_RECORDED);
   if (!observationCoverageId) return { outcome: "continue", sameRunReflections: [] };
 
-  if (shouldNotifyWorker(ctx))
+  if (ctx.hasUI)
     ctx.ui?.notify(
-      `Observational memory: reflector running (~${reflectionTokens.toLocaleString()} tokens)`,
+      `Memory: reflector running (~${reflectionTokens.toLocaleString()} tokens)`,
       "info",
     );
   const resolved = await resolveModel();
@@ -402,7 +392,7 @@ async function runReflectorStage(
 
   const data = buildReflectionsRecordedData(reflections, observationCoverageId);
   if (!data) return { outcome: "continue", sameRunReflections: [] };
-  appendEntry(pi, OM_REFLECTIONS_RECORDED, data);
+  pi.appendEntry(OM_REFLECTIONS_RECORDED, data);
   return {
     outcome: "continue",
     sameRunReflections: reflections,
@@ -435,9 +425,9 @@ async function runDropperStage(
     return "continue";
   }
 
-  if (shouldNotifyWorker(ctx))
+  if (ctx.hasUI)
     ctx.ui?.notify(
-      `Observational memory: dropper running after reflection — active observation pool ~${metrics.observationTokens.toLocaleString()} / ${metrics.targetTokens.toLocaleString()} target tokens (${Math.round(metrics.fullness * 100).toLocaleString()}%)`,
+      `Memory: dropper running after reflection — active observation pool ~${metrics.observationTokens.toLocaleString()} / ${metrics.targetTokens.toLocaleString()} target tokens (${Math.round(metrics.fullness * 100).toLocaleString()}%)`,
       "info",
     );
   const resolved = await resolveModel();
@@ -464,6 +454,6 @@ async function runDropperStage(
   );
   const data =
     coversUpToId && droppedIds ? buildObservationsDroppedData(droppedIds, coversUpToId) : undefined;
-  if (data) appendEntry(pi, OM_OBSERVATIONS_DROPPED, data);
+  if (data) pi.appendEntry(OM_OBSERVATIONS_DROPPED, data);
   return "continue";
 }

@@ -1,6 +1,5 @@
 import { estimateEntryTokens } from "../tokens.ts";
 import {
-  OM_OBSERVATIONS_DROPPED,
   OM_OBSERVATIONS_RECORDED,
   OM_REFLECTIONS_RECORDED,
   type Entry,
@@ -19,7 +18,7 @@ export function entryIndexById(entries: Entry[]): Map<string, number> {
   return idToIndex;
 }
 
-export function entryIndexForId(entries: Entry[], entryId: string | undefined): number {
+function entryIndexForId(entries: Entry[], entryId: string | undefined): number {
   if (!entryId) return -1;
   const idx = entryIndexById(entries).get(entryId);
   return idx ?? -1;
@@ -104,7 +103,7 @@ export function rawTokensAfterIndex(entries: Entry[], index: number): number {
   return total;
 }
 
-export function rawTokensSinceCoverage(entries: Entry[], customType: V3MemoryCustomType): number {
+function rawTokensSinceCoverage(entries: Entry[], customType: V3MemoryCustomType): number {
   return rawTokensAfterIndex(entries, latestCoverageIndex(entries, customType));
 }
 
@@ -116,11 +115,7 @@ export function rawTokensSinceReflectionCoverage(entries: Entry[]): number {
   return rawTokensSinceCoverage(entries, OM_REFLECTIONS_RECORDED);
 }
 
-export function rawTokensSinceDropCoverage(entries: Entry[]): number {
-  return rawTokensSinceCoverage(entries, OM_OBSERVATIONS_DROPPED);
-}
-
-export function findLastCompactionIndex(entries: Entry[]): number {
+function findLastCompactionIndex(entries: Entry[]): number {
   for (let i = entries.length - 1; i >= 0; i--) {
     if (entries[i].type === "compaction") return i;
   }
@@ -143,7 +138,7 @@ type UsageLike = {
   cacheWrite?: number;
 };
 
-export function contextTokensFromUsage(usage: unknown): number | undefined {
+function contextTokensFromUsage(usage: unknown): number | undefined {
   if (!usage || typeof usage !== "object") return undefined;
   const u = usage as UsageLike;
   const total =
@@ -176,7 +171,7 @@ function validAssistantContextTokens(entry: Entry): number | undefined {
  * the usage stored on the compaction entry itself belongs to the
  * summary-writing call, not to the session — neither works as a baseline.
  */
-export function realContextTokensAfterCompaction(
+function realContextTokensAfterCompaction(
   entries: Entry[],
   compactionIdx: number,
 ): number | undefined {
@@ -194,10 +189,7 @@ export function realContextTokensAfterCompaction(
  * caller then falls back to the raw estimate — measuring from zero instead
  * would count the whole context as new growth and re-fire stages every turn.
  */
-export function realContextTokensAtCoverage(
-  entries: Entry[],
-  coverageIdx: number,
-): number | undefined {
+function realContextTokensAtCoverage(entries: Entry[], coverageIdx: number): number | undefined {
   for (let i = coverageIdx; i >= 0; i--) {
     const t = validAssistantContextTokens(entries[i]);
     if (t !== undefined) return t;

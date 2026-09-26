@@ -84,7 +84,7 @@ describe("V3 compaction trigger", () => {
 
     expect(ctx.compact).toHaveBeenCalledTimes(1);
     expect(ctx.ui.notify).toHaveBeenCalledWith(
-      "Observational memory: compaction threshold reached (~3 estimated source tokens); triggering compaction",
+      "Memory: compaction threshold reached (~3 estimated source tokens); triggering compaction",
       "info",
     );
   });
@@ -120,7 +120,7 @@ describe("V3 compaction trigger", () => {
     expect(ctx.compact).not.toHaveBeenCalled();
     expect(runtime.compactInFlight).toBe(false);
     expect(ctx.ui.notify).toHaveBeenCalledWith(
-      "Observational memory: compaction deferred — agent became busy before compaction",
+      "Memory: compaction deferred — agent became busy before compaction",
       "info",
     );
   });
@@ -135,7 +135,7 @@ describe("V3 compaction trigger", () => {
     expect(ctx.compact).not.toHaveBeenCalled();
     expect(runtime.compactInFlight).toBe(false);
     expect(ctx.ui.notify).toHaveBeenCalledWith(
-      "Observational memory: compaction skipped — another compaction already ran before deferred compaction",
+      "Memory: compaction skipped — another compaction already ran before deferred compaction",
       "info",
     );
   });

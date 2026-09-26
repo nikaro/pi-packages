@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildCompactionProjection,
-  diffProjection,
   fullProjection,
   latestFullFoldBoundaryId,
-  visibleProjection,
 } from "../src/session-ledger/index.ts";
 import {
   compactionEntry,
@@ -43,47 +41,6 @@ describe("session-ledger V3 projections", () => {
     expect(projection.reflections.map((ref) => ref.id)).toEqual(["eeeeeeeeeeee"]);
   });
 
-  it("visible projection is empty when there is no V3 compaction", () => {
-    const entries = [
-      textCustomMessage("raw-1", "aaaa"),
-      observationsRecordedEntry("om-aaaaaaaaaaaa", {
-        observations: [observation("aaaaaaaaaaaa")],
-        coversUpToId: "raw-1",
-      }),
-    ];
-
-    expect(visibleProjection(entries)).toEqual({ observations: [], reflections: [] });
-  });
-
-  it("visible projection uses the latest valid om.folded compaction details", () => {
-    const obs1 = observation("aaaaaaaaaaaa");
-    const ref1 = reflection("eeeeeeeeeeee", ["aaaaaaaaaaaa"]);
-    const obs2 = observation("bbbbbbbbbbbb");
-    const entries = [
-      textCustomMessage("raw-1", "aaaa"),
-      compactionEntry("cmp-1", {
-        firstKeptEntryId: "raw-1",
-        details: memoryDetails({ observations: [obs1], reflections: [] }),
-      }),
-      textCustomMessage("raw-2", "bbbb"),
-      compactionEntry("cmp-2", {
-        firstKeptEntryId: "raw-2",
-        details: memoryDetails({ fullFold: true, observations: [obs2], reflections: [ref1] }),
-      }),
-    ];
-
-    expect(visibleProjection(entries)).toEqual({ observations: [obs2], reflections: [ref1] });
-  });
-
-  it("ignores old V2 compaction details for visible projection", () => {
-    const entries = [
-      textCustomMessage("raw-1", "aaaa"),
-      compactionEntry("cmp-v2", { firstKeptEntryId: "raw-1", details: oldV2CompactionDetails() }),
-    ];
-
-    expect(visibleProjection(entries)).toEqual({ observations: [], reflections: [] });
-  });
-
   it("finds the latest full-fold boundary", () => {
     const entries = [
       textCustomMessage("raw-1", "aaaa"),
@@ -104,6 +61,13 @@ describe("session-ledger V3 projections", () => {
     ];
 
     expect(latestFullFoldBoundaryId(entries)).toBe("raw-3");
+
+    const withV2Details = [
+      textCustomMessage("raw-1", "aaaa"),
+      compactionEntry("cmp-v2", { firstKeptEntryId: "raw-1", details: oldV2CompactionDetails() }),
+    ];
+
+    expect(latestFullFoldBoundaryId(withV2Details)).toBeUndefined();
   });
 
   it("first normal compaction includes observations by coverage and excludes maintenance streams", () => {
@@ -239,18 +203,5 @@ describe("session-ledger V3 projections", () => {
     expect(
       buildCompactionProjection(entries, "raw-1", { observationsPoolMaxTokens: 50 }).fullFold,
     ).toBe(true);
-  });
-
-  it("reports visible/full drift", () => {
-    const visible = { observations: [observation("aaaaaaaaaaaa")], reflections: [] };
-    const full = {
-      observations: [observation("aaaaaaaaaaaa"), observation("bbbbbbbbbbbb")],
-      reflections: [reflection("eeeeeeeeeeee", ["bbbbbbbbbbbb"])],
-    };
-
-    const diff = diffProjection(visible, full);
-
-    expect(diff.observationsOnlyInFull.map((obs) => obs.id)).toEqual(["bbbbbbbbbbbb"]);
-    expect(diff.reflectionsOnlyInFull.map((ref) => ref.id)).toEqual(["eeeeeeeeeeee"]);
   });
 });

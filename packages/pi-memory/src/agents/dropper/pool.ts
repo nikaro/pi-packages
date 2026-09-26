@@ -6,8 +6,6 @@ export type ObservationPoolMetrics = {
   targetTokens: number;
   tokensOverTarget: number;
   fullness: number;
-  activeObservationCount: number;
-  droppableCount: number;
   maxDropsAllowed: number;
   overTarget: boolean;
   ready: boolean;
@@ -24,10 +22,6 @@ export function observationPoolFullness(observationTokens: number, targetTokens:
   if (!Number.isFinite(observationTokens) || observationTokens <= 0) return 0;
   if (!Number.isFinite(targetTokens) || targetTokens <= 0) return 0;
   return observationTokens / targetTokens;
-}
-
-export function droppableObservationCount(observations: readonly Observation[]): number {
-  return observations.length;
 }
 
 export function maxDropCountForPool(
@@ -56,8 +50,6 @@ export function observationPoolMetrics(
 ): ObservationPoolMetrics {
   const observationTokens = observationTokenSum(observations);
   const fullness = observationPoolFullness(observationTokens, targetTokens);
-  const activeObservationCount = observations.length;
-  const droppableCount = droppableObservationCount(observations);
   const tokensOverTarget = Math.max(0, observationTokens - targetTokens);
   const maxDropsAllowed = maxDropCountForPool(observations, observationTokens, targetTokens);
   const overTarget =
@@ -67,8 +59,6 @@ export function observationPoolMetrics(
     targetTokens,
     tokensOverTarget,
     fullness,
-    activeObservationCount,
-    droppableCount,
     maxDropsAllowed,
     overTarget,
     ready: overTarget && maxDropsAllowed > 0,

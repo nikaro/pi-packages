@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  maxDropCountForPool,
   normalizeDropObservationIds,
-  observationPoolFullness,
   runDropper,
   selectDropCandidates,
 } from "../src/agents/dropper/agent.ts";
+import { maxDropCountForPool, observationPoolFullness } from "../src/agents/dropper/pool.ts";
 import { AGENT_LOOP_MAX_TOKENS, AGENT_LOOP_TIMEOUT_MS } from "../src/model-budget.ts";
 import { observation, reflection } from "./fixtures/session.ts";
 

@@ -21,8 +21,6 @@ describe("V3 dropper active observation pool metrics", () => {
       targetTokens: 100,
       tokensOverTarget: 0,
       fullness: 0.18,
-      activeObservationCount: 1,
-      droppableCount: 1,
       overTarget: false,
       ready: false,
     });
@@ -57,8 +55,6 @@ describe("V3 dropper active observation pool metrics", () => {
 
     expect(metrics.observationTokens).toBe(150);
     expect(metrics.tokensOverTarget).toBe(50);
-    expect(metrics.activeObservationCount).toBe(3);
-    expect(metrics.droppableCount).toBe(3);
     expect(metrics.maxDropsAllowed).toBe(1);
     expect(metrics.overTarget).toBe(true);
     expect(metrics.ready).toBe(true);

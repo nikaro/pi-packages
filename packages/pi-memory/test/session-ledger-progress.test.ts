@@ -7,13 +7,11 @@ import {
   latestCoverageIndex,
   latestCoverageMarkerId,
   rawTokensAfterIndex,
-  rawTokensSinceDropCoverage,
   rawTokensSinceLastCompaction,
   rawTokensSinceObservationCoverage,
   rawTokensSinceReflectionCoverage,
 } from "../src/session-ledger/index.ts";
 import {
-  V3_OBSERVATIONS_DROPPED,
   V3_OBSERVATIONS_RECORDED,
   V3_REFLECTIONS_RECORDED,
   branchSummary,
@@ -87,25 +85,24 @@ describe("session-ledger V3 progress helpers", () => {
 
     expect(rawTokensSinceObservationCoverage(entries)).toBe(9); // raw-2 + raw-3 + raw-4
     expect(rawTokensSinceReflectionCoverage(entries)).toBe(7); // raw-3 + raw-4
-    expect(rawTokensSinceDropCoverage(entries)).toBe(7); // covers ledger entry om-eeeeeeeeeeee, raw after it
   });
 
   it("lets coversUpToId point to a memory ledger entry", () => {
     const entries = [
       textCustomMessage("raw-1", "aaaa"),
-      reflectionsRecordedEntry("om-eeeeeeeeeeee", {
-        reflections: [reflection("eeeeeeeeeeee", ["aaaaaaaaaaaa"])],
+      observationsRecordedEntry("om-aaaaaaaaaaaa", {
+        observations: [observation("aaaaaaaaaaaa")],
         coversUpToId: "raw-1",
       }),
-      observationsDroppedEntry("om-drop-1", {
-        observationIds: ["aaaaaaaaaaaa"],
-        coversUpToId: "om-eeeeeeeeeeee",
+      reflectionsRecordedEntry("om-eeeeeeeeeeee", {
+        reflections: [reflection("eeeeeeeeeeee", ["aaaaaaaaaaaa"])],
+        coversUpToId: "om-aaaaaaaaaaaa",
       }),
       textCustomMessage("raw-2", "bbbbbbbb"),
     ];
 
-    expect(latestCoverageIndex(entries, V3_OBSERVATIONS_DROPPED)).toBe(1);
-    expect(rawTokensSinceDropCoverage(entries)).toBe(2);
+    expect(latestCoverageIndex(entries, V3_REFLECTIONS_RECORDED)).toBe(1);
+    expect(rawTokensSinceReflectionCoverage(entries)).toBe(2);
   });
 
   it("chooses the max covered branch position, not merely latest ledger entry order", () => {

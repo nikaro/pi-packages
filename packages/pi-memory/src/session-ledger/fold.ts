@@ -10,12 +10,12 @@ import {
   type Reflection,
 } from "./types.ts";
 
-export type FoldLedgerOptions = {
+type FoldLedgerOptions = {
   /** Fold entries from branch root through this entry id, inclusive. Omit to fold through branch tip. */
   upToEntryId?: string;
 };
 
-export type FoldedLedger = {
+type FoldedLedger = {
   /** All first-valid observation records encountered through the fold boundary, including dropped observations. */
   observations: Observation[];
   /** Observation records not tombstoned by a folded drop entry. */

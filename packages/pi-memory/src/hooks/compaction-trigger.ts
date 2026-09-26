@@ -21,7 +21,7 @@ export function registerCompactionTrigger(pi: ExtensionAPI, runtime: Runtime): v
 
     if (hasUI)
       ui?.notify(
-        `Observational memory: compaction threshold reached (~${progress.toLocaleString()} estimated source tokens); triggering compaction`,
+        `Memory: compaction threshold reached (~${progress.toLocaleString()} estimated source tokens); triggering compaction`,
         "info",
       );
 
@@ -31,10 +31,7 @@ export function registerCompactionTrigger(pi: ExtensionAPI, runtime: Runtime): v
         if (!ctx.isIdle()) {
           runtime.compactInFlight = false;
           if (hasUI)
-            ui?.notify(
-              "Observational memory: compaction deferred — agent became busy before compaction",
-              "info",
-            );
+            ui?.notify("Memory: compaction deferred — agent became busy before compaction", "info");
           return;
         }
         const currentEntries = ctx.sessionManager?.getBranch?.() as Entry[] | undefined;
@@ -47,7 +44,7 @@ export function registerCompactionTrigger(pi: ExtensionAPI, runtime: Runtime): v
           runtime.compactInFlight = false;
           if (hasUI)
             ui?.notify(
-              "Observational memory: compaction skipped — another compaction already ran before deferred compaction",
+              "Memory: compaction skipped — another compaction already ran before deferred compaction",
               "info",
             );
           return;
@@ -55,7 +52,7 @@ export function registerCompactionTrigger(pi: ExtensionAPI, runtime: Runtime): v
         ctx.compact({
           onComplete: () => {
             runtime.compactInFlight = false;
-            if (hasUI) ui?.notify("Observational memory: compaction complete", "info");
+            if (hasUI) ui?.notify("Memory: compaction complete", "info");
           },
           onError: (error: { message: string }) => {
             runtime.compactInFlight = false;
@@ -63,13 +60,13 @@ export function registerCompactionTrigger(pi: ExtensionAPI, runtime: Runtime): v
               // We already notified the user with the real reason before returning { cancel: true }.
               return;
             }
-            if (hasUI) ui?.notify(`Observational memory: ${error.message}`, "error");
+            if (hasUI) ui?.notify(`Memory: ${error.message}`, "error");
           },
         });
       } catch (error) {
         runtime.compactInFlight = false;
         const msg = error instanceof Error ? error.message : String(error);
-        if (hasUI) ui?.notify(`Observational memory: compact threw: ${msg}`, "error");
+        if (hasUI) ui?.notify(`Memory: compact threw: ${msg}`, "error");
       }
     }, 0);
   });

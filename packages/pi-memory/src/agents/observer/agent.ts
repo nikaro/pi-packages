@@ -19,7 +19,7 @@ import {
   boundedMaxTokens,
 } from "../../model-budget.ts";
 import { OBSERVER_SYSTEM } from "./prompts.ts";
-import { nowTimestamp, truncateRecordContent } from "../../serialize.ts";
+import { joinOrEmpty, nowTimestamp, truncateRecordContent } from "../../serialize.ts";
 import type { Observation, Relevance } from "../../session-ledger/index.ts";
 import { observationLineTokenCount } from "../../tokens.ts";
 
@@ -93,10 +93,6 @@ export class ObserverStreamError extends Error {
     this.name = "ObserverStreamError";
     this.stopReason = stopReason;
   }
-}
-
-function joinOrEmpty(items: string[]): string {
-  return items.length ? items.join("\n") : "(none yet)";
 }
 
 export function normalizeSourceEntryIds(

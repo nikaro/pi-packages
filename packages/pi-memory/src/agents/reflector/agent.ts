@@ -18,7 +18,7 @@ import {
   AGENT_LOOP_TIMEOUT_MS,
   boundedMaxTokens,
 } from "../../model-budget.ts";
-import { truncateRecordContent } from "../../serialize.ts";
+import { joinOrEmpty, truncateRecordContent } from "../../serialize.ts";
 import { REFLECTOR_SYSTEM } from "./prompts.ts";
 import { estimateStringTokens } from "../../tokens.ts";
 import {
@@ -60,10 +60,6 @@ const RecordReflectionsSchema = Type.Object({
 });
 
 type RecordReflectionsArgs = Static<typeof RecordReflectionsSchema>;
-
-function joinOrEmpty(items: string[]): string {
-  return items.length ? items.join("\n") : "(none yet)";
-}
 
 export function observationToReflectorLine(
   observation: Observation,

@@ -22,6 +22,7 @@ import {
   type Observation,
   type Reflection,
 } from "../../session-ledger/index.ts";
+import { joinOrEmpty } from "../../serialize.ts";
 import { DROPPER_SYSTEM } from "./prompts.ts";
 import {
   REFLECTION_COVERAGE_DROP_RANK,
@@ -30,17 +31,6 @@ import {
   observationToDropperLine,
 } from "./coverage.ts";
 import { observationPoolMetrics } from "./pool.ts";
-export { maxDropCountForPool, observationPoolFullness, observationPoolMetrics } from "./pool.ts";
-export type { ObservationPoolMetrics } from "./pool.ts";
-export {
-  REFLECTION_COVERAGE_TIERS,
-  coverageTierForObservation,
-  observationToDropperLine,
-  reflectionCoverageMap,
-  reflectionCoverageTierForCount,
-  reflectionSupportCounts,
-} from "./coverage.ts";
-export type { ReflectionCoverageTier } from "./coverage.ts";
 
 interface RunDropperArgs {
   model: Model<any>;
@@ -73,10 +63,6 @@ const DropObservationsSchema = Type.Object({
 });
 
 type DropObservationsArgs = Static<typeof DropObservationsSchema>;
-
-function joinOrEmpty(items: string[]): string {
-  return items.length ? items.join("\n") : "(none yet)";
-}
 
 export function normalizeDropObservationIds(
   ids: readonly string[] | undefined,

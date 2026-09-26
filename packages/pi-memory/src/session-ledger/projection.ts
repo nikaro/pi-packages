@@ -9,16 +9,11 @@ import {
   type Observation,
   type Reflection,
 } from "./types.ts";
+import { entryIndexById } from "./progress.ts";
 
 export type Projection = {
   observations: Observation[];
   reflections: Reflection[];
-};
-
-export type ProjectionDiff = {
-  observationsOnlyInFull: Observation[];
-  reflectionsOnlyInFull: Reflection[];
-  droppedOnlyInFull: Observation[];
 };
 
 export type CompactionProjectionConfig = {
@@ -37,12 +32,6 @@ type ProjectionFoldOptions = {
   reflectionsBoundary: ProjectionBoundary;
   dropsBoundary: ProjectionBoundary;
 };
-
-function entryIndexById(entries: Entry[]): Map<string, number> {
-  const indexes = new Map<string, number>();
-  for (let i = 0; i < entries.length; i++) indexes.set(entries[i].id, i);
-  return indexes;
-}
 
 function entryBoundary(entryId: string): ProjectionBoundary {
   return { kind: "entry", entryId };
@@ -133,39 +122,12 @@ function foldProjection(entries: Entry[], options: ProjectionFoldOptions): Proje
   };
 }
 
-function projectionFromMemoryDetails(details: MemoryDetails): Projection {
-  return {
-    observations: [...details.observations],
-    reflections: [...details.reflections],
-  };
-}
-
-function latestV3CompactionDetails(entries: Entry[]): MemoryDetails | undefined {
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const entry = entries[i];
-    if (entry.type !== "compaction") continue;
-    if (isMemoryDetails(entry.details)) return entry.details;
-  }
-  return undefined;
-}
-
 export function fullProjection(entries: Entry[], upToEntryId?: string): Projection {
   const boundary = upToEntryId ? entryBoundary(upToEntryId) : tipBoundary();
   return foldProjection(entries, {
     observationsBoundary: boundary,
     reflectionsBoundary: boundary,
     dropsBoundary: boundary,
-  });
-}
-
-export function visibleProjection(entries: Entry[], upToEntryId?: string): Projection {
-  if (!upToEntryId) {
-    const details = latestV3CompactionDetails(entries);
-    return details ? projectionFromMemoryDetails(details) : { observations: [], reflections: [] };
-  }
-
-  return buildCompactionProjection(entries, upToEntryId, {
-    observationsPoolMaxTokens: Number.POSITIVE_INFINITY,
   });
 }
 
@@ -217,23 +179,5 @@ export function buildCompactionProjection(
     observations: projection.observations,
     reflections: projection.reflections,
     details,
-  };
-}
-
-export function diffProjection(visible: Projection, full: Projection): ProjectionDiff {
-  const visibleObservationIds = new Set(visible.observations.map((observation) => observation.id));
-  const fullObservationIds = new Set(full.observations.map((observation) => observation.id));
-  const visibleReflectionIds = new Set(visible.reflections.map((reflection) => reflection.id));
-
-  return {
-    observationsOnlyInFull: full.observations.filter(
-      (observation) => !visibleObservationIds.has(observation.id),
-    ),
-    reflectionsOnlyInFull: full.reflections.filter(
-      (reflection) => !visibleReflectionIds.has(reflection.id),
-    ),
-    droppedOnlyInFull: visible.observations.filter(
-      (observation) => !fullObservationIds.has(observation.id),
-    ),
   };
 }

@@ -54,18 +54,9 @@ describe("Runtime V3 behavior", () => {
     expect(runtime.lastObserverError).toBe("observe failed");
     expect(runtime.lastReflectorError).toBe("reflect failed");
     expect(runtime.lastDropperError).toBe("drop failed");
-    expect(notify).toHaveBeenCalledWith(
-      "Observational memory: observer failed: observe failed",
-      "warning",
-    );
-    expect(notify).toHaveBeenCalledWith(
-      "Observational memory: reflector failed: reflect failed",
-      "warning",
-    );
-    expect(notify).toHaveBeenCalledWith(
-      "Observational memory: dropper failed: drop failed",
-      "warning",
-    );
+    expect(notify).toHaveBeenCalledWith("Memory: observer failed: observe failed", "warning");
+    expect(notify).toHaveBeenCalledWith("Memory: reflector failed: reflect failed", "warning");
+    expect(notify).toHaveBeenCalledWith("Memory: dropper failed: drop failed", "warning");
   });
 
   it("keeps compaction flags independent", () => {

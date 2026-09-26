@@ -4,7 +4,7 @@ import {
   observationToDropperLine,
   reflectionCoverageMap,
   reflectionCoverageTierForCount,
-} from "../src/agents/dropper/agent.ts";
+} from "../src/agents/dropper/coverage.ts";
 import { observation, reflection } from "./fixtures/session.ts";
 
 describe("V3 dropper reflection coverage helpers", () => {

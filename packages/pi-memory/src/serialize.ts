@@ -60,7 +60,7 @@ function textOnly(content: unknown): string {
     .join("\n");
 }
 
-export function serializeConversation(messages: Message[]): string {
+function serializeConversation(messages: Message[]): string {
   return messages
     .map((msg): string | null => {
       const time = formatTimestamp(msg.timestamp);
@@ -86,11 +86,16 @@ export function serializeConversation(messages: Message[]): string {
     .join("\n\n");
 }
 
+/** Join prompt lines, with a placeholder so an empty list still reads clearly in the prompt. */
+export function joinOrEmpty(items: string[]): string {
+  return items.length ? items.join("\n") : "(none yet)";
+}
+
 export function nowTimestamp(): string {
   return fmtLocal(new Date());
 }
 
-export const MAX_RECORD_CONTENT_CHARS = 10_000;
+const MAX_RECORD_CONTENT_CHARS = 10_000;
 
 export function truncateRecordContent(content: string): string {
   if (content.length <= MAX_RECORD_CONTENT_CHARS) return content;
@@ -99,7 +104,7 @@ export function truncateRecordContent(content: string): string {
   return `${head} … [truncated ${dropped} chars]`;
 }
 
-export type RenderableEntry = {
+type RenderableEntry = {
   type: string;
   id?: string;
   timestamp?: string;
@@ -124,7 +129,7 @@ function renderCustomMessage(entry: RenderableEntry): string {
   return `[${tag} @ ${time}]: ${text}`;
 }
 
-export function serializeBranchEntries(entries: RenderableEntry[]): string {
+function serializeBranchEntries(entries: RenderableEntry[]): string {
   const blocks: string[] = [];
   for (const entry of entries) {
     if (entry.type === "message" && entry.message) {
@@ -144,14 +149,14 @@ export function serializeBranchEntries(entries: RenderableEntry[]): string {
   return blocks.join("\n\n");
 }
 
-export type SourceAddressedSerialization = {
+type SourceAddressedSerialization = {
   text: string;
   sourceEntryIds: string[];
   estimatedTokens: number;
   truncatedSourceEntryIds: string[];
 };
 
-export type SourceAddressedSerializationOptions = {
+type SourceAddressedSerializationOptions = {
   /** Maximum estimated tokens in the final source-addressed text. */
   maxTokens?: number;
 };

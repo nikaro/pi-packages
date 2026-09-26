@@ -106,7 +106,7 @@ function setup(args: {
         if (phase === "observer") runtime.lastObserverError = message;
         if (phase === "reflector") runtime.lastReflectorError = message;
         if (phase === "dropper") runtime.lastDropperError = message;
-        ctx.ui?.notify(`Observational memory: ${phase} failed: ${message}`, "warning");
+        ctx.ui?.notify(`Memory: ${phase} failed: ${message}`, "warning");
         return message;
       },
     ),
@@ -316,14 +316,11 @@ describe("V3 consolidation trigger", () => {
     await runLaunchedWork();
 
     expect(ctx.ui.notify.mock.calls).toEqual([
+      [expect.stringMatching(/^Memory: observer running on ~\d+-token chunk$/), "info"],
+      ["Memory: 1 observation recorded", "info"],
+      ["Memory: reflector running (~2 tokens)", "info"],
       [
-        expect.stringMatching(/^Observational memory: observer running on ~\d+-token chunk$/),
-        "info",
-      ],
-      ["Observational memory: 1 observation recorded", "info"],
-      ["Observational memory: reflector running (~2 tokens)", "info"],
-      [
-        "Observational memory: dropper running after reflection — active observation pool ~19 / 5 target tokens (380%)",
+        "Memory: dropper running after reflection — active observation pool ~19 / 5 target tokens (380%)",
         "info",
       ],
     ]);
@@ -360,12 +357,9 @@ describe("V3 consolidation trigger", () => {
     await runLaunchedWork();
 
     expect(ctx.ui.notify.mock.calls).toEqual([
+      [expect.stringMatching(/^Memory: observer running on ~\d+-token chunk$/), "info"],
       [
-        expect.stringMatching(/^Observational memory: observer running on ~\d+-token chunk$/),
-        "info",
-      ],
-      [
-        "Observational memory: observer found nothing new in this chunk (coverage unchanged; will retry later)",
+        "Memory: observer found nothing new in this chunk (coverage unchanged; will retry later)",
         "info",
       ],
     ]);
@@ -438,7 +432,7 @@ describe("V3 consolidation trigger", () => {
 
     expect(runtime.lastObserverError).toContain("prompt is too long");
     expect(ctx.ui.notify).toHaveBeenCalledWith(
-      'Observational memory: observer failed: observer stream ended with stopReason "error": prompt is too long: 5198507 tokens > 1000000 maximum',
+      'Memory: observer failed: observer stream ended with stopReason "error": prompt is too long: 5198507 tokens > 1000000 maximum',
       "warning",
     );
     expect(ctx.ui.notify).not.toHaveBeenCalledWith(
