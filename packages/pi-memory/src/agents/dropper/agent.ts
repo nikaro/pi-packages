@@ -7,7 +7,11 @@ import {
 import type { Message, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { Type } from "@earendil-works/pi-ai";
 import type { Static } from "@earendil-works/pi-ai";
-import { AGENT_LOOP_MAX_TOKENS, boundedMaxTokens } from "../../model-budget.ts";
+import {
+  AGENT_LOOP_MAX_TOKENS,
+  AGENT_LOOP_TIMEOUT_MS,
+  boundedMaxTokens,
+} from "../../model-budget.ts";
 import {
   resolveWorkerStreamSimple,
   type StreamableModelRegistry,
@@ -193,6 +197,7 @@ export async function runDropper(args: RunDropperArgs): Promise<string[] | undef
     headers,
     env,
     maxTokens: boundedMaxTokens(model, args.maxOutputTokens ?? AGENT_LOOP_MAX_TOKENS),
+    timeoutMs: AGENT_LOOP_TIMEOUT_MS,
     convertToLlm: (msgs) => msgs as Message[],
     toolExecution: "sequential",
     ...(reasoning && thinkingLevel !== "off" ? { reasoning: thinkingLevel } : {}),

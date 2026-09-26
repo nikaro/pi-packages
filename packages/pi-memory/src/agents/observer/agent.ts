@@ -13,7 +13,11 @@ import {
   type StreamableModelRegistry,
   type WorkerStreamSimple,
 } from "../worker-stream.ts";
-import { AGENT_LOOP_MAX_TOKENS, boundedMaxTokens } from "../../model-budget.ts";
+import {
+  AGENT_LOOP_MAX_TOKENS,
+  AGENT_LOOP_TIMEOUT_MS,
+  boundedMaxTokens,
+} from "../../model-budget.ts";
 import { OBSERVER_SYSTEM } from "./prompts.ts";
 import { nowTimestamp, truncateRecordContent } from "../../serialize.ts";
 import type { Observation, Relevance } from "../../session-ledger/index.ts";
@@ -225,6 +229,7 @@ ${conversation}`;
     headers,
     env,
     maxTokens: boundedMaxTokens(model, args.maxOutputTokens ?? AGENT_LOOP_MAX_TOKENS),
+    timeoutMs: AGENT_LOOP_TIMEOUT_MS,
     convertToLlm: (msgs) => msgs as Message[],
     toolExecution: "sequential",
     ...(reasoning && thinkingLevel !== "off" ? { reasoning: thinkingLevel } : {}),

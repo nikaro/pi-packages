@@ -7,7 +7,7 @@ import {
   runDropper,
   selectDropCandidates,
 } from "../src/agents/dropper/agent.ts";
-import { AGENT_LOOP_MAX_TOKENS } from "../src/model-budget.ts";
+import { AGENT_LOOP_MAX_TOKENS, AGENT_LOOP_TIMEOUT_MS } from "../src/model-budget.ts";
 import { observation, reflection } from "./fixtures/session.ts";
 
 function fakeAgentLoop(
@@ -73,6 +73,7 @@ describe("runDropper maxTokens clamping", () => {
     await runDropper({ ...args, model: {} as any, agentLoop: loop });
 
     expect(config().maxTokens).toBe(AGENT_LOOP_MAX_TOKENS);
+    expect(config().timeoutMs).toBe(AGENT_LOOP_TIMEOUT_MS);
   });
 
   it("uses finishTurn as a dropper turn cap without overriding hard exits", async () => {
