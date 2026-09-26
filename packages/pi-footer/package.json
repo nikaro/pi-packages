@@ -1,0 +1,38 @@
+{
+  "name": "pi-footer",
+  "version": "0.1.0",
+  "description": "Adaptive footer showing session info, token ledger and git status",
+  "keywords": [
+    "footer",
+    "pi-extension",
+    "pi-package",
+    "status-bar"
+  ],
+  "license": "MIT",
+  "files": [
+    "*.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.1",
+    "typescript": "^6.0.3"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}
