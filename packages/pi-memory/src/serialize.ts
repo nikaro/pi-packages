@@ -15,15 +15,6 @@ function formatTimestamp(v: number | string | undefined): string {
   return Number.isNaN(d.getTime()) ? "????-??-?? ??:??" : fmtLocal(d);
 }
 
-function formatRecallTimestamp(...values: Array<number | string | undefined>): string {
-  for (const v of values) {
-    if (v === undefined) continue;
-    const d = new Date(v);
-    if (!Number.isNaN(d.getTime())) return fmtLocal(d);
-  }
-  return "Unknown time";
-}
-
 function textAndPlaceholders(
   content: unknown,
   options: { omitRedactedThinking?: boolean; includeThinking?: boolean } = {},
@@ -118,13 +109,10 @@ export type RenderableEntry = {
   summary?: unknown;
 };
 
-function renderCustomMessage(entry: RenderableEntry, options: { recallFormat: boolean }): string {
-  const time = options.recallFormat
-    ? formatRecallTimestamp(entry.timestamp)
-    : formatTimestamp(entry.timestamp);
-  const text = options.recallFormat
-    ? textAndPlaceholders(entry.content)
-    : typeof entry.content === "string"
+function renderCustomMessage(entry: RenderableEntry): string {
+  const time = formatTimestamp(entry.timestamp);
+  const text =
+    typeof entry.content === "string"
       ? entry.content
       : Array.isArray(entry.content)
         ? (entry.content as Array<{ type?: string; text?: string }>)
@@ -132,10 +120,6 @@ function renderCustomMessage(entry: RenderableEntry, options: { recallFormat: bo
             .map((b) => b.text as string)
             .join("\n")
         : "";
-  if (options.recallFormat) {
-    const origin = entry.customType ? `Custom message (${entry.customType})` : "Custom message";
-    return `[${origin} @ ${time}]: ${text}`;
-  }
   const tag = entry.customType ? `Custom (${entry.customType})` : "Custom";
   return `[${tag} @ ${time}]: ${text}`;
 }
@@ -149,7 +133,7 @@ export function serializeBranchEntries(entries: RenderableEntry[]): string {
       continue;
     }
     if (entry.type === "custom_message") {
-      blocks.push(renderCustomMessage(entry, { recallFormat: false }));
+      blocks.push(renderCustomMessage(entry));
       continue;
     }
     if (entry.type === "branch_summary" && typeof entry.summary === "string") {
@@ -246,42 +230,4 @@ export function serializeSourceAddressedBranchEntries(
     estimatedTokens: estimateStringTokens(text),
     truncatedSourceEntryIds,
   };
-}
-
-function renderRecallMessage(entry: RenderableEntry): string | null {
-  if (!entry.message || typeof entry.message !== "object") return null;
-  const msg = entry.message as Message;
-  const time = formatRecallTimestamp(msg.timestamp, entry.timestamp);
-  if (msg.role === "user") {
-    return `[User @ ${time}]: ${textAndPlaceholders(msg.content)}`;
-  }
-  if (msg.role === "assistant") {
-    const body = textAndPlaceholders(msg.content, {
-      includeThinking: true,
-      omitRedactedThinking: true,
-    })
-      .split("\n")
-      .filter(Boolean)
-      .join("\n");
-    if (!body) return null;
-    return `[Assistant @ ${time}]: ${body}`;
-  }
-  return `[Tool result: ${(msg as ToolResultMessage).toolName} @ ${time}]: ${textAndPlaceholders(msg.content)}`;
-}
-
-export function renderRecallSourceEntry(entry: RenderableEntry): string | null {
-  if (entry.type === "message") return renderRecallMessage(entry);
-  if (entry.type === "custom_message") return renderCustomMessage(entry, { recallFormat: true });
-  if (entry.type === "branch_summary" && typeof entry.summary === "string") {
-    const time = formatRecallTimestamp(entry.timestamp);
-    return `[Branch summary @ ${time}]: ${entry.summary}`;
-  }
-  return null;
-}
-
-export function renderRecallSourceEntries(entries: RenderableEntry[]): string {
-  return entries
-    .map(renderRecallSourceEntry)
-    .filter((block): block is string => block !== null && block.trim().length > 0)
-    .join("\n\n");
 }

@@ -8,7 +8,6 @@ import type { Message, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { Type } from "@earendil-works/pi-ai";
 import type { Static } from "@earendil-works/pi-ai";
 import { hashId } from "../../ids.ts";
-import { logAgentStreamError } from "../stream-errors.ts";
 import {
   resolveWorkerStreamSimple,
   type StreamableModelRegistry,
@@ -252,7 +251,6 @@ ${conversation}`;
   let streamError: { stopReason: string; errorMessage?: string } | undefined;
   for await (const event of stream) {
     // Drain events; the tool's execute already collects records.
-    logAgentStreamError("observer", event);
     // Watch for a terminal API/stream failure so it is not conflated with
     // a deliberate empty result.
     const message = (

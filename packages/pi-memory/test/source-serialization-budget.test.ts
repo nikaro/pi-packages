@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  renderRecallSourceEntry,
-  serializeSourceAddressedBranchEntries,
-} from "../src/serialize.ts";
+import { serializeSourceAddressedBranchEntries } from "../src/serialize.ts";
 import { estimateStringTokens } from "../src/tokens.ts";
 
 function customEntry(id: string, content: string) {
@@ -89,11 +86,5 @@ describe("source-addressed serialization budget", () => {
     expect(result.text).toContain("middle omitted: source exceeds observer input budget");
     expect(result.text).toContain("original source remains in the session ledger");
     expect(result.text).not.toContain("raw-next");
-
-    // Budgeting changes only the observer projection. Recall still renders
-    // the original, unmodified ledger entry in full.
-    const recalled = renderRecallSourceEntry(hugeEntry);
-    expect(recalled).toContain(source);
-    expect(recalled?.length).toBeGreaterThan(result.text.length);
   });
 });

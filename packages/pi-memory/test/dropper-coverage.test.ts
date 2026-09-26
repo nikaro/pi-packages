@@ -4,8 +4,6 @@ import {
   observationToDropperLine,
   reflectionCoverageMap,
   reflectionCoverageTierForCount,
-  summarizeCoverageByRelevance,
-  summarizeCoverageTransitionsByRelevance,
 } from "../src/agents/dropper/agent.ts";
 import { observation, reflection } from "./fixtures/session.ts";
 
@@ -32,52 +30,6 @@ describe("V3 dropper reflection coverage helpers", () => {
     expect(coverage.get("aaaaaaaaaaaa")).toBe("none");
     expect(coverage.get("bbbbbbbbbbbb")).toBe("partial");
     expect(coverage.get("cccccccccccc")).toBe("strong");
-  });
-
-  it("summarizes coverage counts and token totals by relevance", () => {
-    const observations = [
-      observation("aaaaaaaaaaaa", { relevance: "low", tokenCount: 3 }),
-      observation("bbbbbbbbbbbb", { relevance: "critical", tokenCount: 5 }),
-      observation("cccccccccccc", { relevance: "critical", tokenCount: 7 }),
-    ];
-    const coverage = reflectionCoverageMap(observations, [
-      reflection("rrrrrrrrrrr1", ["bbbbbbbbbbbb", "cccccccccccc"]),
-      reflection("rrrrrrrrrrr2", ["cccccccccccc"]),
-    ]);
-
-    expect(summarizeCoverageByRelevance(observations, coverage)).toMatchObject({
-      low: { none: { count: 1, tokens: 3 } },
-      critical: {
-        partial: { count: 1, tokens: 5 },
-        strong: { count: 1, tokens: 7 },
-      },
-    });
-  });
-
-  it("summarizes coverage transitions by relevance without exposing ids", () => {
-    const observations = [
-      observation("aaaaaaaaaaaa", { relevance: "high", tokenCount: 3 }),
-      observation("bbbbbbbbbbbb", { relevance: "critical", tokenCount: 5 }),
-      observation("cccccccccccc", { relevance: "critical", tokenCount: 7 }),
-    ];
-    const before = reflectionCoverageMap(observations, [
-      reflection("rrrrrrrrrrr1", ["bbbbbbbbbbbb"]),
-    ]);
-    const after = reflectionCoverageMap(observations, [
-      reflection("rrrrrrrrrrr1", ["bbbbbbbbbbbb"]),
-      reflection("rrrrrrrrrrr2", ["aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc"]),
-      reflection("rrrrrrrrrrr3", ["cccccccccccc"]),
-    ]);
-
-    expect(summarizeCoverageTransitionsByRelevance(observations, before, after)).toEqual({
-      low: {},
-      medium: {},
-      high: { "none->partial": { count: 1, tokens: 3 } },
-      critical: {
-        "partial->strong": { count: 1, tokens: 5 },
-        "none->strong": { count: 1, tokens: 7 },
-      },
-    });
   });
 
   it("renders model-facing observation lines with coverage evidence only", () => {

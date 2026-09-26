@@ -11,9 +11,6 @@ import {
 function captureHandler(
   args: {
     compactAfterTokens?: number;
-    compactAfterTokensMode?: "calibrated" | "ratio";
-    compactAfterTokensRatio?: number;
-    passive?: boolean;
     compactInFlight?: boolean;
   } = {},
 ) {
@@ -25,16 +22,10 @@ function captureHandler(
     }),
   };
   const runtime = {
-    ensureConfig: vi.fn(),
     config: {
       compactAfterTokens: args.compactAfterTokens ?? 3,
-      compactAfterTokensMode: args.compactAfterTokensMode ?? "calibrated",
-      compactAfterTokensRatio: args.compactAfterTokensRatio ?? 0.68,
-      passive: args.passive ?? false,
     },
     compactInFlight: args.compactInFlight ?? false,
-    observerPromise: new Promise(() => {}),
-    reflectDropPromise: new Promise(() => {}),
   };
   registerCompactionTrigger(pi as any, runtime as any);
   if (!handler) throw new Error("agent_settled handler was not registered");
@@ -96,18 +87,6 @@ describe("V3 compaction trigger", () => {
       "Observational memory: compaction threshold reached (~3 estimated source tokens); triggering compaction",
       "info",
     );
-  });
-
-  it("skips passive mode", async () => {
-    const { handler, runtime } = captureHandler({ passive: true });
-    const ctx = fakeCtx([dueBranch]);
-
-    handler(agentSettled(), ctx);
-    await vi.runAllTimersAsync();
-
-    expect(runtime.compactInFlight).toBe(false);
-    expect(ctx.sessionManager.getBranch).not.toHaveBeenCalled();
-    expect(ctx.compact).not.toHaveBeenCalled();
   });
 
   it("skips when compaction is already in flight", async () => {
@@ -359,103 +338,5 @@ describe("V3 compaction trigger", () => {
     await vi.runAllTimersAsync();
 
     expect(ctx.compact).not.toHaveBeenCalled();
-  });
-
-  describe("ratio mode", () => {
-    it("scales the compaction threshold by model.contextWindow", async () => {
-      // 3 tokens raw; ratio 0.5 of 4-token window = 2 -> threshold 2, so 3 >= 2 fires.
-      const { handler } = captureHandler({
-        compactAfterTokens: 81000,
-        compactAfterTokensMode: "ratio",
-        compactAfterTokensRatio: 0.5,
-      });
-      const ctx = fakeCtx([dueBranch], { model: { contextWindow: 4 } });
-
-      handler(agentSettled(), ctx);
-      await vi.runAllTimersAsync();
-
-      expect(ctx.compact).toHaveBeenCalledTimes(1);
-    });
-
-    it("does not compact when raw tokens are below the scaled threshold", async () => {
-      // 1 token raw (belowBranch); ratio 0.5 of 4 = 2 -> threshold 2, so 1 < 2 does not fire.
-      const { handler } = captureHandler({
-        compactAfterTokens: 81000,
-        compactAfterTokensMode: "ratio",
-        compactAfterTokensRatio: 0.5,
-      });
-      const ctx = fakeCtx([belowBranch], { model: { contextWindow: 4 } });
-
-      handler(agentSettled(), ctx);
-      await vi.runAllTimersAsync();
-
-      expect(ctx.compact).not.toHaveBeenCalled();
-    });
-
-    it("uses the model context window in ratio mode", async () => {
-      const { handler } = captureHandler({
-        compactAfterTokens: 81000,
-        compactAfterTokensMode: "ratio",
-        compactAfterTokensRatio: 0.5,
-      });
-      const ctx = fakeCtx([dueBranch], {
-        model: { contextWindow: 4 },
-        getContextUsage: vi.fn(() => ({ tokens: 2, contextWindow: 10 })),
-      });
-
-      handler(agentSettled(), ctx);
-      await vi.runAllTimersAsync();
-
-      expect(ctx.compact).toHaveBeenCalledTimes(1);
-    });
-
-    it("falls back to calibrated value when model.contextWindow is unavailable", async () => {
-      // ratio mode but no model -> falls back to compactAfterTokens=81000, so 3 tokens won't fire.
-      const { handler } = captureHandler({
-        compactAfterTokens: 81000,
-        compactAfterTokensMode: "ratio",
-        compactAfterTokensRatio: 0.5,
-      });
-      const ctx = fakeCtx([dueBranch], { model: undefined });
-
-      handler(agentSettled(), ctx);
-      await vi.runAllTimersAsync();
-
-      expect(ctx.compact).not.toHaveBeenCalled();
-    });
-
-    it("falls back to calibrated value when contextWindow is zero", async () => {
-      const { handler } = captureHandler({
-        compactAfterTokens: 81000,
-        compactAfterTokensMode: "ratio",
-        compactAfterTokensRatio: 0.5,
-      });
-      const ctx = fakeCtx([dueBranch], { model: { contextWindow: 0 } });
-
-      handler(agentSettled(), ctx);
-      await vi.runAllTimersAsync();
-
-      expect(ctx.compact).not.toHaveBeenCalled();
-    });
-
-    it("uses the same resolved threshold on deferred re-check", async () => {
-      // threshold = 0.5 * 4 = 2; first branch has 3 (fires, deferred), isIdle=false defers,
-      // second branch has 1 (< 2) -> skipped because another compaction reduced pressure.
-      const { handler, runtime } = captureHandler({
-        compactAfterTokens: 81000,
-        compactAfterTokensMode: "ratio",
-        compactAfterTokensRatio: 0.5,
-      });
-      const ctx = fakeCtx([dueBranch, belowBranch], {
-        model: { contextWindow: 4 },
-        isIdle: vi.fn(() => false),
-      });
-
-      handler(agentSettled(), ctx);
-      await vi.runAllTimersAsync();
-
-      expect(ctx.compact).not.toHaveBeenCalled();
-      expect(runtime.compactInFlight).toBe(false);
-    });
   });
 });

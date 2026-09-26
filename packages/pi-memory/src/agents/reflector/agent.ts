@@ -7,9 +7,7 @@ import {
 import type { Message, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { Type } from "@earendil-works/pi-ai";
 import type { Static } from "@earendil-works/pi-ai";
-import { debugLog } from "../../debug-log.ts";
 import { hashId } from "../../ids.ts";
-import { logAgentStreamError } from "../stream-errors.ts";
 import {
   resolveWorkerStreamSimple,
   type StreamableModelRegistry,
@@ -27,8 +25,6 @@ import {
 import {
   coverageTierForObservation,
   reflectionCoverageMap,
-  summarizeCoverageByRelevance,
-  summarizeCoverageTransitionsByRelevance,
   type ReflectionCoverageTier,
 } from "../dropper/coverage.ts";
 
@@ -72,38 +68,6 @@ export function observationToReflectorLine(
   return `[${observation.id}] ${observation.timestamp} [${observation.relevance}] [coverage: ${coverage}] ${observation.content}`;
 }
 
-export function summarizeSupportIdCounts(reflections: readonly Reflection[]): {
-  reflectionCount: number;
-  totalSupportIds: number;
-  minSupportIds: number;
-  maxSupportIds: number;
-  averageSupportIds: number;
-  histogram: Record<string, number>;
-} {
-  if (reflections.length === 0) {
-    return {
-      reflectionCount: 0,
-      totalSupportIds: 0,
-      minSupportIds: 0,
-      maxSupportIds: 0,
-      averageSupportIds: 0,
-      histogram: {},
-    };
-  }
-  const counts = reflections.map((reflection) => reflection.supportingObservationIds.length);
-  const totalSupportIds = counts.reduce((sum, count) => sum + count, 0);
-  const histogram: Record<string, number> = {};
-  for (const count of counts) histogram[String(count)] = (histogram[String(count)] ?? 0) + 1;
-  return {
-    reflectionCount: reflections.length,
-    totalSupportIds,
-    minSupportIds: Math.min(...counts),
-    maxSupportIds: Math.max(...counts),
-    averageSupportIds: totalSupportIds / reflections.length,
-    histogram,
-  };
-}
-
 export function normalizeSupportingObservationIds(
   supportingObservationIds: readonly string[] | undefined,
   allowedObservationIds: readonly string[],
@@ -134,20 +98,10 @@ export async function runReflector(args: RunReflectorArgs): Promise<Reflection[]
   if (observations.length === 0) return undefined;
 
   const coverageById = reflectionCoverageMap(observations, reflections);
-  debugLog("reflector.agent_start", {
-    activeObservationCount: observations.length,
-    reflectionCount: reflections.length,
-    coverageSummaryByRelevance: summarizeCoverageByRelevance(observations, coverageById),
-  });
 
   const allowedObservationIds = observations.map((observation) => observation.id);
   const existingReflectionIds = new Set(reflections.map((reflection) => reflection.id));
   const accumulated = new Map<string, Reflection>();
-  let toolCallCount = 0;
-  let rawProposedReflectionCount = 0;
-  let acceptedReflectionCount = 0;
-  let duplicateReflectionCount = 0;
-  let rejectedReflectionCount = 0;
 
   const recordReflections: AgentTool<typeof RecordReflectionsSchema> = {
     name: "record_reflections",
@@ -155,8 +109,6 @@ export async function runReflector(args: RunReflectorArgs): Promise<Reflection[]
     description: "Record new durable reflections with supporting observation ids.",
     parameters: RecordReflectionsSchema,
     execute: async (_id, params: RecordReflectionsArgs) => {
-      toolCallCount++;
-      rawProposedReflectionCount += params.reflections.length;
       let added = 0;
       let duplicates = 0;
       let rejected = 0;
@@ -183,9 +135,6 @@ export async function runReflector(args: RunReflectorArgs): Promise<Reflection[]
         });
         added++;
       }
-      acceptedReflectionCount += added;
-      duplicateReflectionCount += duplicates;
-      rejectedReflectionCount += rejected;
       return {
         content: [
           {
@@ -238,34 +187,10 @@ export async function runReflector(args: RunReflectorArgs): Promise<Reflection[]
     signal,
     resolveWorkerStreamSimple(model, args.modelRegistry, args.streamSimple),
   );
-  for await (const event of stream) {
-    // Tool execution collects records.
-    logAgentStreamError("reflector", event);
+  for await (const _event of stream) {
+    // Drain events; the tool's execute already collects records.
   }
   await stream.result();
   const acceptedReflections = Array.from(accumulated.values());
-  const afterCoverageById = reflectionCoverageMap(observations, [
-    ...reflections,
-    ...acceptedReflections,
-  ]);
-  debugLog("reflector.result", {
-    reason:
-      acceptedReflections.length > 0
-        ? "accepted_nonempty"
-        : toolCallCount === 0
-          ? "no_tool_call"
-          : "all_filtered",
-    toolCallCount,
-    rawProposedReflectionCount,
-    acceptedReflectionCount,
-    duplicateReflectionCount,
-    rejectedReflectionCount,
-    acceptedSupportIdCounts: summarizeSupportIdCounts(acceptedReflections),
-    coverageTransitionsByRelevance: summarizeCoverageTransitionsByRelevance(
-      observations,
-      coverageById,
-      afterCoverageById,
-    ),
-  });
   return acceptedReflections.length > 0 ? acceptedReflections : undefined;
 }

@@ -1,5 +1,4 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { resolveCompactAfterTokens } from "../config.ts";
 import { rawTokensSinceLastCompaction, type Entry } from "../session-ledger/index.ts";
 import type { Runtime } from "../runtime.ts";
 
@@ -7,16 +6,12 @@ export function registerCompactionTrigger(pi: ExtensionAPI, runtime: Runtime): v
   // Pi emits agent_settled only after retries, automatic compaction, and queued
   // continuation have finished, so retry policy stays owned by Pi.
   pi.on("agent_settled", (_event, ctx) => {
-    runtime.ensureConfig(ctx.cwd);
-    if (runtime.config.passive === true) return;
     if (runtime.compactInFlight) return;
 
     const entries = ctx.sessionManager?.getBranch?.() as Entry[] | undefined;
     if (!entries) return;
     const progress = rawTokensSinceLastCompaction(entries);
-    const contextWindow =
-      typeof ctx.model?.contextWindow === "number" ? ctx.model.contextWindow : undefined;
-    const threshold = resolveCompactAfterTokens(runtime.config, contextWindow);
+    const threshold = runtime.config.compactAfterTokens;
     if (progress < threshold) return;
 
     // Capture ctx properties synchronously — the setTimeout + async work below

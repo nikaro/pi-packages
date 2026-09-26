@@ -4,7 +4,6 @@ import {
   normalizeSupportingObservationIds,
   observationToReflectorLine,
   runReflector,
-  summarizeSupportIdCounts,
 } from "../src/agents/reflector/agent.ts";
 import { hashId } from "../src/ids.ts";
 import { estimateStringTokens } from "../src/tokens.ts";
@@ -227,30 +226,6 @@ describe("V3 reflector agent", () => {
     expect(line).toContain("Important reflected fact");
     expect(line).not.toContain("drop-priority");
     expect(line).not.toContain("drop-resistance");
-  });
-
-  it("summarizes accepted reflection support-id counts without exposing ids", () => {
-    expect(summarizeSupportIdCounts([])).toEqual({
-      reflectionCount: 0,
-      totalSupportIds: 0,
-      minSupportIds: 0,
-      maxSupportIds: 0,
-      averageSupportIds: 0,
-      histogram: {},
-    });
-    expect(
-      summarizeSupportIdCounts([
-        reflection("rrrrrrrrrrr1", ["aaaaaaaaaaaa"]),
-        reflection("rrrrrrrrrrr2", ["aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc"]),
-      ]),
-    ).toEqual({
-      reflectionCount: 2,
-      totalSupportIds: 4,
-      minSupportIds: 1,
-      maxSupportIds: 3,
-      averageSupportIds: 2,
-      histogram: { "1": 1, "3": 1 },
-    });
   });
 
   it("normalizes supporting observation ids by active observation order", () => {

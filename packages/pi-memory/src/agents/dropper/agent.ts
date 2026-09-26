@@ -7,9 +7,7 @@ import {
 import type { Message, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { Type } from "@earendil-works/pi-ai";
 import type { Static } from "@earendil-works/pi-ai";
-import { debugLog } from "../../debug-log.ts";
 import { AGENT_LOOP_MAX_TOKENS, boundedMaxTokens } from "../../model-budget.ts";
-import { logAgentStreamError } from "../stream-errors.ts";
 import {
   resolveWorkerStreamSimple,
   type StreamableModelRegistry,
@@ -25,8 +23,6 @@ import {
   REFLECTION_COVERAGE_DROP_RANK,
   coverageTierForObservation,
   reflectionCoverageMap,
-  summarizeCoverageByRelevance,
-  summarizeCoverageByRelevanceForIds,
   observationToDropperLine,
 } from "./coverage.ts";
 import { observationPoolMetrics } from "./pool.ts";
@@ -35,20 +31,12 @@ export type { ObservationPoolMetrics } from "./pool.ts";
 export {
   REFLECTION_COVERAGE_TIERS,
   coverageTierForObservation,
-  emptyCoverageSummaryByRelevance,
   observationToDropperLine,
   reflectionCoverageMap,
   reflectionCoverageTierForCount,
   reflectionSupportCounts,
-  summarizeCoverageByRelevance,
-  summarizeCoverageByRelevanceForIds,
-  summarizeCoverageTransitionsByRelevance,
 } from "./coverage.ts";
-export type {
-  CoverageSummaryByRelevance,
-  CoverageTransitionSummaryByRelevance,
-  ReflectionCoverageTier,
-} from "./coverage.ts";
+export type { ReflectionCoverageTier } from "./coverage.ts";
 
 interface RunDropperArgs {
   model: Model<any>;
@@ -84,18 +72,6 @@ type DropObservationsArgs = Static<typeof DropObservationsSchema>;
 
 function joinOrEmpty(items: string[]): string {
   return items.length ? items.join("\n") : "(none yet)";
-}
-
-function relevanceCounts(
-  observations: readonly Observation[],
-): Record<Observation["relevance"], number> {
-  return observations.reduce<Record<Observation["relevance"], number>>(
-    (counts, observation) => {
-      counts[observation.relevance]++;
-      return counts;
-    },
-    { low: 0, medium: 0, high: 0, critical: 0 },
-  );
 }
 
 export function normalizeDropObservationIds(
@@ -164,45 +140,13 @@ export async function runDropper(args: RunDropperArgs): Promise<string[] | undef
   const metrics = observationPoolMetrics(observations, targetTokens);
   const { observationTokens, fullness, tokensOverTarget, maxDropsAllowed } = metrics;
   const coverageById = reflectionCoverageMap(observations, reflections);
-  const coverageSummaryByRelevance = summarizeCoverageByRelevance(observations, coverageById);
-  debugLog("dropper.agent_start", {
-    activeObservationCount: observations.length,
-    reflectionCount: reflections.length,
-    observationTokens,
-    targetTokens,
-    tokensOverTarget,
-    fullness,
-    maxDropsAllowed,
-    relevanceCounts: relevanceCounts(observations),
-    coverageSummaryByRelevance,
-  });
   if (maxDropsAllowed <= 0) {
-    debugLog("dropper.result", {
-      reason: "not_over_target",
-      toolCallCount: 0,
-      rawRequestedIdsCount: 0,
-      acceptedCandidateCount: 0,
-      selectedDropsCount: 0,
-      selectedDropTokens: 0,
-      selectedCoverageSummaryByRelevance: summarizeCoverageByRelevanceForIds(
-        [],
-        observations,
-        coverageById,
-      ),
-      maxDropsAllowed,
-    });
     return undefined;
   }
 
   const proposedDropIds: string[] = [];
   const proposed = new Set<string>();
   const allowed = new Map(observations.map((observation) => [observation.id, observation]));
-  let toolCallCount = 0;
-  let rawRequestedIdsCount = 0;
-  let missingIdsCount = 0;
-  let criticalCandidateIdsCount = 0;
-  let duplicateInRequestCount = 0;
-  let duplicateInRunCount = 0;
 
   const dropObservations: AgentTool<typeof DropObservationsSchema> = {
     name: "drop_observations",
@@ -210,51 +154,14 @@ export async function runDropper(args: RunDropperArgs): Promise<string[] | undef
     description: "Propose active observation ids that are safe to remove from compacted memory.",
     parameters: DropObservationsSchema,
     execute: async (_id, params: DropObservationsArgs) => {
-      toolCallCount++;
-      rawRequestedIdsCount += params.ids.length;
-      const seenInRequest = new Set<string>();
       let added = 0;
-      let requestMissingIds = 0;
-      let requestCriticalCandidateIds = 0;
-      let requestDuplicateIds = 0;
-      let requestDuplicateInRunIds = 0;
       for (const id of params.ids) {
-        const observation = allowed.get(id);
-        if (!observation) {
-          missingIdsCount++;
-          requestMissingIds++;
-          continue;
-        }
-        if (seenInRequest.has(id)) {
-          duplicateInRequestCount++;
-          requestDuplicateIds++;
-          continue;
-        }
-        seenInRequest.add(id);
-        if (proposed.has(id)) {
-          duplicateInRunCount++;
-          requestDuplicateInRunIds++;
-          continue;
-        }
+        if (!allowed.has(id)) continue;
+        if (proposed.has(id)) continue;
         proposed.add(id);
         proposedDropIds.push(id);
-        if (observation.relevance === "critical") {
-          criticalCandidateIdsCount++;
-          requestCriticalCandidateIds++;
-        }
         added++;
       }
-      debugLog("dropper.tool_call", {
-        toolCallCount,
-        rawRequestedIdsCount: params.ids.length,
-        acceptedIdsCount: added,
-        missingIdsCount: requestMissingIds,
-        criticalCandidateIdsCount: requestCriticalCandidateIds,
-        duplicateInRequestCount: requestDuplicateIds,
-        duplicateInRunCount: requestDuplicateInRunIds,
-        totalCandidates: proposedDropIds.length,
-        maxDropsAllowed,
-      });
       return {
         content: [
           {
@@ -308,9 +215,8 @@ export async function runDropper(args: RunDropperArgs): Promise<string[] | undef
     signal,
     resolveWorkerStreamSimple(model, args.modelRegistry, args.streamSimple),
   );
-  for await (const event of stream) {
-    // Tool execution collects candidate ids.
-    logAgentStreamError("dropper", event);
+  for await (const _event of stream) {
+    // Drain events; the tool's execute already collects candidate ids.
   }
   await stream.result();
   const droppedIds = selectDropCandidates(
@@ -319,35 +225,5 @@ export async function runDropper(args: RunDropperArgs): Promise<string[] | undef
     maxDropsAllowed,
     reflections,
   );
-  const reason =
-    droppedIds.length > 0
-      ? "selected_nonempty"
-      : toolCallCount === 0
-        ? "no_tool_call"
-        : proposedDropIds.length === 0
-          ? "all_filtered"
-          : "selected_empty";
-  const selectedDropTokens = droppedIds.reduce(
-    (sum, id) => sum + (allowed.get(id)?.tokenCount ?? 0),
-    0,
-  );
-  debugLog("dropper.result", {
-    reason,
-    toolCallCount,
-    rawRequestedIdsCount,
-    missingIdsCount,
-    criticalCandidateIdsCount,
-    duplicateInRequestCount,
-    duplicateInRunCount,
-    acceptedCandidateCount: proposedDropIds.length,
-    selectedDropsCount: droppedIds.length,
-    selectedDropTokens,
-    selectedCoverageSummaryByRelevance: summarizeCoverageByRelevanceForIds(
-      droppedIds,
-      observations,
-      coverageById,
-    ),
-    maxDropsAllowed,
-  });
   return droppedIds.length > 0 ? droppedIds : undefined;
 }
