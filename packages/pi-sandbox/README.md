@@ -12,9 +12,9 @@ Runs bash inside an OS sandbox (macOS Seatbelt, Linux Bubblewrap) via
 allowed paths and network addresses.
 
 Violations are always blocked, never prompted: nothing asks at runtime, and
-nothing can widen the sandbox during a session. To change what is allowed,
-edit `sandbox.json` — the one deliberate hole, and one the sandbox itself
-protects from agent writes.
+nothing can widen the sandbox during a session. To change what is allowed, edit
+`sandbox.json` — the one deliberate hole, and one the sandbox itself protects
+from agent writes.
 
 ## Configuration
 
@@ -24,8 +24,8 @@ Config is read from `~/.pi/agent/sandbox.json` (global) and
 
 - `enabled` (default `true`) — set `false` to run without sandboxing
 - `sandboxUserShell` (default `false`) — when `true`, the user's own `!`/`!!`
-  shell commands are sandboxed too, including their network access; by
-  default they stay outside the sandbox
+  shell commands are sandboxed too, including their network access; by default
+  they stay outside the sandbox
 
 Network rules (`allowedDomains`, `allowUnixSockets`, `allowMachLookup`,
 `allowLocalBinding`) and filesystem rules (`denyRead`, `allowRead`,

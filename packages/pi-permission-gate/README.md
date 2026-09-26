@@ -8,10 +8,10 @@ Replaces `@gotgenes/pi-permission-system` with a much simpler implementation.
 ## Features
 
 - Rules in a config file decide `allow`, `deny`, or `ask` for `bash`, `path`,
-  `external_directory`, `external_directory_read`, and any other tool (the
-  `*` catch-all)
-- When a rule says `ask`, an authorizer chain can answer first. An authorizer
-  is another extension that decides on the gate's behalf — for example the
+  `external_directory`, `external_directory_read`, and any other tool (the `*`
+  catch-all)
+- When a rule says `ask`, an authorizer chain can answer first. An authorizer is
+  another extension that decides on the gate's behalf — for example the
   model-backed `auto-review`
 - When nobody in the chain decides, you are asked in a dialog (allow / deny /
   deny with reason); your reason is passed on to the model
@@ -65,28 +65,28 @@ override the global ones.
 ### Pattern syntax
 
 - **Glob patterns** with `*` (any characters) and `?` (one character)
-- **Plain words** match themselves, or themselves plus arguments
-  (`"git status"` also matches `"git status --short"`)
-- **Rule values**: the strings `"allow"`, `"deny"`, `"ask"`, or an object
-  like `{ "action": "deny", "reason": "…" }`
-- **Surface shorthand**: a surface set to a bare value stands for one
-  catch-all rule — `"*": "allow"` at the top of `permission` is the default
-  answer for every other tool
+- **Plain words** match themselves, or themselves plus arguments (`"git status"`
+  also matches `"git status --short"`)
+- **Rule values**: the strings `"allow"`, `"deny"`, `"ask"`, or an object like
+  `{ "action": "deny", "reason": "…" }`
+- **Surface shorthand**: a surface set to a bare value stands for one catch-all
+  rule — `"*": "allow"` at the top of `permission` is the default answer for
+  every other tool
 
 ### Config validation
 
 When something in a config file is wrong, the gate asks rather than guesses:
-every invalid value becomes `"ask"`, and a warning naming the file, surface,
-and pattern is printed and logged.
+every invalid value becomes `"ask"`, and a warning naming the file, surface, and
+pattern is printed and logged.
 
 - Rule states must be `"allow"`, `"deny"`, or `"ask"`; a typo like `"alow"`
   becomes `"ask"`
-- A surface must be a map of rules, or a bare shorthand value; anything else
-  (a number, an array) makes that surface ask for everything
+- A surface must be a map of rules, or a bare shorthand value; anything else (a
+  number, an array) makes that surface ask for everything
 - A file that exists but cannot be parsed, or lacks a `permission` object, is
-  treated as broken: a broken **global** config makes every tool call ask
-  until it is fixed (project configs are then ignored); a broken **project**
-  config is ignored while the global rules still apply
+  treated as broken: a broken **global** config makes every tool call ask until
+  it is fixed (project configs are then ignored); a broken **project** config is
+  ignored while the global rules still apply
 - A missing file is normal — the gate simply has no rules at that level
 
 ### Surfaces
@@ -112,16 +112,16 @@ Bash commands are split before matching:
   `echo $(sudo rm x)` therefore hits `sudo *` even when `echo *` is allowed.
   `$((...))` arithmetic is kept as-is, but commands hidden inside it (via
   `$(...)`) are still split and checked.
-- **Commands the parser cannot fully understand always ask**: heredocs
-  (`<<`), substitutions that never close, or nesting deeper than 8 levels.
-  No allow rule can cover them.
+- **Commands the parser cannot fully understand always ask**: heredocs (`<<`),
+  substitutions that never close, or nesting deeper than 8 levels. No allow rule
+  can cover them.
 - **Known limitation — commands that delegate**: `git`, `ssh`, `find -exec`,
-  `xargs`, `npm run`, `make`, and similar commands can run other programs
-  inside the allowed command; think twice before allowing those.
+  `xargs`, `npm run`, `make`, and similar commands can run other programs inside
+  the allowed command; think twice before allowing those.
 - **Known limitation — deny rules are not guarantees**: a deny rule like
-  `"rm *"` does not stop `env rm`, `command rm`, `(rm)`, or `$VAR`.
-  Deny rules only catch the literal pattern. If you need strong blocking,
-  use `"ask"` as the default and `"allow"` only what you trust.
+  `"rm *"` does not stop `env rm`, `command rm`, `(rm)`, or `$VAR`. Deny rules
+  only catch the literal pattern. If you need strong blocking, use `"ask"` as
+  the default and `"allow"` only what you trust.
 
 ## Logging
 
@@ -140,12 +140,12 @@ small; they appear under `[debug]`.
 
 ## Authorizer chain
 
-When a rule says `"ask"`, the gate asks each authorizer in `authorizerChain`,
-in order:
+When a rule says `"ask"`, the gate asks each authorizer in `authorizerChain`, in
+order:
 
 - The first real answer wins: `allow` or `deny`
-- `defer` means "no opinion"; if every authorizer defers, or the chain is
-  empty, you are asked
+- `defer` means "no opinion"; if every authorizer defers, or the chain is empty,
+  you are asked
 
 Extensions register themselves by listening for the `permission-gate:ready`
 event:

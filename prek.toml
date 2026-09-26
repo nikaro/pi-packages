@@ -31,6 +31,14 @@ hooks = [
 ]
 
 [[repos]]
+repo = "https://github.com/astral-sh/ruff-pre-commit"
+rev = "v0.16.9"
+hooks = [
+  { id = "ruff", types = ["python"] },
+  { id = "ruff-format", types = ["python"] },
+]
+
+[[repos]]
 repo = "local"
 hooks = [
   {
@@ -38,6 +46,14 @@ hooks = [
     name = "typecheck",
     language = "system",
     entry = "pnpm -r check",
+    pass_filenames = false,
+  },
+  {
+    id = "zuban",
+    name = "zuban typecheck",
+    language = "system",
+    entry = "zuban check",
+    types = ["python"],
     pass_filenames = false,
   },
   {

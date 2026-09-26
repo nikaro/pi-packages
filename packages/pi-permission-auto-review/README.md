@@ -8,17 +8,16 @@ is safe. No setup, no extra model.
 
 Registers as an authorizer named `auto-review` through the gate's
 `permission-gate:ready` event. For any rule that says `"ask"`, it sends the
-command or path to the current model, which rates the risk and answers
-`allow`, `deny`, or `defer`.
+command or path to the current model, which rates the risk and answers `allow`,
+`deny`, or `defer`.
 
 - **allow** — routine reads, standard build/test/git commands
 - **deny** — destructive system writes, reading credentials, forced recursive
   deletes at the root, piping a download straight into a shell, commands that
   grab more privileges (`sudo`)
 - **defer** — anything unclear or needing a human judgment. Every error and
-  every timeout defers too: the extension never approves on failure, it
-  always steps aside so you decide
-
+  every timeout defers too: the extension never approves on failure, it always
+  steps aside so you decide
 - No config file
 - No model choice — it uses whatever model Pi is running
 - Logging lives with the gate: both write `~/.pi/agent/logs/permission.log`

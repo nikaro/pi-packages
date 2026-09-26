@@ -4,17 +4,16 @@ Personal [Pi](https://pi.dev) packages monorepo.
 
 ## Packages
 
-| Package                                                           | Description                                          |
-| ----------------------------------------------------------------- | ---------------------------------------------------- |
-| [`pi-sandbox`](packages/pi-sandbox)                               | Runs bash in an OS sandbox, no runtime prompts       |
+| Package                                                           | Description                                         |
+| ----------------------------------------------------------------- | --------------------------------------------------- |
+| [`pi-sandbox`](packages/pi-sandbox)                               | Runs bash in an OS sandbox, no runtime prompts      |
 | [`pi-permission-gate`](packages/pi-permission-gate)               | Checks every tool call against permission rules     |
 | [`pi-permission-auto-review`](packages/pi-permission-auto-review) | Lets a model answer permission questions            |
 | [`pi-caffeinate`](packages/pi-caffeinate)                         | Keeps the computer awake while the agent is running |
 
-The repository root is itself a pi package: one install loads the extensions
-of every package under `packages/`, plus the
-[`subagent` skill](skills/subagent) (running helper agents in parallel with
-headless `pi -p`).
+The repository root is itself a pi package: one install loads the extensions of
+every package under `packages/`, plus the [`subagent` skill](skills/subagent)
+(running helper agents in parallel with headless `pi -p`).
 
 pi's git installer runs `npm install` only at the repository root, so the
 runtime dependencies of `packages/*` are mirrored in the root `package.json` —
