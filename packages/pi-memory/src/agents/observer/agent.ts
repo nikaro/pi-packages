@@ -79,10 +79,10 @@ const RecordObservationsSchema = Type.Object({
 type RecordObservationsArgs = Static<typeof RecordObservationsSchema>;
 
 /**
- * Thrown when the agent loop ends with an API/stream failure (`stopReason`
- * `"error"`/`"aborted"`) without recording anything. agent-core returns such
- * runs normally, so without this the caller cannot tell a hard failure from a
- * deliberate empty result (#32).
+ * Thrown when the observer's model call dies mid-run (`stopReason` "error" or
+ * "aborted") without recording anything. agent-core returns such runs
+ * normally, so without this error the caller cannot tell a real failure from
+ * a deliberate "nothing to record" result.
  */
 export class ObserverStreamError extends Error {
   readonly stopReason: string;
@@ -255,9 +255,9 @@ ${conversation}`;
   );
   let streamError: { stopReason: string; errorMessage?: string } | undefined;
   for await (const event of stream) {
-    // Drain events; the tool's execute already collects records.
-    // Watch for a terminal API/stream failure so it is not conflated with
-    // a deliberate empty result.
+    // Drain the events; the tool's execute already collects the records.
+    // Also watch for a stream that died mid-run, so it can be reported as a
+    // failure instead of looking like an empty result.
     const message = (
       event as { message?: { role?: string; stopReason?: string; errorMessage?: string } }
     ).message;

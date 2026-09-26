@@ -13,12 +13,10 @@ export type WorkerStreamSimple = (
 ) => AssistantMessageEventStream;
 
 /**
- * Duck-typed subset of Pi's extension ModelRegistry.
- *
- * `streamSimple` is the host-composed path (Pi #8964). Until that lands on the
- * facade, `getRegisteredProviderConfig` exposes each `registerProvider`
- * `streamSimple` handler by provider id. Use only the model's exact provider
- * and require matching API metadata as a consistency check.
+ * The parts of Pi's model registry that background workers need. Pi does not
+ * put a typed `streamSimple` on the extension-facing object, so we take it as
+ * an optional field and fall back to the other ways to reach a stream
+ * function when it is missing.
  */
 export type StreamableModelRegistry = {
   streamSimple?: WorkerStreamSimple;
@@ -31,12 +29,14 @@ export type StreamableModelRegistry = {
 };
 
 /**
- * Resolve the stream function background workers must pass to `agentLoop`.
+ * Pick the stream function the background worker passes to `agentLoop`.
  *
- * Direct `@earendil-works/pi-ai/compat` `streamSimple` only knows built-in API
- * ids. Custom providers (`cursor-sdk`, `cliproxyapi-*`, commandcode, …) live on
- * Pi's composed runtime. Using compat after a successful foreground turn is
- * what crashes Pi with `No API provider registered for api: …` (#30).
+ * The fallback `streamSimple` from `@earendil-works/pi-ai/compat` only knows
+ * the built-in API ids. A session can run on a custom provider registered
+ * through `pi.registerProvider`, and calling compat with that model crashes
+ * with "No API provider registered for api: ...". So prefer any stream
+ * function the host registry offers, and only fall back to compat when none
+ * is available.
  */
 export function resolveWorkerStreamSimple(
   model: Model<any>,
@@ -58,7 +58,7 @@ export function resolveWorkerStreamSimple(
       return composed;
     }
   } catch {
-    // Incomplete host/test doubles still use the built-in compat dispatcher.
+    // A registry that does not implement this method just uses the fallback.
   }
 
   return compatStreamSimple;

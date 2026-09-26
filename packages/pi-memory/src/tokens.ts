@@ -5,11 +5,11 @@ export function estimateStringTokens(text: string): number {
 }
 
 /**
- * Estimate the rendered footprint of an observation line as it appears in
- * summaries / pool listings: "[id] YYYY-MM-DD HH:MM [relevance] content".
- * Pool budgets that only count bare content undercount every line's
- * metadata overhead (id + timestamp + relevance tags), so the configured
- * pool target was reached later than the rendered memory actually allowed.
+ * Estimate the size of an observation line as it is actually rendered in
+ * summaries: "[id] YYYY-MM-DD HH:MM [relevance] content". The pool budget
+ * caps rendered memory text, so count the whole line — counting only the
+ * content would undercount the id, timestamp, and relevance tag that every
+ * line carries.
  */
 export function observationLineTokenCount(observation: {
   id: string;

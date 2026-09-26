@@ -185,8 +185,8 @@ function isSourceRenderableEntry(entry: RenderableEntry): boolean {
 /**
  * Serialize complete source entries up to the token budget. If the first entry
  * alone exceeds the budget, include a clearly marked head/tail excerpt so one
- * pathological tool result cannot permanently block observation coverage.
- * The original ledger entry is never modified and remains recallable by id.
+ * oversized tool result cannot permanently block observation coverage. The
+ * original ledger entry is never modified.
  */
 export function serializeSourceAddressedBranchEntries(
   entries: RenderableEntry[],

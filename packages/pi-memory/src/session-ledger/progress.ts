@@ -129,9 +129,11 @@ export function findLastCompactionIndex(entries: Entry[]): number {
 
 // ==== Real (provider-reported) token accounting ====
 //
-// These helpers measure context growth from provider-reported usage for the
-// observation and reflection coverage clocks. Automatic compaction keeps its
-// separate raw source-entry clock because its setting counts ledger entries.
+// These helpers measure how much the context has grown using the token
+// counts the provider reports after each assistant reply, which is far more
+// accurate than estimating. The compaction trigger still uses its own raw
+// estimate (see rawTokensSinceLastCompaction below) because it counts only
+// source entries, not the whole context.
 
 type UsageLike = {
   totalTokens?: number;
@@ -167,14 +169,12 @@ function validAssistantContextTokens(entry: Entry): number | undefined {
 }
 
 /**
- * Real context tokens right after a compaction anchor.
+ * Real context size right after a compaction.
  *
- * Only usage from an assistant that responded AFTER the compaction is a valid
- * post-compaction baseline: pi's own docs state the last assistant usage
- * before/at a compaction reflects the PRE-compaction context size. The usage
- * carried on the compaction entry itself is the summary-generation call's
- * usage (pre-compaction scale, a different LLM call), so it is deliberately
- * NOT used as a baseline.
+ * Only an assistant that replied AFTER the compaction shows the new, smaller
+ * context. The last reply before it still saw the old, larger context, and
+ * the usage stored on the compaction entry itself belongs to the
+ * summary-writing call, not to the session — neither works as a baseline.
  */
 export function realContextTokensAfterCompaction(
   entries: Entry[],
@@ -188,11 +188,11 @@ export function realContextTokensAfterCompaction(
 }
 
 /**
- * Real context tokens at the time observation coverage ended: last valid
- * assistant usage at/before the covered entry. Returns undefined when no valid
- * usage exists (e.g. an error/abort storm) — callers must fall back to the
- * raw estimate rather than measuring from zero, which would otherwise read the
- * full context as "growth" and re-fire stages every turn.
+ * Real context size at the time a coverage marker was written: the newest
+ * valid assistant usage at or before that point. Returns undefined when there
+ * is no valid usage to read (for example after a run of failed replies). The
+ * caller then falls back to the raw estimate — measuring from zero instead
+ * would count the whole context as new growth and re-fire stages every turn.
  */
 export function realContextTokensAtCoverage(
   entries: Entry[],
@@ -206,15 +206,15 @@ export function realContextTokensAtCoverage(
 }
 
 /**
- * Real context growth since the most recent anchor (a compaction, or the given
- * coverage marker), measured from provider-reported usage.
+ * How much the context has grown since the last anchor (a compaction, or the
+ * given coverage marker), measured from provider-reported usage.
  *
- * Returns undefined when the baseline cannot be measured reliably — no usage
- * at/after the anchor, or the current context is SMALLER than the baseline
- * (accounting basis changed, e.g. a mid-session model/provider switch that
- * counts usage differently). Callers must fall back to the raw estimate in
- * that case; clamping a stale baseline to 0 would starve the stage forever,
- * and measuring from zero would over-fire it.
+ * Returns undefined when there is no trustworthy baseline: no usage after the
+ * anchor, or the context got SMALLER than the baseline, which happens when
+ * the model or provider changed mid-session and counts usage differently.
+ * The caller falls back to the raw estimate — clamping a stale baseline to
+ * zero would freeze the stage forever, and measuring from zero would fire it
+ * every turn.
  */
 export function realTokensSinceAnchor(
   entries: Entry[],

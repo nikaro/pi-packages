@@ -30,7 +30,8 @@ export function registerCompactionHook(pi: ExtensionAPI, runtime: Runtime): void
         });
         const summary = renderSummary(projection.reflections, projection.observations);
         if (summary.length === 0) {
-          // Decline ownership so Pi's native summarizer preserves the pre-cut context.
+          // No memory to inject: return nothing and let Pi write its own
+          // summary of the entries that are about to be cut.
           return;
         }
 

@@ -102,9 +102,11 @@ function stageDue(
     const real = realTokensSinceAnchor(entries, customType, currentTokens);
     if (real !== undefined) return real >= threshold;
   }
-  // Real delta unmeasurable (no usage baseline, or accounting basis changed) or
-  // old pi host without getContextUsage — fall back to the raw estimate, which
-  // self-limits after coverage and cannot over-fire or starve.
+  // The real delta cannot always be measured: the session may have no usage
+  // numbers yet (fresh session, right after a compaction), or the model may
+  // have switched mid-session and count tokens differently. Fall back to a raw
+  // estimate of the source entries since the last run — it is rough, but it
+  // cannot make a stage fire forever or never fire.
   return rawEstimateFn(entries) >= threshold;
 }
 
@@ -251,16 +253,16 @@ async function runObserverStage(
     currentTokens !== undefined
       ? realTokensSinceAnchor(entries, OM_OBSERVATIONS_RECORDED, currentTokens)
       : undefined;
-  const tokens = real !== undefined ? real : rawTokensSinceObservationCoverage(entries); // fallback: no usage baseline / basis change
+  const tokens = real !== undefined ? real : rawTokensSinceObservationCoverage(entries); // fall back to a raw estimate when the real count is unavailable
   if (tokens < runtime.config.observeAfterTokens) return "continue";
 
   const identity = sessionIdentity(ctx);
   const coverageId = latestCoverageMarkerId(entries, OM_OBSERVATIONS_RECORDED);
 
-  // Deliberate-empty backoff (#23): an intentional "nothing to record" verdict
-  // must not re-fire the observer every turn over the same span. Retry only
-  // after another observeAfterTokens worth of new source tokens arrives, and
-  // drop the backoff as soon as coverage advances.
+  // After the observer looks at a chunk and finds nothing worth recording,
+  // hold it back until enough new tokens arrive, so it does not re-read the
+  // same text on every turn. Any of these clears the hold: a new session, new
+  // observations recorded elsewhere, or a fresh batch of source tokens.
   const backoff = runtime.observerEmptyBackoff;
   if (backoff) {
     if (
@@ -325,16 +327,16 @@ async function runObserverStage(
     });
   } catch (error) {
     if (error instanceof ObserverStreamError) {
-      // API/stream failure is not a clean empty (#32): surface it as a real
-      // failure instead of the "no observations" path. Coverage stays put.
+      // A dead stream is a real failure, not an empty result: report it and
+      // leave the coverage where it is, so the same chunk is retried later.
       runtime.recordConsolidationStageError(ctx, "observer", error);
       return "abort";
     }
     throw error;
   }
   if (!observations || observations.length === 0) {
-    // Deliberate empty: routine info, not a warning, and back off re-fires
-    // over the same span (#23).
+    // A deliberate empty is normal, not a warning. Hold off re-reading the
+    // same chunk until new tokens arrive.
     runtime.observerEmptyBackoff = { sessionIdentity: identity, coverageId, tokensAtEmpty: tokens };
     if (shouldNotifyWorker(ctx))
       ctx.ui?.notify(
@@ -368,7 +370,7 @@ async function runReflectorStage(
     currentTokens !== undefined
       ? realTokensSinceAnchor(entries, OM_REFLECTIONS_RECORDED, currentTokens)
       : undefined;
-  const reflectionTokens = real !== undefined ? real : rawTokensSinceReflectionCoverage(entries); // fallback: no usage baseline / basis change
+  const reflectionTokens = real !== undefined ? real : rawTokensSinceReflectionCoverage(entries); // fall back to a raw estimate when the real count is unavailable
   if (reflectionTokens < runtime.config.reflectAfterTokens)
     return { outcome: "continue", sameRunReflections: [] };
 

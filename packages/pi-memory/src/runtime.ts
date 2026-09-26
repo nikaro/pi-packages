@@ -11,10 +11,12 @@ export interface LaunchCtx {
 }
 
 /**
- * Shared state for the memory hooks: which background run is in flight, the
- * last error per phase (so /om:status-style diagnostics stay possible), and
- * the deliberate-empty backoff that keeps the observer from re-firing over
- * the same span.
+ * Shared state for the memory hooks: which background run is currently in
+ * flight, the last error per phase, and the hold that keeps the observer from
+ * re-reading a chunk it already found empty.
+ *
+ * The last-error fields exist for the tests and for debugging from a debug
+ * console; users see failures through the UI warnings instead.
  */
 export class Runtime {
   config: Config = { ...DEFAULTS };
@@ -26,7 +28,7 @@ export class Runtime {
   lastObserverError: string | undefined;
   lastReflectorError: string | undefined;
   lastDropperError: string | undefined;
-  /** Deliberate-empty backoff: skip observer re-fires over the same span until enough new tokens arrive. */
+  /** Holds the observer back from re-reading a chunk it already found empty, until enough new tokens arrive. */
   observerEmptyBackoff:
     | {
         sessionIdentity: string | undefined;

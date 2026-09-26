@@ -14,8 +14,8 @@ export function registerCompactionTrigger(pi: ExtensionAPI, runtime: Runtime): v
     const threshold = runtime.config.compactAfterTokens;
     if (progress < threshold) return;
 
-    // Capture ctx properties synchronously — the setTimeout + async work below
-    // may outlive the extension ctx (stale after session replacement/reload).
+    // Copy what we need from ctx now: the deferred work below runs later, and
+    // the ctx object may already point at a different session by then.
     const hasUI = ctx.hasUI;
     const ui = ctx.ui;
 
