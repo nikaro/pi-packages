@@ -80,11 +80,20 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
         undefined,
       )
         .then((v) => {
-          logger.debug("authorize returned:", v.kind);
+          // The verdict trail belongs in the info log: every ask handed to
+          // the reviewer should be traceable without debug mode.
+          const parts = [v.kind, details.surface, details.value];
+          if (v.kind === "deny" && v.reason) parts.push(v.reason);
+          logger.info(...parts);
           return v;
         })
         .catch((err) => {
-          logger.debug("authorize threw:", err instanceof Error ? err.message : String(err));
+          logger.info(
+            "error",
+            details.surface,
+            details.value,
+            err instanceof Error ? err.message : String(err),
+          );
           throw err;
         });
     };
