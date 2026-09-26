@@ -1,13 +1,21 @@
+/** An authorizer's answer: allow, deny, or defer ("ask the user instead"). */
 export type AuthorizerVerdict =
   | { kind: "allow" }
   | { kind: "deny"; reason?: string }
   | { kind: "defer" };
 
+/** Hooks for reporting review events; the gate passes these to every authorizer. */
 export interface AuthorizerLog {
   review(event: string, details?: Record<string, unknown>): void;
   debug(event: string, details?: Record<string, unknown>): void;
 }
 
+/**
+ * The permission request as this extension may receive it. The gate itself
+ * sends only { surface, value }; the other fields exist because the request
+ * shape came from the upstream permission system, and extractValue picks the
+ * most specific value from whichever fields are set.
+ */
 export interface PromptPermissionDetails {
   requestId: string;
   source?: string;

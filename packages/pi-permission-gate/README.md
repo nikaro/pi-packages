@@ -1,16 +1,20 @@
 # pi-permission-gate
 
-Minimal permissions gate for [Pi](https://pi.dev) with an authorizer chain.
+A permissions gate for [Pi](https://pi.dev): before a tool call runs, it is
+checked against your rules and allowed, blocked, or held for you to confirm.
 
 Replaces `@gotgenes/pi-permission-system` with a much simpler implementation.
 
 ## Features
 
-- Config-based allow / deny / ask for `bash`, `path`, `external_directory`,
-  `external_directory_read`, and catch-all `*`
-- Authorizer chain for model-backed review (e.g. `auto-review`)
-- Falls back to a themed ask dialog (allow / deny / deny with reason) when the
-  chain defers; a reason is forwarded to the model
+- Rules in a config file decide `allow`, `deny`, or `ask` for `bash`, `path`,
+  `external_directory`, `external_directory_read`, and any other tool (the
+  `*` catch-all)
+- When a rule says `ask`, an authorizer chain can answer first. An authorizer
+  is another extension that decides on the gate's behalf — for example the
+  model-backed `auto-review`
+- When nobody in the chain decides, you are asked in a dialog (allow / deny /
+  deny with reason); your reason is passed on to the model
 - Always active — no `--safe` flag
 
 ## Install
@@ -19,7 +23,7 @@ Replaces `@gotgenes/pi-permission-system` with a much simpler implementation.
 pi install git:git.karolak.fr/nicolas/pi-packages
 ```
 
-The repository root installs both extensions in the monorepo; see the
+The repository root installs all extensions in the monorepo; see the
 [repository README](../../README.md) for loading a single extension via filters.
 
 ## Config
@@ -54,88 +58,90 @@ Create `~/.pi/agent/permissions.json`:
 }
 ```
 
-Project-local overrides: `.pi/permissions.json` (applied on top of global,
-last-match-wins).
+A project can add its own rules in `.pi/permissions.json`. They are checked
+after the global ones, and the last matching rule wins, so project rules
+override the global ones.
 
 ### Pattern syntax
 
-- **Glob patterns** with `*` (any chars) and `?` (one char)
-- **Literal strings** match exactly or as prefix (`"git status"` matches
-  `"git status --short"`)
-- **String values**: `"allow"`, `"deny"`, `"ask"`
-- **Object values** for deny with reason: `{ "action": "deny", "reason": "…" }`
-- **Surface shorthand**: a bare value as a surface's rules means one catch-all
-  rule — `"*": "allow"` at the top of `permission` sets the default posture
-  for every other tool
+- **Glob patterns** with `*` (any characters) and `?` (one character)
+- **Plain words** match themselves, or themselves plus arguments
+  (`"git status"` also matches `"git status --short"`)
+- **Rule values**: the strings `"allow"`, `"deny"`, `"ask"`, or an object
+  like `{ "action": "deny", "reason": "…" }`
+- **Surface shorthand**: a surface set to a bare value stands for one
+  catch-all rule — `"*": "allow"` at the top of `permission` is the default
+  answer for every other tool
 
 ### Config validation
 
-The gate fails safe on config errors — every invalid value degrades to `"ask"`
-with a `console.error` warning naming the file, surface, and pattern:
+When something in a config file is wrong, the gate asks rather than guesses:
+every invalid value becomes `"ask"`, and a warning naming the file, surface,
+and pattern is printed and logged.
 
-- Rule states must be `"allow"`, `"deny"`, or `"ask"`; typos (e.g. `"alow"`) or
-  other invalid values become `"ask"`
-- Surface values are objects of rules, or a bare rule value as shorthand for
-  one `*` rule (`"*": "allow"` at the top of `permission` allows every other
-  tool); other invalid values (numbers, arrays) make that surface ask-all
+- Rule states must be `"allow"`, `"deny"`, or `"ask"`; a typo like `"alow"`
+  becomes `"ask"`
+- A surface must be a map of rules, or a bare shorthand value; anything else
+  (a number, an array) makes that surface ask for everything
 - A file that exists but cannot be parsed, or lacks a `permission` object, is
-  treated as broken: a broken **global** config makes every tool call require
-  confirmation until fixed (project configs are ignored in that state); a broken
-  **project** config is ignored while global rules still apply
+  treated as broken: a broken **global** config makes every tool call ask
+  until it is fixed (project configs are then ignored); a broken **project**
+  config is ignored while the global rules still apply
 - A missing file is normal — the gate simply has no rules at that level
 
 ### Surfaces
 
-| Surface                   | Applies to                                                      |
-| ------------------------- | --------------------------------------------------------------- |
-| `bash`                    | Bash tool commands (parsed into segments for compound commands) |
-| `path`                    | `read`, `write`, `edit` tools within the working directory      |
-| `external_directory`      | `write`, `edit` tools outside the working directory             |
-| `external_directory_read` | `read` tool outside the working directory                       |
-| `*`                       | Catch-all for any other tool                                    |
+| Surface                   | Applies to                                                 |
+| ------------------------- | ---------------------------------------------------------- |
+| `bash`                    | Bash tool commands, checked one command at a time          |
+| `path`                    | `read`, `write`, `edit` tools within the working directory |
+| `external_directory`      | `write`, `edit` tools outside the working directory        |
+| `external_directory_read` | `read` tool outside the working directory                  |
+| `*`                       | Any other tool, matched by tool name                       |
 
 ### Command parsing
 
-Bash commands are decomposed before matching:
+Bash commands are split before matching:
 
 - **Separators**: `&&`, `||`, `;`, `|`, `|&`, a single `&` (background), and
-  unquoted newlines split the command into segments. Each segment is matched
-  against the `bash` surface, and a deny on any segment blocks the whole
-  command. Redirections like `2>&1`, `&>`, `>&`, `<&` are not separators.
-- **Substitution is evaluated, not trusted**: `$(...)`, backticks, and process
-  substitution `<(...)` / `>(...)` stay part of their segment, but their content
-  is parsed recursively and every resulting segment is matched too.
+  unquoted newlines split the command into its commands. Each piece is matched
+  against the `bash` surface, and a deny on any piece blocks the whole command.
+  Redirections like `2>&1`, `&>`, `>&`, `<&` are not separators.
+- **Commands inside `$(...)`, backticks, and `<(...)` / `>(...)` are checked
+  too**: they stay part of their segment, but their content is split as well.
   `echo $(sudo rm x)` therefore hits `sudo *` even when `echo *` is allowed.
-  `$((...))` arithmetic is treated as an inert literal.
-- **Unclassifiable commands never allow**: heredocs (`<<`) and syntax the parser
-  cannot fully resolve (unbalanced substitution, nesting beyond 8 levels) force
-  the ask path — the authorizer chain and then UI confirmation — regardless of
-  allow rules.
-- **Known limitation**: commands that execute other programs as arguments (e.g.
-  `find -exec`, `xargs`) run them within the allow-listed segment; allow-list
-  those commands deliberately.
+  `$((...))` arithmetic is kept as-is, but commands hidden inside it (via
+  `$(...)`) are still split and checked.
+- **Commands the parser cannot fully understand always ask**: heredocs
+  (`<<`), substitutions that never close, or nesting deeper than 8 levels.
+  No allow rule can cover them.
+- **Known limitation**: commands that run other programs as arguments
+  (`find -exec`, `xargs`) do so inside the allowed command; think twice
+  before allowing those.
 
 ## Logging
 
-All logging goes to `~/.pi/agent/logs/permission.log`, one line per event
-with a `[<source>] [<level>]` tag. Companion extensions (e.g.
-`pi-permission-auto-review`) share the file through `createLogger(source)`
-from [`log.ts`](./log.ts). Levels:
+Everything is logged to `~/.pi/agent/logs/permission.log`, one line per event
+with `[<source>]` and `[<level>]` tags. Companion extensions
+(`pi-permission-auto-review` for example) write to the same file through
+`createLogger(source)` from [`log.ts`](./log.ts). Levels:
 
-- `[info]` — always on: every deny (rule, authorizer chain, or user), every
-  user prompt and its outcome, and config validation warnings
-- `[debug]` — verbose tracing of config loads, authorizer runs, and verdicts.
+- `[info]` — always on: every deny (by a rule, by the chain, or by you), every
+  question asked and its outcome, and config warnings
+- `[debug]` — detailed tracing of config loads, authorizer runs, and verdicts.
   Set `PI_PERMISSION_DEBUG=1` to enable
 
-Rule-allowed calls and chain-approved asks are deliberately left out of
-`[info]` to keep the file small; they appear under `[debug]`.
+Calls that rules allow are left out of `[info]` on purpose, so the file stays
+small; they appear under `[debug]`.
 
 ## Authorizer chain
 
-When a rule says `"ask"`, the gate iterates `authorizerChain` in order:
+When a rule says `"ask"`, the gate asks each authorizer in `authorizerChain`,
+in order:
 
-- First non-defer verdict wins (`allow` or `deny`)
-- If all defer or chain is empty, falls back to the UI prompt
+- The first real answer wins: `allow` or `deny`
+- `defer` means "no opinion"; if every authorizer defers, or the chain is
+  empty, you are asked
 
 Extensions register themselves by listening for the `permission-gate:ready`
 event:

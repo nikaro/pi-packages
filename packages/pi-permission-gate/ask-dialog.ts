@@ -2,19 +2,18 @@ import type { ThemeColor } from "@earendil-works/pi-coding-agent";
 import { matchesKey } from "@earendil-works/pi-tui";
 
 /**
- * The subset of the SDK theme the dialog paints with.
- *
- * A structural slice rather than the full `Theme` so tests can pass a fake.
+ * The small slice of the SDK theme the dialog needs. Kept as its own type
+ * so tests can pass a fake instead of the full theme.
  */
 export interface DialogTheme {
   fg(color: ThemeColor, text: string): string;
 }
 
-/** What is being asked, and the context the gate already knows. */
+/** What is being asked: the surface, the command or path, and why, if known. */
 export interface AskDetails {
   surface: string;
   value: string;
-  /** Context the ask surfaced with, if any — painted as explanation, not payload. */
+  /** Why the gate is asking, when it knows. Shown as a hint only. */
   reason?: string;
 }
 
@@ -29,8 +28,8 @@ const OPTIONS: readonly { label: string; choice: AskChoice }[] = [
 /**
  * Wrap one line at `width` columns.
  *
- * NOTE: character-count wrapping without word awareness — commands wrap
- * mid-token; pi-tui's `Text` word-wraps if that ever matters.
+ * NOTE: cuts by character count, so a long word can be split in the middle;
+ * pi-tui's Text component word-wraps if that ever matters.
  */
 function wrap(text: string, width: number): string[] {
   if (width <= 0 || text.length <= width) return [text];
@@ -42,12 +41,11 @@ function wrap(text: string, width: number): string[] {
 }
 
 /**
- * The permission ask as an inline TUI dialog.
+ * The ask dialog shown in the TUI.
  *
- * pi's own selector paints its whole title bold, so anything fed to
- * `ctx.ui.select` renders bold wall-to-wall; this component owns the paint
- * instead — accent header, plain value, accent-highlighted selection, muted
- * hints — mirroring the upstream @gotgenes/pi-permission-system dialog.
+ * pi's built-in selector paints its whole title bold, which made asks hard
+ * to read, so this dialog draws itself: a colored header, the command or
+ * path in plain text, and a small menu.
  */
 export class AskDialog {
   private selected = 0;
@@ -72,8 +70,8 @@ export class AskDialog {
 
   render(width: number): string[] {
     const theme = this.theme;
-    // Painted with the injected theme, not DynamicBorder: the global theme it
-    // reads is unreliable for jiti-loaded extensions
+    // Use the theme passed in; global theme lookups are unreliable in
+    // extensions loaded from TypeScript source
     const border = [theme.fg("border", "─".repeat(Math.max(1, width)))];
     const lines = [...border, ""];
     lines.push(theme.fg("accent", `Permission gate: ${this.ask.surface}`));
@@ -108,7 +106,7 @@ export class AskDialog {
       this.done(OPTIONS[this.selected].choice);
       return;
     } else if (matchesKey(data, "escape")) {
-      // Escape answers "deny, no reason" — the same contract as the selector's cancel
+      // Escape means deny without a reason, like cancelling the built-in selector
       this.done(undefined);
       return;
     } else {

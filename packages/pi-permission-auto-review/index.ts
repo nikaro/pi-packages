@@ -1,6 +1,13 @@
+/**
+ * The auto-review authorizer extension.
+ *
+ * When a permission rule says "ask", the gate can call authorizers. This
+ * extension registers one: it sends the tool call to a model, which answers
+ * allow, deny, or defer. Defer means "not sure, ask the user".
+ */
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-// Logging is consolidated in the gate's log module: one file, per-extension tags
+// Logging lives in the gate's log module: one shared file, per-extension tags
 import { createLogger } from "../pi-permission-gate/log.ts";
 import { doAuthorize } from "./review.ts";
 import type { AuthorizerLog, AuthorizerVerdict, PromptPermissionDetails } from "./types.ts";
@@ -28,6 +35,8 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
   });
 
   pi.on("input", (event) => {
+    // Keep the latest user message: the reviewer sees it as context for
+    // what the agent is trying to do
     latestUserMessage = event.text;
   });
 
@@ -39,8 +48,9 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
     latestUserMessage = "";
   });
 
+  // The gate announces itself at session start; register our authorizer once
   pi.events.on(PERMISSION_GATE_READY, (data) => {
-    if (dispose) return;
+    if (dispose) return; // already registered for this session
     logger.debug("PERMISSION_GATE_READY received");
     const registerAuthorizer = (
       data as

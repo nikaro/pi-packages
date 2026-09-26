@@ -10,10 +10,10 @@ function debugEnabled(): boolean {
 }
 
 /**
- * Best-effort append; logging must never break the caller. A write failure
- * is fatal only to the log line, so the debug path falls back to
- * console.error while the info path stays silent — an unwritable log dir
- * must not spam the TUI on every gated call.
+ * Append one line to the shared log file. Logging must never break the
+ * gate: if writing fails, only the line is lost. Debug lines fall back to
+ * console.error so the problem is still visible; info lines stay quiet, so
+ * an unwritable log folder cannot spam the screen on every tool call.
  */
 function appendLog(
   source: string,
@@ -44,8 +44,9 @@ export interface Logger {
 }
 
 /**
- * One logger per extension, all writing `~/.pi/agent/logs/permission.log`;
- * the `[source]` tag and `[level]` tell lines apart.
+ * One logger per extension. Everything lands in the same file,
+ * ~/.pi/agent/logs/permission.log; the [source] tag and [level] tell the
+ * lines apart.
  */
 export function createLogger(source: string): Logger {
   return {

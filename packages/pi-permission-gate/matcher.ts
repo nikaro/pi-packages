@@ -1,20 +1,23 @@
 /**
- * Compile a glob/literal pattern into a testable matcher.
+ * Turn a rule pattern from the config file into something testable.
  *
- * Supports:
- *   - glob: `*` (any chars) and `?` (one char)
- *   - literal: exact match or prefix match (pattern followed by space or end)
+ * A pattern is either:
+ *   - a glob with `*` (any characters) and `?` (one character), or
+ *   - a plain word, which matches itself or itself followed by arguments
+ *     ("git status" also matches "git status --short")
  */
 
 export interface CompiledPattern {
   raw: string;
-  regex: RegExp | null; // null for simple literal
-  literal: string | null; // set when regex is null
+  /** Set for glob patterns. */
+  regex: RegExp | null;
+  /** Set for plain words. */
+  literal: string | null;
 }
 
 function globToRegex(glob: string): RegExp {
-  // Trailing " *" → make the space optional so "docker ps *" matches
-  // both "docker ps" and "docker ps -a".
+  // A trailing " *" also matches the bare command: "docker ps *" should
+  // match both "docker ps" and "docker ps -a".
   const hasTrailingSpaceStar = glob.endsWith(" *");
   const src = hasTrailingSpaceStar ? glob.slice(0, -2) : glob;
 
@@ -49,7 +52,7 @@ export function matchPattern(pattern: CompiledPattern, value: string): boolean {
   if (pattern.regex) {
     return pattern.regex.test(value);
   }
-  // Literal: exact match, or pattern is a prefix followed by a space
+  // Plain word: exact match, or the command plus arguments
   const lit = pattern.literal;
   if (lit === undefined) return false;
   return value === lit || value.startsWith(`${lit} `);

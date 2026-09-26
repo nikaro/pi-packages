@@ -1,41 +1,43 @@
 /**
- * Parse a bash command string into segments for per-segment pattern matching.
+ * Split a bash command into the list of commands it would run.
  *
- * Splits on control operators: `&&`, `||`, `;`, `|`, `|&`, a single `&` (background),
- * and unquoted newlines. Respects single and double quotes; an unquoted backslash
- * escapes the next character, so `\;` or a line continuation never splits.
+ * "git status && git diff" becomes two segments, one per command. Splitting
+ * happens on && || ; | |& a single & (background), and unquoted newlines.
+ * Quotes and backslash escapes are respected, so quoted separators and
+ * line continuations never split.
  *
- * Command substitution `$(...)`, backticks, and process substitution `<(...)`/`>(...)`
- * are atomic within their segment — their content is a command list that is parsed
- * recursively and whose segments are included in the output, so nested commands are
- * evaluated too. `$((...))` arithmetic is recursed into when it contains command
- * substitutions, since bash evaluates `$(...)` inside arithmetic expressions.
- * Constructs the scanner cannot delimit (unbalanced regions, nesting beyond
- * `MAX_DEPTH`) and heredocs (`<<`, whose body is data, not a command list) are
- * reported in `unresolved`: callers must treat such commands as unclassifiable
- * and never derive an allow verdict from them.
+ * Commands inside $(...), backticks, and <(...) / >(...) run too, so their
+ * content is split as well and included in the result: "echo $(rm -rf /)"
+ * yields both "echo $(rm -rf /)" and "rm -rf /".
  *
- * For each segment, extract the command word (first whitespace-delimited token).
+ * Some commands cannot be split safely: heredocs (their body is data, not
+ * commands) and regions that never close or nest too deeply. These are
+ * listed in `unresolved` instead. The caller must ask the user whenever
+ * that list is not empty — never treat such a command as allowed, because
+ * the segment list may miss commands that bash would run.
  */
 
 export interface Segment {
+  /** The command text, without the separator around it. */
   raw: string;
+  /** The first word: usually the program being run. */
   commandWord: string;
 }
 
 export interface ParsedCommand {
   segments: Segment[];
+  /** Things the scanner could not safely classify: heredocs, unclosed regions. */
   unresolved: string[];
 }
 
-/** Substitution nesting beyond this depth is reported unresolved instead of parsed. */
+/** Substitutions nested deeper than this are reported unresolved instead of split. */
 const MAX_DEPTH = 8;
 
 /**
- * Find the index of the character closing a substitution region, honoring quotes
- * and backslash escapes. Paren regions close at the `)` balancing `depth`; backtick
- * regions close at the next unescaped backtick. Quoted characters never delimit.
- * Returns null when the region is unterminated.
+ * Find the character that closes a substitution region, skipping quotes and
+ * backslash escapes. A $(...) region closes at the ) matching its opening
+ * depth; a backtick region at the next unescaped backtick. Returns null when
+ * the region never closes.
  */
 function findRegionEnd(
   input: string,
@@ -57,7 +59,7 @@ function findRegionEnd(
     }
     if (inSingle) continue;
     if (ch === "\\") {
-      i++; // escaped character, inert for delimiting
+      i++; // the escaped character cannot delimit anything
       continue;
     }
     if (inDouble) continue;
@@ -75,10 +77,8 @@ function findRegionEnd(
 }
 
 /**
- * Split `input` at one nesting level, pushing trimmed raw segments into `out`.
- * Separators inside a substitution region never split at this level; the region
- * text is kept verbatim in the outer segment while its content recurses, so the
- * caller sees one flat segment list covering everything bash would execute.
+ * True when the character at `pos` has an odd number of backslashes in front
+ * of it, that is, when it is itself escaped.
  */
 function isEscaped(input: string, pos: number): boolean {
   let count = 0;
@@ -86,6 +86,13 @@ function isEscaped(input: string, pos: number): boolean {
   return count % 2 === 1;
 }
 
+/**
+ * Split `input` into command segments at one nesting level and add them to
+ * `out`. Separators inside a substitution region never split at this level;
+ * the region stays verbatim in its segment while its content is collected in
+ * `regions` and split afterwards, so the caller ends up with one flat list
+ * covering everything bash would run.
+ */
 function collectSegments(input: string, depth: number, out: string[], unresolved: string[]): void {
   if (depth > MAX_DEPTH) {
     unresolved.push("max substitution depth");
@@ -97,8 +104,7 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
   let current = "";
   let inSingle = false;
   let inDouble = false;
-  // Region contents recurse only after this level is fully split, so inner
-  // segments are emitted after the outer segment that contains them.
+  // Inner commands found in substitution regions, split after this level
   const regions: string[] = [];
   const push = () => {
     const t = current.trim();
@@ -129,9 +135,8 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
     // Substitution still executes inside double quotes.
     const subActive = unquoted || inDouble;
 
-    // ANSI-C quoting: $'...' treats \' as an escaped quote, so we must
-    // scan to the matching unescaped ' rather than let the quote tracker
-    // toggle on every ' character.
+    // In a $'...' string a backslash can escape a quote, so scan to the
+    // closing quote instead of toggling the quote state on every '.
     if (unquoted && ch === "$" && rest.startsWith("$'")) {
       let j = i + 2;
       const end = input.length;
@@ -155,14 +160,15 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
     }
 
     if (subActive && ch === "\\") {
-      // Escaped character: never a region start or separator, keep verbatim.
+      // Escaped character: cannot start a region or separator, keep as is.
       current += ch;
       if (i + 1 < input.length) current += input[++i];
       continue;
     }
 
     if (subActive && ch === "$" && rest.startsWith("$((")) {
-      // Arithmetic expansion can contain command substitutions; recurse into it.
+      // Arithmetic can contain command substitutions, which run too: collect
+      // them so their content is split as well.
       const end = findRegionEnd(input, i + 3, "paren", 2);
       if (end === null) {
         unresolved.push("unterminated $(( ))");
@@ -235,8 +241,8 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
         i += 2;
         continue;
       }
-      // Heredoc body is data (expanded for unquoted delimiters), not a command
-      // list: unclassifiable, reported to the caller.
+      // The body of a heredoc is data, not commands: the scanner cannot
+      // classify it, so report it and let the caller ask.
       unresolved.push("heredoc");
       current += "<<";
       i += 1;
@@ -264,7 +270,8 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
         continue;
       }
       if (ch === "&") {
-        // Background separator, unless part of a redirection (&> >& <&).
+        // A single & separates commands, unless it belongs to a redirection
+        // like &> or >&, which sticks to the previous word.
         const prev = i > 0 ? input[i - 1] : "";
         const isRedirect =
           rest.startsWith("&>") ||
@@ -286,10 +293,12 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
   }
 }
 
+/**
+ * Take the first word of a segment. Not a full shell tokenizer — good enough
+ * to name the program a rule has to match.
+ */
 function extractCommandWord(segment: string): string {
-  // Naive: first non-whitespace token, stripping leading shell operators
   const trimmed = segment.trimStart();
-  // if segment starts with a sub-shell $(...), just use $( as the word marker
   const end = trimmed.search(/\s/);
   return end === -1 ? trimmed : trimmed.slice(0, end);
 }

@@ -1,3 +1,10 @@
+/**
+ * Keep the machine awake while the agent is working.
+ *
+ * Starts a sleep inhibitor (caffeinate on macOS, systemd-inhibit or
+ * caffeinate on Linux) when an agent run starts, and stops it when the
+ * last run ends. Shows the state in the status bar.
+ */
 import type { ChildProcess } from "node:child_process";
 import process from "node:process";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -18,6 +25,10 @@ const STATUS_COLOR = "\x1b[38;5;130m";
 const STATUS_RESET = "\x1b[39m";
 
 export default function caffeinate(pi: ExtensionAPI) {
+  // Generation counters: sessionGen rises on every session start, and each
+  // run records the session it belongs to. An agent_end from an older
+  // session is ignored, so a replaced session cannot stop the new one's
+  // inhibitor.
   let activeRuns = 0;
   let sessionGen = 0;
   let runGen = 0;

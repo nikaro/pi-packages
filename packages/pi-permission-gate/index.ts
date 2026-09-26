@@ -1,3 +1,19 @@
+/**
+ * The permission gate extension.
+ *
+ * Before every tool call, the gate checks the permission rules and returns
+ * one of three verdicts:
+ *   - allow: the call goes through
+ *   - deny: the call is blocked, with a reason for the model
+ *   - ask: the authorizer chain or the user decides
+ *
+ * Tool calls fall into three groups, each with its own set of rules
+ * (called a "surface"):
+ *   - bash commands, checked one command at a time
+ *   - file tools (read, write, edit), checked by path — paths outside the
+ *     project have their own surfaces
+ *   - any other tool, checked by tool name against the "*" surface
+ */
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { normalize, resolve } from "node:path";
@@ -19,8 +35,8 @@ import { PERMISSION_GATE_READY } from "./types.ts";
 const logger = createLogger("permission-gate");
 
 /**
- * Shared tail for rule denies: log the surface, value, and matched
- * pattern, then return the block result.
+ * Block a tool call because a rule says deny: log the decision with the
+ * matched pattern, then return the block result with its reason.
  */
 function deniedByRule(
   surface: string,
@@ -33,6 +49,12 @@ function deniedByRule(
   return { block: true, reason };
 }
 
+/**
+ * Turn a path into its real form: expand ~, make it absolute, and follow
+ * symlinks. Rules match against this form, so a symlink cannot disguise
+ * what a path really is. Paths that do not exist keep their unresolved
+ * absolute form.
+ */
 function normalizeForComparison(value: string): string {
   const expanded = value.replace(/^~(?=$|\/)/, homedir());
   const absolute = resolve(expanded);
@@ -43,6 +65,7 @@ function normalizeForComparison(value: string): string {
   }
 }
 
+/** Same as normalizeForComparison, but relative paths resolve against `cwd`. */
 function normalizePathForRules(input: string, cwd: string): string {
   let value = input.replace(/^~(?=$|\/)/, homedir());
   value = normalize(value);
@@ -53,12 +76,18 @@ function normalizePathForRules(input: string, cwd: string): string {
   }
 }
 
+/** True when a path points outside the project directory (after resolving symlinks). */
 function isExternalPath(value: string, cwd: string): boolean {
   const resolved = normalizeForComparison(value);
   const resolvedCwd = normalizeForComparison(cwd);
   return !resolved.startsWith(`${resolvedCwd}/`) && resolved !== resolvedCwd;
 }
 
+/**
+ * Find the verdict for a value on one surface. Rules are checked in order and
+ * the last matching one wins. Returns undefined when no rule matches, so
+ * callers can fall back to their catch-all.
+ */
 function resolveValue(
   surface: string,
   value: string,
@@ -70,6 +99,7 @@ function resolveValue(
   let lastMatch:
     | { state: "allow" | "deny" | "ask"; reason?: string; matchedPattern?: string }
     | undefined;
+  // Last match wins: keep checking after a hit, a later rule may override it
   for (const rule of rules) {
     if (matchPattern(rule.pattern, value)) {
       lastMatch = { state: rule.state, reason: rule.reason, matchedPattern: rule.pattern.raw };
@@ -78,14 +108,25 @@ function resolveValue(
   return lastMatch;
 }
 
+/**
+ * True when a bash rule starts with a plain command word before any
+ * wildcard, like "ls *". Rules like "* foo" or "*foo" can match any
+ * command, so an allow rule without a leading command word is not trusted
+ * to allow on its own (see the bash handling below).
+ */
 function isRulePrefixLiteral(patternRaw: string): boolean {
   const firstSpecial = patternRaw.search(/[*?]/);
   if (firstSpecial === -1) return true;
   if (firstSpecial === 0) return false;
-  // Must have at least one non-space character before the first wildcard
+  // At least one non-space character before the first wildcard
   return /^\S+/.test(patternRaw.slice(0, firstSpecial));
 }
 
+/**
+ * Resolve a value against a surface. When no rule on that surface matches,
+ * fall back to the catch-all surface's "*" rule; when there is none of
+ * those either, ask.
+ */
 function resolveWithCatchAll(
   surface: string,
   value: string,
@@ -97,6 +138,10 @@ function resolveWithCatchAll(
   return catchAll ?? { state: "ask" };
 }
 
+/**
+ * Set up the gate: load the rules when a session starts, then check every
+ * tool call against them.
+ */
 export default function permissionGateExtension(pi: ExtensionAPI): void {
   let config: ResolvedConfig = { authorizerChain: [], surfaces: new Map() };
   let authorizers = new Map<string, Authorizer>();
@@ -126,6 +171,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
       },
     };
     _readyEvent = event;
+    // Tell authorizer extensions (like auto-review) they can register now
     pi.events.emit(PERMISSION_GATE_READY, event);
     logger.debug("emitted PERMISSION_GATE_READY");
   });
@@ -138,6 +184,12 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     _readyEvent = undefined;
   });
 
+  /**
+   * Ask each authorizer in the chain, in order, until one gives a real
+   * answer: the first allow or deny wins. An authorizer that throws is
+   * skipped. Returns undefined when every authorizer deferred or none ran,
+   * meaning the user has to decide.
+   */
   async function runChain(
     surface: string,
     value: string,
@@ -172,6 +224,10 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     return undefined;
   }
 
+  /**
+   * Show the ask to the user and return their answer. In a session without
+   * a UI there is nobody to ask, so the answer is no.
+   */
   async function askUser(
     ctx: ExtensionContext,
     surface: string,
@@ -182,8 +238,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     try {
       let choice: string | undefined;
       if (ctx.mode === "tui") {
-        // Custom dialog: pi's selector paints its whole title bold, which is
-        // what made the ask render bold wall-to-wall
+        // Own dialog: pi's selector renders its whole title bold
         choice = await ctx.ui.custom<AskChoice | undefined>(
           (tui, theme, _keybindings, done) =>
             new AskDialog(theme, { surface, value, reason }, done, () => tui.requestRender()),
@@ -200,7 +255,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
       const wantsReason = choice === "deny-reason" || choice?.includes("…");
       if (choice?.toLowerCase() === "allow") return { ok: true };
       if (!wantsReason) return { ok: false };
-      // Dismissing the reason input means "no explanation", not cancelling the denial
+      // Dismissing the reason input means "no explanation", not cancelling
       const why = (await ctx.ui.input("Reason (empty = no explanation)"))?.trim();
       return { ok: false, reason: why || undefined };
     } catch {
@@ -208,15 +263,20 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     }
   }
 
+  /**
+   * Handle a rule that says ask: try the authorizer chain first, then the
+   * user. Returns the block result when the answer is no.
+   */
   async function handleAsk(
     surface: string,
     value: string,
     ctx: ExtensionContext,
     reason?: string,
   ): Promise<{ block?: boolean; reason?: string } | undefined> {
+    // The gate has no events of its own to report; authorizers that want
+    // logging bring their own logger
     const log: AuthorizerLog = {
       review: (event, details) => {
-        // no-op — minimal gate, no persistent logging
         void event;
         void details;
       },
@@ -237,7 +297,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
       }
     }
 
-    // All deferred — ask user
+    // No authorizer decided — ask the user
     const answer = await askUser(ctx, surface, value, reason);
     logger.info(
       "ask",
@@ -256,9 +316,10 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
   }
 
   pi.on("tool_call", async (event, ctx) => {
+    // No rules loaded (no config file): the gate stays out of the way
     if (!config.surfaces.size) return undefined;
 
-    // Bash
+    // Bash commands: checked one command at a time
     if (isToolCallEventType("bash", event)) {
       const command = event.input.command;
       logger.debug("tool_call bash:", command);
@@ -272,8 +333,9 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
         "bash: segments=",
         parsed.segments.map((s) => s.raw),
       );
-      // Unresolvable syntax (heredocs, unbalanced substitution) means the segment
-      // list may not cover everything bash would execute: force the ask path.
+      // When the parser could not classify everything (heredocs, unclosed
+      // substitutions), the segment list may miss commands: ask instead of
+      // allowing.
       let hasAsk = parsed.unresolved.length > 0;
       let askReason: string | undefined;
       if (hasAsk) {
@@ -295,6 +357,8 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
           result.matchedPattern &&
           !isRulePrefixLiteral(result.matchedPattern)
         ) {
+          // An allow rule that starts with a wildcard could match any
+          // command: ask instead of silently allowing
           hasAsk = true;
           askReason ??= `Bash rule "${result.matchedPattern}" does not start with a command word`;
         }
@@ -306,13 +370,13 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
       }
 
       logger.debug("bash: all segments allowed");
-      return {}; // evaluated: all segments allowed
+      return {}; // allowed: every segment matched an allow rule
     }
 
-    // Path-based tools: read, write, edit
-    const _pathTools = ["read", "write", "edit"] as const;
+    // File tools (read, write, edit): checked by path
     const toolName = event.toolName;
-    // TypeScript narrowing won't work for the array check, so we handle each
+    // isToolCallEventType only narrows one literal tool name at a time, so
+    // check each tool separately
     if (
       isToolCallEventType("read", event) ||
       isToolCallEventType("write", event) ||
@@ -327,20 +391,20 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
 
       const normPath = normalizePathForRules(path, ctx.cwd);
 
-      // Always check path surface first
+      // Check the path surface first
       const pathResult = resolveValue("path", normPath, config);
       if (pathResult?.state === "deny") {
         return deniedByRule("path", path, pathResult, "Permission gate: path denied");
       }
 
-      // Check external_directory surfaces for paths outside cwd
+      // Paths outside the project get their own surfaces
       const isRead = toolName === "read";
       const extSurface = isRead ? "external_directory_read" : "external_directory";
 
       if (isExternalPath(path, ctx.cwd)) {
         // Try the read/write-specific surface first
         let extResult = resolveValue(extSurface, normPath, config);
-        // Fall back to generic external_directory
+        // Fall back to the generic external_directory surface
         if (!extResult) {
           extResult = resolveValue("external_directory", path, config);
         }
@@ -362,6 +426,8 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
         }
       }
 
+      // No path rule asked: fall back to the "*" surface, matched by tool
+      // name
       const catchAllResult = resolveValue("*", toolName, config);
       if (catchAllResult?.state === "deny") {
         return deniedByRule("*", toolName, catchAllResult, `Permission gate: ${toolName} denied`);
@@ -370,10 +436,10 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
         return handleAsk("*", toolName, ctx, catchAllResult.reason);
       }
 
-      return {}; // evaluated: path allowed
+      return {}; // allowed: path and catch-all rules all agree
     }
 
-    // Catch-all for other tools
+    // Any other tool: only the "*" surface applies, matched by tool name
     logger.debug("tool_call catch-all:", toolName);
     const catchAllResult = resolveValue("*", toolName, config);
     if (catchAllResult?.state === "deny") {
@@ -383,6 +449,6 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
       return handleAsk("*", toolName, ctx, catchAllResult.reason);
     }
 
-    return {}; // evaluated: catch-all allowed
+    return {}; // allowed: catch-all says allow
   });
 }

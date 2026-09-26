@@ -8,29 +8,29 @@ in pi-mono by Mario Zechner.
 
 Runs bash inside an OS sandbox (macOS Seatbelt, Linux Bubblewrap) via
 [@anthropic-ai/sandbox-runtime](https://github.com/anthropics/sandbox-runtime)
-(Apache-2.0), and enforces a read/write path and network-domain policy on the
-`read`, `write` and `edit` tools.
+(Apache-2.0), and checks every `read`, `write` and `edit` against a list of
+allowed paths and network addresses.
 
-Policy is **hard-block**: violations are denied with a reason, nothing prompts
-at runtime and nothing can widen the sandbox mid-session. To change what is
-allowed, edit `sandbox.json` — the only deliberate hole, and one the sandbox
-itself protects from agent writes.
+Violations are always blocked, never prompted: nothing asks at runtime, and
+nothing can widen the sandbox during a session. To change what is allowed,
+edit `sandbox.json` — the one deliberate hole, and one the sandbox itself
+protects from agent writes.
 
 ## Configuration
 
 Config is read from `~/.pi/agent/sandbox.json` (global) and
-`<project>/.pi/sandbox.json` (project overrides global). The schema is the ASRT
-`SandboxRuntimeConfig` plus:
+`<project>/.pi/sandbox.json` (project overrides global). The schema is the
+[sandbox-runtime](https://github.com/anthropics/sandbox-runtime) config plus:
 
 - `enabled` (default `true`) — set `false` to run without sandboxing
 - `sandboxUserShell` (default `false`) — when `true`, the user's own `!`/`!!`
-  shell commands are domain-checked and sandboxed too; by default they stay
-  outside the sandbox
+  shell commands are sandboxed too, including their network access; by
+  default they stay outside the sandbox
 
 Network rules (`allowedDomains`, `allowUnixSockets`, `allowMachLookup`,
 `allowLocalBinding`) and filesystem rules (`denyRead`, `allowRead`,
-`allowWrite`, `denyWrite`) follow the ASRT schema and support `~` expansion and
-`*` globs. Deny rules always win over allow rules.
+`allowWrite`, `denyWrite`) follow the sandbox-runtime schema and support `~`
+expansion and `*` globs. Deny rules always win over allow rules.
 
 While active, the status line shows a red lock entry.
 

@@ -1,22 +1,32 @@
 # pi-permission-auto-review
 
-Zero-config model-backed risk reviewer for any permission ask in
-[Pi](https://github.com/earendil-works/pi-coding-agent).
+Answers permission questions with the model Pi is already running: when the
+permission gate has a question, this extension asks the model whether the call
+is safe. No setup, no extra model.
 
 ## What it does
 
-Registers as an authorizer chain link named `auto-review` via the
-`permission-gate:ready` event. For any permission ask that the gate marks
-`"ask"`, it prompts the current model to rate risk and returns `allow`, `deny`,
-or `defer`. Every error or timeout defers — no auto-approval on failure.
+Registers as an authorizer named `auto-review` through the gate's
+`permission-gate:ready` event. For any rule that says `"ask"`, it sends the
+command or path to the current model, which rates the risk and answers
+`allow`, `deny`, or `defer`.
+
+- **allow** — routine reads, standard build/test/git commands
+- **deny** — destructive system writes, reading credentials, forced recursive
+  deletes at the root, piping a download straight into a shell, commands that
+  grab more privileges (`sudo`)
+- **defer** — anything unclear or needing a human judgment. Every error and
+  every timeout defers too: the extension never approves on failure, it
+  always steps aside so you decide
 
 - No config file
-- No model selection — uses whatever model Pi is running
-- Self-contained — zero runtime dependencies on other permission packages
+- No model choice — it uses whatever model Pi is running
+- Logging lives with the gate: both write `~/.pi/agent/logs/permission.log`
 
 ## Enable
 
-Install alongside `pi-permission-gate` and add the link name to your config:
+Install alongside `pi-permission-gate` and add the authorizer's name to your
+config:
 
 ```json
 // ~/.pi/agent/permissions.json
@@ -31,15 +41,6 @@ Install alongside `pi-permission-gate` and add the link name to your config:
   }
 }
 ```
-
-## Verdict range
-
-`allow | deny | defer`
-
-- **allow** — routine reads, standard build/test/git ops
-- **deny** — destructive system writes, credential exfiltration, forced
-  recursive root deletion, curl-to-shell, privilege escalation
-- **defer** — ambiguous, needs human judgment, or any error/timeout
 
 ## Logging
 

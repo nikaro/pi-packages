@@ -4,20 +4,21 @@ Personal [Pi](https://pi.dev) packages monorepo.
 
 ## Packages
 
-| Package                                                           | Description                                         |
-| ----------------------------------------------------------------- | --------------------------------------------------- |
-| [`pi-sandbox`](packages/pi-sandbox)                               | OS-level sandboxing for bash with hard-block policy |
-| [`pi-permission-gate`](packages/pi-permission-gate)               | Minimal permissions gate with authorizer chain      |
-| [`pi-permission-auto-review`](packages/pi-permission-auto-review) | Model-backed risk reviewer for permission asks      |
+| Package                                                           | Description                                          |
+| ----------------------------------------------------------------- | ---------------------------------------------------- |
+| [`pi-sandbox`](packages/pi-sandbox)                               | Runs bash in an OS sandbox, no runtime prompts       |
+| [`pi-permission-gate`](packages/pi-permission-gate)               | Checks every tool call against permission rules     |
+| [`pi-permission-auto-review`](packages/pi-permission-auto-review) | Lets a model answer permission questions            |
 | [`pi-caffeinate`](packages/pi-caffeinate)                         | Keeps the computer awake while the agent is running |
 
-The repository root is a meta-package: a single install loads the extensions of
-all packages below `packages/`, plus the [`subagent` skill](skills/subagent)
-(parallel headless `pi -p` delegation).
+The repository root is itself a pi package: one install loads the extensions
+of every package under `packages/`, plus the
+[`subagent` skill](skills/subagent) (running helper agents in parallel with
+headless `pi -p`).
 
-Runtime dependencies of `packages/*` are mirrored in the root `package.json`:
-pi's git installer runs `npm install` at the repository root only, so
-workspace-level dependencies are invisible to it.
+pi's git installer runs `npm install` only at the repository root, so the
+runtime dependencies of `packages/*` are mirrored in the root `package.json` —
+dependencies declared in a workspace alone would never be installed.
 
 ```bash
 pi install git:git.karolak.fr/nicolas/pi-packages
@@ -49,8 +50,8 @@ A project can load only some extensions by narrowing the entry in
 }
 ```
 
-Filters accept `!path` to exclude and `[]` to load none. `pi config` toggles
-individual extensions interactively.
+Filters also accept `!path` to exclude an extension and `[]` to load none.
+`pi config` toggles extensions one by one, interactively.
 
 ## Development
 

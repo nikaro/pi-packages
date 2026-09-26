@@ -1,3 +1,15 @@
+/**
+ * Load and validate the permissions.json files.
+ *
+ * Rules come from two files: the user's global config in the pi agent
+ * directory, and an optional project config in <project>/.pi/permissions.json
+ * (only when the project is trusted). Project rules are added after the
+ * global ones, and the last matching rule wins, so projects can override
+ * the global rules.
+ *
+ * Everything here fails safe: any invalid value becomes "ask", so a broken
+ * config can never silently allow something.
+ */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
@@ -13,6 +25,7 @@ import type {
   SurfaceConfig,
 } from "./types.ts";
 
+/** One surface with its rules, compiled and validated. */
 export interface SurfaceRules {
   surface: string;
   rules: {
@@ -26,14 +39,14 @@ const logger = createLogger("permission-gate");
 
 const VALID_STATES = new Set<string>(["allow", "deny", "ask"]);
 
-// Sentinel returned by loadRawConfig for a file that exists but cannot be
-// used; callers degrade to the fail-safe (ask) instead of an empty config.
+// Marker for a config file that exists but cannot be used (bad JSON, wrong
+// shape). Callers then ask for everything instead of trusting an empty config.
 const BROKEN = Symbol("permission-gate-broken-config");
 type RawConfig = PermissionConfig | typeof BROKEN | undefined;
 
-// Broken global config: every surface asks. The path surfaces are listed
-// explicitly so read/write/edit asks name the offending path — path tools
-// consult the "*" catch-all only after the path surfaces resolve.
+// Used when the global config is broken: every surface asks. The path
+// surfaces are listed so read/write/edit asks show the file path, not just
+// the tool name.
 const ASK_ALL_FLOOR: Record<string, Record<string, PermissionValue>> = {
   "*": { "*": "ask" },
   path: { "*": "ask" },
@@ -41,6 +54,7 @@ const ASK_ALL_FLOOR: Record<string, Record<string, PermissionValue>> = {
   external_directory_read: { "*": "ask" },
 };
 
+/** Tell the user about a config problem, on screen and in the log. */
 function warnConfig(source: string, message: string): void {
   console.error(`[permission-gate] ${source}: ${message}`);
   // console.error is easy to miss in the TUI; warnings are the main info-log
@@ -48,6 +62,10 @@ function warnConfig(source: string, message: string): void {
   logger.info("config warning:", `${source}: ${message}`);
 }
 
+/**
+ * Turn one rule value from the config file into a state and an optional
+ * reason. Invalid values get a warning and become "ask".
+ */
 function normalizeValue(
   value: PermissionValue,
   source: string,
@@ -79,6 +97,10 @@ function normalizeValue(
   return { state: state as PermissionState, reason };
 }
 
+/**
+ * Read and parse one config file. A missing file is fine (undefined); a file
+ * that exists but cannot be used is BROKEN.
+ */
 function loadRawConfig(path: string): RawConfig {
   if (!existsSync(path)) return undefined;
   try {
@@ -101,9 +123,9 @@ function loadRawConfig(path: string): RawConfig {
 }
 
 /**
- * A surface set to a bare rule value — `"allow"`, or `{ "action": "deny" }` —
- * is shorthand for a single catch-all rule: `{ "*": value }`. The README
- * example relies on this for `"*": "allow"` under `permission`.
+ * True when a surface's value is a single verdict rather than a rule map —
+ * for example "allow" or { "action": "deny" }. It stands for one rule:
+ * { "*": value }.
  */
 function isBareRuleValue(rules: SurfaceConfig): rules is PermissionValue {
   if (typeof rules === "string") return true;
@@ -112,6 +134,11 @@ function isBareRuleValue(rules: SurfaceConfig): rules is PermissionValue {
   return keys.length > 0 && keys.every((key) => key === "action" || key === "reason");
 }
 
+/**
+ * Compile one surface's config into a rule list. A surface that is neither a
+ * rule map nor a bare verdict becomes a single ask rule, so nothing slips
+ * through just because its config was invalid.
+ */
 function flattenSurface(surface: string, rules: SurfaceConfig, source: string): SurfaceRules {
   if (isBareRuleValue(rules)) {
     const normalized = normalizeValue(rules, source, surface, "*");
@@ -156,12 +183,12 @@ function mergeSurfaces(
 ): Map<string, SurfaceRules> {
   const result = new Map<string, SurfaceRules>();
 
-  // Global first
+  // Global rules first
   for (const [surface, rules] of Object.entries(global)) {
     result.set(surface, flattenSurface(surface, rules, globalSource));
   }
 
-  // Project overlays: concatenate rules so project rules win on last-match
+  // Project rules are appended, so they win when both match (last match wins)
   for (const [surface, rules] of Object.entries(project)) {
     const existing = result.get(surface);
     const flattened = flattenSurface(surface, rules, projectSource);
@@ -175,6 +202,7 @@ function mergeSurfaces(
   return result;
 }
 
+/** Read the authorizer chain from the config, dropping anything that is not a name. */
 function sanitizeChain(raw: unknown, source: string): string[] {
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) {
@@ -188,6 +216,13 @@ function sanitizeChain(raw: unknown, source: string): string[] {
   });
 }
 
+/**
+ * Load the gate's config: the user's global permissions.json, plus the
+ * project's .pi/permissions.json when the project is trusted.
+ *
+ * A broken global config means the base rules cannot be trusted, so the
+ * gate asks for everything and ignores project rules entirely.
+ */
 export function loadConfig(
   cwd: string,
   isProjectTrusted: boolean,
@@ -197,8 +232,8 @@ export function loadConfig(
   const global = loadRawConfig(globalPath);
 
   if (global === BROKEN) {
-    // The base of the permission stack is unusable, so project rules must not
-    // be in a position to allow: degrade to ask-everything until it is fixed.
+    // The global rules are unusable, so project rules are ignored too: ask
+    // for everything until the file is fixed.
     warnConfig(
       globalPath,
       "all tool calls will require confirmation until the config is fixed; project config ignored",

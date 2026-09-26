@@ -1,20 +1,33 @@
+/**
+ * Send a permission ask to a model and turn its answer into a verdict.
+ *
+ * The reviewer is fail-closed: whatever goes wrong — no model, a call error,
+ * a timeout, an unreadable answer — the verdict is defer, never allow. The
+ * user then decides.
+ */
 import type { Api, AssistantMessage, Context, Model } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { AuthorizerLog, AuthorizerVerdict, PromptPermissionDetails } from "./types.ts";
 
-// nf-fa-eye (U+F06E); kept as one constant so a missing-glyph font is a one-line swap
+// Eye icon from the Nerd Fonts set; one constant so a font without the
+// glyph needs a one-line swap
 const REVIEW_STATUS_ICON = "\uf06e";
 const STATUS_KEY = "pi-permission-auto-review";
 
+/**
+ * Show or clear the "reviewing" indicator in the status bar. Best effort
+ * only: a UI problem must never affect the verdict.
+ */
 function setReviewStatus(ctx: ExtensionContext | undefined, text: string | undefined): void {
   if (!ctx?.hasUI) return;
   try {
     ctx.ui.setStatus?.(STATUS_KEY, text);
   } catch {
-    // best effort; never affect security decisions
+    // best effort only
   }
 }
 
+/** Show the verdict as a notification. */
 export function notifyReviewNotice(
   ctx: ExtensionContext | undefined,
   notice: {
@@ -35,23 +48,26 @@ export function notifyReviewNotice(
   try {
     ctx.ui.notify(`pi-permission-auto-review: ${parts.join(" · ")}`, level);
   } catch {
-    // best effort; never affect security decisions
+    // best effort only
   }
 }
 
 const DEFAULT_TIMEOUT_MS = 120000;
 
+/** How long to wait for the model. Override with PI_BASH_AUTO_REVIEW_TIMEOUT_MS. */
 function getTimeoutMs(): number {
   const env = process.env.PI_BASH_AUTO_REVIEW_TIMEOUT_MS;
   if (!env) return DEFAULT_TIMEOUT_MS;
   const n = Number.parseInt(env, 10);
   return Number.isNaN(n) ? DEFAULT_TIMEOUT_MS : n;
 }
-const MAX_TOKENS = 4096;
-const MAX_USER_CONTEXT_CHARS = 500;
+const MAX_TOKENS = 4096; // cap on the model's answer
+const MAX_USER_CONTEXT_CHARS = 500; // cap on the user context sent along
 
+/** The surface a request belongs to: "bash", "path", "*", ... */
 type Surface = string;
 
+/** The reviewer's raw answer: an outcome, a risk level, and a short reason. */
 type Verdict = {
   outcome: "allow" | "deny" | "defer";
   risk: "low" | "medium" | "high" | "critical";
@@ -89,6 +105,10 @@ Return exactly one JSON object and no markdown:
 {"outcome":"allow|deny|defer","risk":"low|medium|high|critical","rationale":"short concrete reason"}
 Never return allow+critical.`;
 
+/**
+ * Find the text to review: the most specific value the request carries —
+ * a path, a command, or plain text.
+ */
 export function extractValue(
   details: PromptPermissionDetails,
   _surface?: Surface,
@@ -103,6 +123,10 @@ export function extractValue(
   return undefined;
 }
 
+/**
+ * Build the review request. Newlines, backslashes and backticks are removed
+ * from the values so they cannot break out of the prompt's layout.
+ */
 export function buildPrompt(
   surface: Surface,
   value: string,
@@ -120,6 +144,10 @@ export function buildPrompt(
 
 type ParseResult = { ok: true; verdict: Verdict } | { ok: false; reason: string };
 
+/**
+ * Parse the model's answer. Accepts a bare JSON object or one wrapped in
+ * markdown fences. Returns a failure reason when the answer is not usable.
+ */
 function parseVerdictResult(text: string): ParseResult {
   const cleaned = text.replace(/```[a-z]*\n?/g, "").trim();
   const candidates = [cleaned];
@@ -148,6 +176,7 @@ function parseVerdictResult(text: string): ParseResult {
       return { ok: false, reason: "schema" };
 
     const riskRaw = p.risk;
+    // An allow with critical risk breaks the rules: treat as invalid
     if (outcome === "allow" && riskRaw === "critical")
       return { ok: false, reason: "allow-critical" };
 
@@ -155,7 +184,7 @@ function parseVerdictResult(text: string): ParseResult {
     if (riskRaw === "low" || riskRaw === "medium" || riskRaw === "high" || riskRaw === "critical") {
       risk = riskRaw as Verdict["risk"];
     } else if (outcome === "defer") {
-      risk = "medium";
+      risk = "medium"; // a defer without risk counts as medium
     } else {
       return { ok: false, reason: "schema" };
     }
@@ -172,11 +201,13 @@ function parseVerdictResult(text: string): ParseResult {
   return { ok: false, reason: hasJsonError ? "json" : "schema" };
 }
 
+/** Parse the answer into a verdict, or undefined when it is unusable. */
 export function parseVerdict(text: string): Verdict | undefined {
   const result = parseVerdictResult(text);
   return result.ok ? result.verdict : undefined;
 }
 
+/** Join all text parts of the model's reply. */
 function getText(reply: AssistantMessage): string {
   return reply.content
     .filter((p): p is { type: "text"; text: string } => p.type === "text")
@@ -184,6 +215,10 @@ function getText(reply: AssistantMessage): string {
     .join("");
 }
 
+/**
+ * Ask the model for a verdict, retrying a couple of times when the answer is
+ * not valid JSON. Every failure path ends in defer, never allow.
+ */
 export async function reviewWithModel(
   model: Model<Api>,
   surface: Surface,
@@ -218,6 +253,7 @@ export async function reviewWithModel(
     let attempts = 0;
     const MAX_RETRIES = 2;
 
+    // Ask again, telling the model to answer with valid JSON only
     while (!parsed.ok && attempts < MAX_RETRIES) {
       attempts++;
       context.messages.push(reply);
@@ -236,6 +272,7 @@ export async function reviewWithModel(
 
     const latencyMs = Date.now() - startedAt;
 
+    // Still no usable answer: defer, with the reason for the log
     if (!parsed.ok) {
       let deferReason: string;
       if (text === "" && reply.stopReason === "length") deferReason = "empty-response-length";
@@ -277,6 +314,7 @@ export async function reviewWithModel(
     };
   } catch (error) {
     const latencyMs = Date.now() - startedAt;
+    // Timed out or the call failed: defer either way
     if (controller.signal.aborted) {
       return {
         verdict: { kind: "defer" },
@@ -295,6 +333,9 @@ export async function reviewWithModel(
   }
 }
 
+/**
+ * Send one decision record through the log hooks the gate passed in.
+ */
 function logReview(
   log: AuthorizerLog,
   options: {
@@ -327,12 +368,18 @@ function logReview(
   log.review("permission_auto_review.decision", entry);
 }
 
+/** Pick the surface name from wherever the request carries it. */
 export function surfaceOf(details: PromptPermissionDetails): string {
   return (
     details.accessIntent?.surface ?? details.surface ?? details.payload?.request?.surface ?? ""
   );
 }
 
+/**
+ * Review one permission ask with the model. Everything that can go wrong —
+ * no model, nothing to review, a failed or unreadable call — ends in defer,
+ * so the user decides.
+ */
 export async function doAuthorize(
   details: PromptPermissionDetails,
   log: AuthorizerLog,
@@ -343,7 +390,7 @@ export async function doAuthorize(
 ): Promise<AuthorizerVerdict> {
   const cwd = ctx?.cwd ?? process.cwd();
   const surface = surfaceOf(details);
-  // Accept any surface — the gate sends only "ask" rules here
+  // The gate only calls authorizers for rules that say ask
 
   const model = getModel() ?? ctx?.model;
   if (!model) {
@@ -359,6 +406,8 @@ export async function doAuthorize(
     return { kind: "defer" };
   }
 
+  // Prefer the session's model registry; fall back to the injected complete
+  // function (used by tests)
   const resolvedCompleteFn = ctx?.modelRegistry?.complete.bind(ctx.modelRegistry) ?? completeFn;
   const resolvedUserContext = getLatestUserMessage();
   const value = extractValue(details, surface);
