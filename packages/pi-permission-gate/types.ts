@@ -12,9 +12,15 @@ export interface AskWithReason {
 
 export type PermissionValue = PermissionState | DenyWithReason | AskWithReason;
 
+/**
+ * A surface's rules: a pattern-to-verdict map, or a bare rule value that
+ * stands for a single `*` rule ("*": "allow" under `permission`).
+ */
+export type SurfaceConfig = PermissionValue | Record<string, PermissionValue>;
+
 export interface PermissionConfig {
   authorizerChain?: string[];
-  permission: Record<string, Record<string, PermissionValue>>;
+  permission: Record<string, SurfaceConfig>;
 }
 
 export interface ResolvedRule {

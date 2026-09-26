@@ -9,6 +9,7 @@ import type {
   PermissionState,
   PermissionValue,
   ResolvedRule,
+  SurfaceConfig,
 } from "./types.ts";
 
 export interface SurfaceRules {
@@ -27,9 +28,9 @@ const VALID_STATES = new Set<string>(["allow", "deny", "ask"]);
 const BROKEN = Symbol("permission-gate-broken-config");
 type RawConfig = PermissionConfig | typeof BROKEN | undefined;
 
-// Broken global config: every surface asks. The path tools return early and
-// never consult the "*" catch-all surface (see index.ts), so the path surfaces
-// must be listed explicitly for read/write/edit to end up on the ask path.
+// Broken global config: every surface asks. The path surfaces are listed
+// explicitly so read/write/edit asks name the offending path — path tools
+// consult the "*" catch-all only after the path surfaces resolve.
 const ASK_ALL_FLOOR: Record<string, Record<string, PermissionValue>> = {
   "*": { "*": "ask" },
   path: { "*": "ask" },
@@ -93,11 +94,26 @@ function loadRawConfig(path: string): RawConfig {
   }
 }
 
-function flattenSurface(
-  surface: string,
-  rules: Record<string, PermissionValue>,
-  source: string,
-): SurfaceRules {
+/**
+ * A surface set to a bare rule value — `"allow"`, or `{ "action": "deny" }` —
+ * is shorthand for a single catch-all rule: `{ "*": value }`. The README
+ * example relies on this for `"*": "allow"` under `permission`.
+ */
+function isBareRuleValue(rules: SurfaceConfig): rules is PermissionValue {
+  if (typeof rules === "string") return true;
+  if (typeof rules !== "object" || rules === null || Array.isArray(rules)) return false;
+  const keys = Object.keys(rules);
+  return keys.length > 0 && keys.every((key) => key === "action" || key === "reason");
+}
+
+function flattenSurface(surface: string, rules: SurfaceConfig, source: string): SurfaceRules {
+  if (isBareRuleValue(rules)) {
+    const normalized = normalizeValue(rules, source, surface, "*");
+    return {
+      surface,
+      rules: [{ pattern: compilePattern("*"), state: normalized.state, reason: normalized.reason }],
+    };
+  }
   if (typeof rules !== "object" || rules === null || Array.isArray(rules)) {
     warnConfig(
       source,
@@ -127,8 +143,8 @@ export interface ResolvedConfig {
 }
 
 function mergeSurfaces(
-  global: Record<string, Record<string, PermissionValue>>,
-  project: Record<string, Record<string, PermissionValue>>,
+  global: Record<string, SurfaceConfig>,
+  project: Record<string, SurfaceConfig>,
   globalSource: string,
   projectSource: string,
 ): Map<string, SurfaceRules> {

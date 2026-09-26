@@ -95,6 +95,74 @@ describe("loadConfig", () => {
 
     rmSync(TMP_DIR, { recursive: true, force: true });
   });
+
+  it("treats a bare string surface as a catch-all rule", () => {
+    rmSync(TMP_DIR, { recursive: true, force: true });
+    mkdirSync(TMP_DIR, { recursive: true });
+    writeFileSync(
+      GLOBAL_CONFIG,
+      JSON.stringify({ permission: { bash: "allow", path: { "*": "ask" } } }),
+    );
+
+    const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
+
+    const bash = config.surfaces.get("bash")!.rules;
+    expect(bash).toHaveLength(1);
+    expect(bash[0].pattern.raw).toBe("*");
+    expect(bash[0].state).toBe("allow");
+    const path = config.surfaces.get("path")!.rules;
+    expect(path).toHaveLength(1);
+    expect(path[0].state).toBe("ask");
+    expect(warns).toHaveLength(0);
+
+    rmSync(TMP_DIR, { recursive: true, force: true });
+  });
+
+  it("treats an action-object surface as a catch-all rule with reason", () => {
+    rmSync(TMP_DIR, { recursive: true, force: true });
+    mkdirSync(TMP_DIR, { recursive: true });
+    writeFileSync(
+      GLOBAL_CONFIG,
+      JSON.stringify({
+        permission: { external_directory: { action: "deny", reason: "No writes outside" } },
+      }),
+    );
+
+    const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
+
+    const ext = config.surfaces.get("external_directory")!.rules;
+    expect(ext).toHaveLength(1);
+    expect(ext[0].pattern.raw).toBe("*");
+    expect(ext[0].state).toBe("deny");
+    expect(ext[0].reason).toBe("No writes outside");
+    expect(warns).toHaveLength(0);
+
+    rmSync(TMP_DIR, { recursive: true, force: true });
+  });
+
+  it("loads the README's top-level catch-all shorthand without degrading it", () => {
+    // `"*": "allow"` as a bare string used to fail validation and silently
+    // become ask-all, pushing every local read/write onto the ask path.
+    rmSync(TMP_DIR, { recursive: true, force: true });
+    mkdirSync(TMP_DIR, { recursive: true });
+    writeFileSync(
+      GLOBAL_CONFIG,
+      JSON.stringify({
+        permission: {
+          "*": "allow",
+          path: { "*": "allow", "*.env*": { action: "deny", reason: "No dotenv" } },
+        },
+      }),
+    );
+
+    const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
+
+    expect(config.surfaces.get("*")!.rules[0].state).toBe("allow");
+    expect(config.surfaces.get("path")!.rules.map((r) => r.state)).toEqual(["allow", "deny"]);
+    expect(warns).toHaveLength(0);
+
+    rmSync(TMP_DIR, { recursive: true, force: true });
+  });
 });
 
 describe("loadConfig fail-safe", () => {
@@ -180,23 +248,34 @@ describe("loadConfig fail-safe", () => {
     rmSync(TMP_DIR, { recursive: true, force: true });
   });
 
-  it("treats a string surface as ask-all, leaves other surfaces untouched", () => {
+  it("degrades an invalid bare string surface to ask-all", () => {
     rmSync(TMP_DIR, { recursive: true, force: true });
     mkdirSync(TMP_DIR, { recursive: true });
-    writeFileSync(
-      GLOBAL_CONFIG,
-      JSON.stringify({ permission: { bash: "allow", path: { "*": "ask" } } }),
-    );
+    writeFileSync(GLOBAL_CONFIG, JSON.stringify({ permission: { bash: "alow" } }));
 
-    const { result: config } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
+    const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
 
     const bash = config.surfaces.get("bash")!.rules;
     expect(bash).toHaveLength(1);
     expect(bash[0].pattern.raw).toBe("*");
     expect(bash[0].state).toBe("ask");
-    const path = config.surfaces.get("path")!.rules;
-    expect(path).toHaveLength(1);
-    expect(path[0].state).toBe("ask");
+    expect(warns.some((w) => w.includes('surface "bash"'))).toBe(true);
+
+    rmSync(TMP_DIR, { recursive: true, force: true });
+  });
+
+  it("keeps ask-all for non-rule surface values", () => {
+    rmSync(TMP_DIR, { recursive: true, force: true });
+    mkdirSync(TMP_DIR, { recursive: true });
+    writeFileSync(GLOBAL_CONFIG, JSON.stringify({ permission: { bash: 42 } }));
+
+    const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
+
+    const bash = config.surfaces.get("bash")!.rules;
+    expect(bash).toHaveLength(1);
+    expect(bash[0].pattern.raw).toBe("*");
+    expect(bash[0].state).toBe("ask");
+    expect(warns.some((w) => w.includes("ask-all"))).toBe(true);
 
     rmSync(TMP_DIR, { recursive: true, force: true });
   });

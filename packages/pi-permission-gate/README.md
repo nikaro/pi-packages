@@ -64,6 +64,9 @@ last-match-wins).
   `"git status --short"`)
 - **String values**: `"allow"`, `"deny"`, `"ask"`
 - **Object values** for deny with reason: `{ "action": "deny", "reason": "…" }`
+- **Surface shorthand**: a bare value as a surface's rules means one catch-all
+  rule — `"*": "allow"` at the top of `permission` sets the default posture
+  for every other tool
 
 ### Config validation
 
@@ -72,8 +75,9 @@ with a `console.error` warning naming the file, surface, and pattern:
 
 - Rule states must be `"allow"`, `"deny"`, or `"ask"`; typos (e.g. `"alow"`) or
   other invalid values become `"ask"`
-- Surface values must be objects of rules; a string or other non-object value
-  makes that surface ask-all
+- Surface values are objects of rules, or a bare rule value as shorthand for
+  one `*` rule (`"*": "allow"` at the top of `permission` allows every other
+  tool); other invalid values (numbers, arrays) make that surface ask-all
 - A file that exists but cannot be parsed, or lacks a `permission` object, is
   treated as broken: a broken **global** config makes every tool call require
   confirmation until fixed (project configs are ignored in that state); a broken

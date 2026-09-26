@@ -3,6 +3,27 @@
   "$id": "https://github.com/karolak/pi-packages/pi-permission-gate/schema.json",
   "title": "Pi Permission Gate Config",
   "type": "object",
+  "$defs": {
+    "verdict": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": ["allow", "deny", "ask"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["allow", "deny", "ask"]
+            },
+            "reason": { "type": "string" }
+          },
+          "required": ["action"]
+        }
+      ]
+    }
+  },
   "properties": {
     "authorizerChain": {
       "type": "array",
@@ -14,28 +35,16 @@
       "description": "Permission rules per surface",
       "propertyNames": { "type": "string" },
       "additionalProperties": {
-        "type": "object",
-        "description": "Surface rule map: pattern string → allow/deny/ask or {action, reason}",
-        "propertyNames": { "type": "string" },
-        "additionalProperties": {
-          "oneOf": [
-            {
-              "type": "string",
-              "enum": ["allow", "deny", "ask"]
-            },
-            {
-              "type": "object",
-              "properties": {
-                "action": {
-                  "type": "string",
-                  "enum": ["allow", "deny", "ask"]
-                },
-                "reason": { "type": "string" }
-              },
-              "required": ["action"]
-            }
-          ]
-        }
+        "description": "Surface rules: pattern → verdict, or a bare verdict as shorthand for {\"*\": verdict}",
+        "anyOf": [
+          { "$ref": "#/$defs/verdict" },
+          {
+            "type": "object",
+            "description": "Pattern → verdict rule map",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "$ref": "#/$defs/verdict" }
+          }
+        ]
       }
     }
   }
