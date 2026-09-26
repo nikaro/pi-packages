@@ -1,10 +1,11 @@
-import { chmodSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { normalize, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { type AskChoice, AskDialog } from "./ask-dialog.ts";
 import { loadConfig, type ResolvedConfig } from "./config.ts";
+import { createLogger } from "./log.ts";
 import { matchPattern } from "./matcher.ts";
 import { parseCommand } from "./parser.ts";
 import type {
@@ -15,25 +16,21 @@ import type {
 } from "./types.ts";
 import { PERMISSION_GATE_READY } from "./types.ts";
 
-const DEBUG = process.env.PI_PERMISSION_DEBUG === "1" || process.env.PI_PERMISSION_DEBUG === "true";
-function pgLog(...args: unknown[]): void {
-  if (!DEBUG) return;
-  const ts = new Date().toISOString();
-  const line = `[${ts}] [permission-gate] ${args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ")}\n`;
-  try {
-    const { appendFileSync, mkdirSync } = require("node:fs");
-    const { resolve } = require("node:path");
-    const dir = resolve(process.env.HOME ?? "/tmp", ".pi/agent/logs");
-    mkdirSync(dir, { recursive: true });
-    appendFileSync(resolve(dir, "permission-debug.log"), line);
-    try {
-      chmodSync(resolve(dir, "permission-debug.log"), 0o600);
-    } catch {
-      // best effort
-    }
-  } catch {
-    console.error("[permission-gate]", ...args);
-  }
+const logger = createLogger("permission-gate");
+
+/**
+ * Shared tail for rule denies: log the surface, value, and matched
+ * pattern, then return the block result.
+ */
+function deniedByRule(
+  surface: string,
+  value: string,
+  result: { reason?: string; matchedPattern?: string },
+  fallbackReason: string,
+): { block: true; reason: string } {
+  const reason = result.reason ?? fallbackReason;
+  logger.info("deny", surface, value, `rule "${result.matchedPattern ?? "?"}":`, reason);
+  return { block: true, reason };
 }
 
 function normalizeForComparison(value: string): string {
@@ -110,7 +107,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
     authorizers = new Map();
     _sessionCtx = ctx;
-    pgLog(
+    logger.debug(
       "session_start: loaded config, surfaces=",
       [...config.surfaces.keys()],
       "chain=",
@@ -120,21 +117,21 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     const event: PermissionGateReadyEvent = {
       sessionId: ctx.sessionManager.getSessionId?.() ?? "",
       registerAuthorizer: (name: string, authorizer: Authorizer) => {
-        pgLog("registerAuthorizer:", name);
+        logger.debug("registerAuthorizer:", name);
         authorizers.set(name, authorizer);
         return () => {
-          pgLog("unregisterAuthorizer:", name);
+          logger.debug("unregisterAuthorizer:", name);
           authorizers.delete(name);
         };
       },
     };
     _readyEvent = event;
     pi.events.emit(PERMISSION_GATE_READY, event);
-    pgLog("emitted PERMISSION_GATE_READY");
+    logger.debug("emitted PERMISSION_GATE_READY");
   });
 
   pi.on("session_shutdown", () => {
-    pgLog("session_shutdown");
+    logger.debug("session_shutdown");
     config = { authorizerChain: [], surfaces: new Map() };
     authorizers.clear();
     _sessionCtx = undefined;
@@ -146,24 +143,24 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     value: string,
     log: AuthorizerLog,
   ): Promise<AuthorizerVerdict | undefined> {
-    pgLog("runChain:", surface, value, "chain=", config.authorizerChain, "registered=", [
+    logger.debug("runChain:", surface, value, "chain=", config.authorizerChain, "registered=", [
       ...authorizers.keys(),
     ]);
     for (const name of config.authorizerChain) {
       const authorizer = authorizers.get(name);
       if (!authorizer) {
-        pgLog("runChain: authorizer not found:", name);
+        logger.debug("runChain: authorizer not found:", name);
         continue;
       }
       try {
-        pgLog("runChain: calling authorizer:", name);
+        logger.debug("runChain: calling authorizer:", name);
         const verdict = await authorizer({ surface, value }, log);
-        pgLog("runChain: authorizer", name, "returned", verdict.kind);
+        logger.debug("runChain: authorizer", name, "returned", verdict.kind);
         if (verdict.kind !== "defer") {
           return verdict;
         }
       } catch (err) {
-        pgLog(
+        logger.debug(
           "runChain: authorizer",
           name,
           "threw:",
@@ -234,15 +231,21 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     if (chainResult) {
       if (chainResult.kind === "allow") return {}; // chain decided allow
       if (chainResult.kind === "deny") {
-        return {
-          block: true,
-          reason: chainResult.reason ?? `Permission gate: ${surface} denied by chain`,
-        };
+        const reason = chainResult.reason ?? `Permission gate: ${surface} denied by chain`;
+        logger.info("deny", surface, value, "chain:", reason);
+        return { block: true, reason };
       }
     }
 
     // All deferred — ask user
     const answer = await askUser(ctx, surface, value, reason);
+    logger.info(
+      "ask",
+      surface,
+      value,
+      "→",
+      answer.ok ? "allowed by user" : answer.reason ? `denied: ${answer.reason}` : "denied",
+    );
     if (answer.ok) return {}; // user approved
     return {
       block: true,
@@ -258,14 +261,14 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     // Bash
     if (isToolCallEventType("bash", event)) {
       const command = event.input.command;
-      pgLog("tool_call bash:", command);
+      logger.debug("tool_call bash:", command);
       if (typeof command !== "string" || command.trim() === "") {
-        pgLog("bash: empty command, skipping");
+        logger.debug("bash: empty command, skipping");
         return undefined;
       }
 
       const parsed = parseCommand(command);
-      pgLog(
+      logger.debug(
         "bash: segments=",
         parsed.segments.map((s) => s.raw),
       );
@@ -274,18 +277,15 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
       let hasAsk = parsed.unresolved.length > 0;
       let askReason: string | undefined;
       if (hasAsk) {
-        pgLog("bash: unresolved syntax, forcing ask:", parsed.unresolved);
+        logger.debug("bash: unresolved syntax, forcing ask:", parsed.unresolved);
       }
 
       for (const segment of parsed.segments) {
         const result = resolveWithCatchAll("bash", segment.raw, config);
-        pgLog("bash resolve:", segment.raw, "→", result.state, result.reason ?? "");
+        logger.debug("bash resolve:", segment.raw, "→", result.state, result.reason ?? "");
 
         if (result.state === "deny") {
-          return {
-            block: true,
-            reason: result.reason ?? `Permission gate: bash command denied`,
-          };
+          return deniedByRule("bash", segment.raw, result, "Permission gate: bash command denied");
         }
         if (result.state === "ask") {
           hasAsk = true;
@@ -301,11 +301,11 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
       }
 
       if (hasAsk) {
-        pgLog("bash: hasAsk=true, entering handleAsk");
+        logger.debug("bash: hasAsk=true, entering handleAsk");
         return handleAsk("bash", command, ctx, askReason);
       }
 
-      pgLog("bash: all segments allowed");
+      logger.debug("bash: all segments allowed");
       return {}; // evaluated: all segments allowed
     }
 
@@ -319,9 +319,9 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
       isToolCallEventType("edit", event)
     ) {
       const path = (event.input as { path?: string }).path;
-      pgLog("tool_call", event.toolName, "path=", path);
+      logger.debug("tool_call", event.toolName, "path=", path);
       if (typeof path !== "string") {
-        pgLog("path tool: no path, skipping");
+        logger.debug("path tool: no path, skipping");
         return undefined;
       }
 
@@ -330,10 +330,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
       // Always check path surface first
       const pathResult = resolveValue("path", normPath, config);
       if (pathResult?.state === "deny") {
-        return {
-          block: true,
-          reason: pathResult.reason ?? `Permission gate: path denied`,
-        };
+        return deniedByRule("path", path, pathResult, "Permission gate: path denied");
       }
 
       // Check external_directory surfaces for paths outside cwd
@@ -349,10 +346,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
         }
 
         if (extResult?.state === "deny") {
-          return {
-            block: true,
-            reason: extResult.reason ?? `Permission gate: external path denied`,
-          };
+          return deniedByRule(extSurface, path, extResult, "Permission gate: external path denied");
         }
         if (extResult?.state === "ask" || pathResult?.state === "ask") {
           return handleAsk(
@@ -370,10 +364,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
 
       const catchAllResult = resolveValue("*", toolName, config);
       if (catchAllResult?.state === "deny") {
-        return {
-          block: true,
-          reason: catchAllResult.reason ?? `Permission gate: ${toolName} denied`,
-        };
+        return deniedByRule("*", toolName, catchAllResult, `Permission gate: ${toolName} denied`);
       }
       if (catchAllResult?.state === "ask") {
         return handleAsk("*", toolName, ctx, catchAllResult.reason);
@@ -383,13 +374,10 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     }
 
     // Catch-all for other tools
-    pgLog("tool_call catch-all:", toolName);
+    logger.debug("tool_call catch-all:", toolName);
     const catchAllResult = resolveValue("*", toolName, config);
     if (catchAllResult?.state === "deny") {
-      return {
-        block: true,
-        reason: catchAllResult.reason ?? `Permission gate: ${toolName} denied`,
-      };
+      return deniedByRule("*", toolName, catchAllResult, `Permission gate: ${toolName} denied`);
     }
     if (catchAllResult?.state === "ask") {
       return handleAsk("*", toolName, ctx, catchAllResult.reason);

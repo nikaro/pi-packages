@@ -41,6 +41,13 @@ Install alongside `pi-permission-gate` and add the link name to your config:
   recursive root deletion, curl-to-shell, privilege escalation
 - **defer** — ambiguous, needs human judgment, or any error/timeout
 
+## Logging
+
+Debug tracing goes to the shared `~/.pi/agent/logs/permission.log` as
+`[auto-review] [debug]` lines, alongside the permission gate's — enable with
+`PI_PERMISSION_DEBUG=1`. See the
+[pi-permission-gate README](../pi-permission-gate/README.md#logging).
+
 ## Tests
 
 ```bash

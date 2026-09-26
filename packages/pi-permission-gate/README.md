@@ -115,6 +115,21 @@ Bash commands are decomposed before matching:
   `find -exec`, `xargs`) run them within the allow-listed segment; allow-list
   those commands deliberately.
 
+## Logging
+
+All logging goes to `~/.pi/agent/logs/permission.log`, one line per event
+with a `[<source>] [<level>]` tag. Companion extensions (e.g.
+`pi-permission-auto-review`) share the file through `createLogger(source)`
+from [`log.ts`](./log.ts). Levels:
+
+- `[info]` — always on: every deny (rule, authorizer chain, or user), every
+  user prompt and its outcome, and config validation warnings
+- `[debug]` — verbose tracing of config loads, authorizer runs, and verdicts.
+  Set `PI_PERMISSION_DEBUG=1` to enable
+
+Rule-allowed calls and chain-approved asks are deliberately left out of
+`[info]` to keep the file small; they appear under `[debug]`.
+
 ## Authorizer chain
 
 When a rule says `"ask"`, the gate iterates `authorizerChain` in order:

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
+import { createLogger } from "./log.ts";
 import { type CompiledPattern, compilePattern } from "./matcher.ts";
 import type {
   AskWithReason,
@@ -21,6 +22,8 @@ export interface SurfaceRules {
   }[];
 }
 
+const logger = createLogger("permission-gate");
+
 const VALID_STATES = new Set<string>(["allow", "deny", "ask"]);
 
 // Sentinel returned by loadRawConfig for a file that exists but cannot be
@@ -40,6 +43,9 @@ const ASK_ALL_FLOOR: Record<string, Record<string, PermissionValue>> = {
 
 function warnConfig(source: string, message: string): void {
   console.error(`[permission-gate] ${source}: ${message}`);
+  // console.error is easy to miss in the TUI; warnings are the main info-log
+  // signal for configs that silently degrade to ask
+  logger.info("config warning:", `${source}: ${message}`);
 }
 
 function normalizeValue(

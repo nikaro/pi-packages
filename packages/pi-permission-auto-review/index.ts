@@ -1,30 +1,12 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+// Logging is consolidated in the gate's log module: one file, per-extension tags
+import { createLogger } from "../pi-permission-gate/log.ts";
 import { doAuthorize } from "./review.ts";
 import type { AuthorizerLog, AuthorizerVerdict, PromptPermissionDetails } from "./types.ts";
 
 const PERMISSION_GATE_READY = "permission-gate:ready";
-const DEBUG = process.env.PI_PERMISSION_DEBUG === "1" || process.env.PI_PERMISSION_DEBUG === "true";
-function arLog(...args: unknown[]): void {
-  if (!DEBUG) return;
-  const ts = new Date().toISOString();
-  const line = `[${ts}] [auto-review] ${args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ")}\n`;
-  try {
-    const { appendFileSync, chmodSync, mkdirSync } = require("node:fs");
-    const { resolve } = require("node:path");
-    const dir = resolve(process.env.HOME ?? "/tmp", ".pi/agent/logs");
-    mkdirSync(dir, { recursive: true });
-    const logPath = resolve(dir, "permission-debug.log");
-    appendFileSync(logPath, line);
-    try {
-      chmodSync(logPath, 0o600);
-    } catch {
-      // best effort
-    }
-  } catch {
-    console.error("[auto-review]", ...args);
-  }
-}
+const logger = createLogger("auto-review");
 
 export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
   let model: Model<Api> | undefined;
@@ -33,7 +15,7 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
   let dispose: (() => void) | undefined;
 
   pi.on("session_start", (_event, ctx) => {
-    arLog("session_start");
+    logger.debug("session_start");
     dispose?.();
     dispose = undefined;
     model = ctx.model;
@@ -59,7 +41,7 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
 
   pi.events.on(PERMISSION_GATE_READY, (data) => {
     if (dispose) return;
-    arLog("PERMISSION_GATE_READY received");
+    logger.debug("PERMISSION_GATE_READY received");
     const registerAuthorizer = (
       data as
         | {
@@ -74,11 +56,11 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
         | undefined
     )?.registerAuthorizer;
     if (!registerAuthorizer) {
-      arLog("PERMISSION_GATE_READY: no registerAuthorizer");
+      logger.debug("PERMISSION_GATE_READY: no registerAuthorizer");
       return;
     }
     const authorize = (details: PromptPermissionDetails, log: AuthorizerLog) => {
-      arLog("authorize called:", details.surface, details.value);
+      logger.debug("authorize called:", details.surface, details.value);
       return doAuthorize(
         details,
         log,
@@ -88,15 +70,15 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
         undefined,
       )
         .then((v) => {
-          arLog("authorize returned:", v.kind);
+          logger.debug("authorize returned:", v.kind);
           return v;
         })
         .catch((err) => {
-          arLog("authorize threw:", err instanceof Error ? err.message : String(err));
+          logger.debug("authorize threw:", err instanceof Error ? err.message : String(err));
           throw err;
         });
     };
     dispose = registerAuthorizer("auto-review", authorize);
-    arLog("registered auto-review");
+    logger.debug("registered auto-review");
   });
 }
