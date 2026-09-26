@@ -115,9 +115,13 @@ Bash commands are split before matching:
 - **Commands the parser cannot fully understand always ask**: heredocs
   (`<<`), substitutions that never close, or nesting deeper than 8 levels.
   No allow rule can cover them.
-- **Known limitation**: commands that run other programs as arguments
-  (`find -exec`, `xargs`) do so inside the allowed command; think twice
-  before allowing those.
+- **Known limitation — commands that delegate**: `git`, `ssh`, `find -exec`,
+  `xargs`, `npm run`, `make`, and similar commands can run other programs
+  inside the allowed command; think twice before allowing those.
+- **Known limitation — deny rules are not guarantees**: a deny rule like
+  `"rm *"` does not stop `env rm`, `command rm`, `(rm)`, or `$VAR`.
+  Deny rules only catch the literal pattern. If you need strong blocking,
+  use `"ask"` as the default and `"allow"` only what you trust.
 
 ## Logging
 
