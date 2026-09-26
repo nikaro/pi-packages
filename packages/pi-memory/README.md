@@ -33,6 +33,9 @@ entries. The format is byte-compatible with
 [pi-observational-memory](https://github.com/elpapi42/pi-observational-memory)
 v3, so sessions that already contain `om.*` entries keep their memory.
 
+`/memory` shows the current ledger — the same view the agent receives at
+compaction, with dropped observations removed.
+
 ## Install
 
 ```bash
@@ -44,6 +47,6 @@ workers always use the session model — if the session works, memory works.
 
 A slimmer version of
 [`pi-observational-memory`](https://github.com/elpapi42/pi-observational-memory)
-(MIT): no settings namespace or worker-model override, no `/om:status` or
-`/om:view` commands, no recall tool, no clipboard or debug log. The ledger
-format and the agent prompts are unchanged.
+(MIT): no settings namespace or worker-model override, no `/om:status`
+command with its progress clocks, no recall tool, no clipboard or debug
+log. The ledger format and the agent prompts are unchanged.
