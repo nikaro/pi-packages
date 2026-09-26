@@ -1,0 +1,42 @@
+{
+  "name": "pi-memory",
+  "version": "0.1.0",
+  "description": "Background memory for long pi sessions: observations, reflections, and fast compaction",
+  "keywords": [
+    "compaction",
+    "memory",
+    "pi-extension",
+    "pi-package"
+  ],
+  "license": "MIT",
+  "files": [
+    "*.ts",
+    "src/*.ts",
+    "src/**/*.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.1",
+    "typescript": "^6.0.3"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-agent-core": "*",
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}
