@@ -45,9 +45,9 @@ config:
 
 Every reviewed ask leaves one line in the shared
 `~/.pi/agent/logs/permission.log`, next to the permission gate's:
-`[auto-review] [info] <verdict> <surface> <value>` — the verdict being
-`allow`, `deny` (with the reviewer's reason), `defer`, or `error`. Debug
-tracing (every call, timings, raw model answers) goes to the same file as
+`[auto-review] [info] <verdict> <surface> <value>` — the verdict being `allow`,
+`deny` (with the reviewer's reason), `defer`, or `error`. Debug tracing (every
+call, timings, raw model answers) goes to the same file as
 `[auto-review] [debug]` lines — enable with `PI_PERMISSION_DEBUG=1`. See the
 [pi-permission-gate README](../pi-permission-gate/README.md#logging).
 
