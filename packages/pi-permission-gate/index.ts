@@ -34,6 +34,13 @@ import { PERMISSION_GATE_READY } from "./types.ts";
 
 const logger = createLogger("permission-gate");
 
+/** Status bar key for the permanent "chain is armed" indicator. */
+const STATUS_KEY = "pi-permission-gate";
+
+// Nerd Font verified seal (md-check_decagram): the armed authorizers are
+// what grants approvals. One-line swap if the font lacks the glyph.
+const STATUS_ICON = "\u{f0791}";
+
 /**
  * Block a tool call because a rule says deny: log the decision with the
  * matched pattern, then return the block result with its reason.
@@ -143,15 +150,61 @@ function resolveWithCatchAll(
  * tool call against them.
  */
 export default function permissionGateExtension(pi: ExtensionAPI): void {
+  pi.registerFlag("safe", {
+    description: "Skip the authorizer chain; every ask goes straight to you",
+    type: "boolean",
+    default: false,
+  });
+
   let config: ResolvedConfig = { authorizerChain: [], surfaces: new Map() };
   let authorizers = new Map<string, Authorizer>();
   let _sessionCtx: ExtensionContext | undefined;
   let _readyEvent: PermissionGateReadyEvent | undefined;
+  // Set from --safe at session start; /safe toggles it mid-session. Rules
+  // still decide allow/deny as usual, but authorizers are skipped so every
+  // ask reaches the user directly.
+  let safeMode = false;
+
+  /**
+   * Keep the status bar showing which authorizers are armed to answer asks
+   * (e.g. "auto-review"). Empty while safe mode is on or nothing is
+   * registered, so the indicator doubles as a "who is watching" readout.
+   * Best effort only: a UI problem must never affect the gate.
+   */
+  function updateChainStatus(): void {
+    const ctx = _sessionCtx;
+    if (!ctx?.hasUI) return;
+    try {
+      const names = [...authorizers.keys()].join(", ") || undefined;
+      const text = safeMode || !names ? undefined : `${STATUS_ICON}\u2009${names}`;
+      ctx.ui.setStatus(STATUS_KEY, text);
+    } catch {
+      // best effort only
+    }
+  }
+
+  pi.registerCommand("safe", {
+    description: "Toggle safe mode: skip the authorizer chain so every ask comes to you",
+    handler: async (_args, ctx) => {
+      safeMode = !safeMode;
+      ctx.ui.notify(
+        safeMode
+          ? "Permission gate: safe mode on — authorizer chain skipped, asks go to you"
+          : "Permission gate: safe mode off — authorizer chain active",
+        safeMode ? "warning" : "info",
+      );
+      updateChainStatus();
+    },
+  });
 
   pi.on("session_start", (_event, ctx) => {
     config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
     authorizers = new Map();
     _sessionCtx = ctx;
+    safeMode = pi.getFlag("safe") === true;
+    if (safeMode) {
+      ctx.ui.notify("Permission gate: --safe — authorizer chain disabled", "warning");
+    }
     logger.debug(
       "session_start: loaded config, surfaces=",
       [...config.surfaces.keys()],
@@ -174,10 +227,18 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     // Tell authorizer extensions (like auto-review) they can register now
     pi.events.emit(PERMISSION_GATE_READY, event);
     logger.debug("emitted PERMISSION_GATE_READY");
+    // After the emit: the ready handlers above register synchronously, so
+    // the status shows the authorizers that just signed up
+    updateChainStatus();
   });
 
   pi.on("session_shutdown", () => {
     logger.debug("session_shutdown");
+    try {
+      _sessionCtx?.ui.setStatus(STATUS_KEY, undefined);
+    } catch {
+      // best effort only
+    }
     config = { authorizerChain: [], surfaces: new Map() };
     authorizers.clear();
     _sessionCtx = undefined;
@@ -195,6 +256,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     value: string,
     log: AuthorizerLog,
   ): Promise<AuthorizerVerdict | undefined> {
+    if (safeMode) return undefined;
     logger.debug("runChain:", surface, value, "chain=", config.authorizerChain, "registered=", [
       ...authorizers.keys(),
     ]);
