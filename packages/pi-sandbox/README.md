@@ -32,7 +32,14 @@ Network rules (`allowedDomains`, `allowUnixSockets`, `allowMachLookup`,
 `allowWrite`, `denyWrite`) follow the sandbox-runtime schema and support `~`
 expansion and `*` globs. Deny rules always win over allow rules.
 
-While active, the status line shows a red lock entry.
+## Runtime control
+
+`/sandbox` toggles sandboxing mid-session: off runs bash unsandboxed, on sets it
+up again (no restart needed). The override resets when the session starts or
+ends — sandboxing then follows the config again.
+
+The status line always shows the sandbox state: a green closed lock while it is
+on, a red open lock while it is off.
 
 ## Credits
 

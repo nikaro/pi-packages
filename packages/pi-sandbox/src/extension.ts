@@ -10,7 +10,7 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 
-import { loadConfig } from "./config.ts";
+import { type SandboxConfig, loadConfig } from "./config.ts";
 import {
   allowsAllDomains,
   canonicalizePath,
@@ -26,12 +26,23 @@ import {
   type SandboxManagerInstance,
 } from "./sandbox-runtime.ts";
 
-// nf-fa-lock (U+F023); kept as one constant so a missing-glyph font is a one-line swap
-const STATUS_ICON = "\uf023";
+// Nerd Font glyphs: closed lock while the sandbox is on, open lock while off;
+// one-line swaps if the font lacks them.
+const ICON_LOCKED = "\uf023";
+const ICON_UNLOCKED = "\uf09c";
 const STATUS_KEY = "sandbox";
-// Red: the entry marks an active security boundary, worth noticing at a glance.
-const STATUS_COLOR = "\x1b[31m";
-const STATUS_RESET = "\x1b[39m";
+// Green marks the active boundary; red + open lock makes an unsandboxed
+// session visible at a glance.
+const COLOR_ACTIVE = "\x1b[32m";
+const COLOR_INACTIVE = "\x1b[31m";
+const COLOR_RESET = "\x1b[39m";
+
+/** Status bar text: green closed lock while on, red open lock while off. */
+export function statusText(active: boolean): string {
+  const color = active ? COLOR_ACTIVE : COLOR_INACTIVE;
+  const icon = active ? ICON_LOCKED : ICON_UNLOCKED;
+  return `${color}${icon} ${active ? "sandboxed" : "unsandboxed"}${COLOR_RESET}`;
+}
 
 export default function (pi: ExtensionAPI) {
   // Upstream ASRT exposes the manager as a process-wide singleton.
@@ -41,15 +52,18 @@ export default function (pi: ExtensionAPI) {
   const userShellPath = SettingsManager.create(localCwd).getShellPath();
   const localBash = createBashToolDefinition(localCwd, { shellPath: userShellPath });
 
-  let sandboxEnabled = false;
   let sandboxInitialized = false;
+  // /sandbox override; undefined follows sandbox.json's `enabled`. Reset on
+  // session start and shutdown, so a toggle never outlives its session.
+  let userEnabled: boolean | undefined;
 
-  function updateStatus(ctx: ExtensionContext, enabled: boolean) {
+  function isActive(config: SandboxConfig): boolean {
+    return userEnabled ?? config.enabled === true;
+  }
+
+  function updateStatus(ctx: ExtensionContext, active: boolean) {
     // No extra gap: the lock glyph carries its own visual padding.
-    ctx.ui.setStatus(
-      STATUS_KEY,
-      enabled ? `${STATUS_COLOR}${STATUS_ICON} sandboxed${STATUS_RESET}` : undefined,
-    );
+    ctx.ui.setStatus(STATUS_KEY, statusText(active));
   }
 
   function warnIfAllDomainsAllowed(ctx: ExtensionContext): void {
@@ -65,16 +79,19 @@ export default function (pi: ExtensionAPI) {
   async function enableSandbox(ctx: ExtensionContext, setProxyEnvironment: boolean): Promise<void> {
     const config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
     try {
-      await initializeSandbox(sandboxManager, config);
+      // Re-enabling after /sandbox off reuses the live manager; only the
+      // first enable (or a retry after failed init) pays for setup.
+      if (!sandboxInitialized) {
+        await initializeSandbox(sandboxManager, config);
+      }
       if (setProxyEnvironment && supportsNodeEnvProxy(process.versions.node)) {
         process.env.NODE_USE_ENV_PROXY ??= "1";
       }
-      sandboxEnabled = true;
+      userEnabled = true;
       sandboxInitialized = true;
       warnIfAllDomainsAllowed(ctx);
       updateStatus(ctx, true);
     } catch (error) {
-      sandboxEnabled = false;
       sandboxInitialized = false;
       updateStatus(ctx, false);
       ctx.ui.notify(
@@ -84,16 +101,32 @@ export default function (pi: ExtensionAPI) {
     }
   }
 
+  pi.registerCommand("sandbox", {
+    description: "Toggle OS-level sandboxing for bash commands",
+    handler: async (_args, ctx) => {
+      if (isActive(loadConfig(ctx.cwd, ctx.isProjectTrusted()))) {
+        userEnabled = false;
+        // The manager stays initialized, so re-enabling is instant
+        updateStatus(ctx, false);
+        ctx.ui.notify("Sandbox off — bash runs unsandboxed", "warning");
+      } else {
+        await enableSandbox(ctx, true);
+      }
+    },
+  });
+
   pi.registerTool({
     ...localBash,
     label: "bash (sandboxed)",
     async execute(id, params, signal, onUpdate, ctx) {
+      const config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
+      const active = isActive(config);
       const runBash = () => {
-        if (!sandboxEnabled || !sandboxInitialized) {
-          if (loadConfig(ctx.cwd, ctx.isProjectTrusted()).enabled) {
+        if (!active || !sandboxInitialized) {
+          if (active) {
             throw new Error(
               "Sandbox initialization failed. Bash is unavailable. " +
-                "Disable sandbox in config (enabled: false) to use unconfined bash.",
+                "Run /sandbox to enable it, or set enabled: false in sandbox.json to use unconfined bash.",
             );
           }
           return localBash.execute(id, params, signal, onUpdate, ctx);
@@ -102,7 +135,7 @@ export default function (pi: ExtensionAPI) {
           operations: createSandboxedBashOps(
             sandboxManager,
             userShellPath,
-            loadConfig(ctx.cwd, ctx.isProjectTrusted()).network?.sshProxy !== false,
+            config.network?.sshProxy !== false,
           ),
           shellPath: userShellPath,
         }).execute(id, params, signal, onUpdate, ctx);
@@ -130,9 +163,8 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("user_bash", async (event, ctx) => {
-    if (!sandboxEnabled || !sandboxInitialized) return;
-
     const config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
+    if (!isActive(config) || !sandboxInitialized) return;
     if (config.sandboxUserShell !== true) return;
     for (const domain of extractDomainsFromCommand(event.command)) {
       if (!domainIsAllowed(domain, config.network?.allowedDomains ?? [])) {
@@ -156,9 +188,8 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("tool_call", async (event, ctx) => {
-    if (!sandboxEnabled) return;
     const config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
-    if (!config.enabled) return;
+    if (!isActive(config)) return;
 
     if (sandboxInitialized && isToolCallEventType("bash", event)) {
       for (const domain of extractDomainsFromCommand(event.input.command)) {
@@ -208,13 +239,15 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("session_start", async (_event, ctx) => {
+    userEnabled = undefined;
     if (!loadConfig(ctx.cwd, ctx.isProjectTrusted()).enabled) {
-      sandboxEnabled = false;
+      updateStatus(ctx, false);
       ctx.ui.notify("Sandbox disabled via config", "info");
       return;
     }
     const platform = process.platform;
     if (platform !== "darwin" && platform !== "linux") {
+      updateStatus(ctx, false);
       ctx.ui.notify(`Sandbox not supported on ${platform}`, "warning");
       return;
     }
@@ -222,10 +255,10 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("session_shutdown", async (_event, ctx) => {
+    userEnabled = undefined;
+    ctx.ui.setStatus(STATUS_KEY, undefined);
     if (!sandboxInitialized) return;
-    sandboxEnabled = false;
     sandboxInitialized = false;
-    updateStatus(ctx, false);
     try {
       await sandboxManager.reset();
     } catch {
