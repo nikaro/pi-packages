@@ -40,6 +40,10 @@ const STATUS_KEY = "pi-permission-gate";
 // Nerd Font verified seal (md-check_decagram): the armed authorizers are
 // what grants approvals. One-line swap if the font lacks the glyph.
 const STATUS_ICON = "\u{f0791}";
+// Bright black reads as grey: de-emphasizes the manual-mode entry, since
+// nothing is watching over the asks then.
+const STATUS_DIM = "\x1b[90m";
+const STATUS_RESET = "\x1b[39m";
 
 /**
  * Block a tool call because a rule says deny: log the decision with the
@@ -166,18 +170,23 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
   let safeMode = false;
 
   /**
-   * Keep the status bar showing which authorizers are armed to answer asks
-   * (e.g. "auto-review"). Empty while safe mode is on or nothing is
-   * registered, so the indicator doubles as a "who is watching" readout.
-   * Best effort only: a UI problem must never affect the gate.
+   * Keep the status bar showing who answers asks: the registered authorizers
+   * (e.g. "auto-review"), or "manual-review" while safe mode puts every ask
+   * in the user's hands. Only hidden when nothing watches at all, so the
+   * indicator doubles as a "who is watching" readout. Best effort only: a UI
+   * problem must never affect the gate.
    */
   function updateChainStatus(): void {
     const ctx = _sessionCtx;
     if (!ctx?.hasUI) return;
     try {
-      const names = [...authorizers.keys()].join(", ") || undefined;
-      const text = safeMode || !names ? undefined : `${STATUS_ICON}\u2009${names}`;
-      ctx.ui.setStatus(STATUS_KEY, text);
+      const label = safeMode ? "manual-review" : [...authorizers.keys()].join(", ");
+      if (!label) {
+        ctx.ui.setStatus(STATUS_KEY, undefined);
+        return;
+      }
+      const text = `${STATUS_ICON}\u2009${label}`;
+      ctx.ui.setStatus(STATUS_KEY, safeMode ? `${STATUS_DIM}${text}${STATUS_RESET}` : text);
     } catch {
       // best effort only
     }

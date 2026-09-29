@@ -114,9 +114,9 @@ describe("--safe flag", () => {
     expect(gate.authorizerCalls()).toBe(1);
   });
 
-  it("hides the status indicator and skips the chain when on", async () => {
+  it("shows a greyed manual-review and skips the chain when on", async () => {
     const gate = startGate(true);
-    expect(gate.status()).toBeUndefined();
+    expect(gate.status()).toBe("\x1b[90m\u{f0791}\u2009manual-review\x1b[39m");
     const result = (await gate.runToolCall("deploy prod")) as {
       block?: boolean;
       reason?: string;
@@ -136,12 +136,12 @@ describe("--safe flag", () => {
   it("toggles with /safe mid-session", async () => {
     const gate = startGate(false);
 
-    // Off -> on: the authorizer stops answering, the indicator disappears
+    // Off -> on: the authorizer stops answering, the indicator flips to manual
     await gate.runCommand("safe");
     let result = (await gate.runToolCall("deploy prod")) as { block?: boolean };
     expect(gate.authorizerCalls()).toBe(0);
     expect(result.block).toBe(true);
-    expect(gate.status()).toBeUndefined();
+    expect(gate.status()).toBe("\x1b[90m\u{f0791}\u2009manual-review\x1b[39m");
 
     // On -> off: the authorizer answers again, the indicator is back
     await gate.runCommand("safe");
