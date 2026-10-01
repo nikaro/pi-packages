@@ -53,7 +53,8 @@ export default function (pi: ExtensionAPI) {
   const localBash = createBashToolDefinition(localCwd, { shellPath: userShellPath });
 
   let sandboxInitialized = false;
-  // /sandbox override; undefined follows sandbox.json's `enabled`. Reset on
+  // /sandbox:enable and /sandbox:disable override this; undefined follows
+  // sandbox.json's `enabled`. Reset on
   // session start and shutdown, so a toggle never outlives its session.
   let userEnabled: boolean | undefined;
 
@@ -79,7 +80,7 @@ export default function (pi: ExtensionAPI) {
   async function enableSandbox(ctx: ExtensionContext, setProxyEnvironment: boolean): Promise<void> {
     const config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
     try {
-      // Re-enabling after /sandbox off reuses the live manager; only the
+      // Re-enabling after /sandbox:disable reuses the live manager; only the
       // first enable (or a retry after failed init) pays for setup.
       if (!sandboxInitialized) {
         await initializeSandbox(sandboxManager, config);
@@ -101,17 +102,20 @@ export default function (pi: ExtensionAPI) {
     }
   }
 
-  pi.registerCommand("sandbox", {
-    description: "Toggle OS-level sandboxing for bash commands",
+  pi.registerCommand("sandbox:enable", {
+    description: "Enable OS-level sandboxing for bash commands",
     handler: async (_args, ctx) => {
-      if (isActive(loadConfig(ctx.cwd, ctx.isProjectTrusted()))) {
-        userEnabled = false;
-        // The manager stays initialized, so re-enabling is instant
-        updateStatus(ctx, false);
-        ctx.ui.notify("Sandbox off — bash runs unsandboxed", "warning");
-      } else {
-        await enableSandbox(ctx, true);
-      }
+      await enableSandbox(ctx, true);
+    },
+  });
+
+  pi.registerCommand("sandbox:disable", {
+    description: "Disable OS-level sandboxing for bash commands; bash runs unconfined",
+    handler: async (_args, ctx) => {
+      // The manager stays initialized, so re-enabling is instant
+      userEnabled = false;
+      updateStatus(ctx, false);
+      ctx.ui.notify("Sandbox off — bash runs unsandboxed", "warning");
     },
   });
 
@@ -126,7 +130,7 @@ export default function (pi: ExtensionAPI) {
           if (active) {
             throw new Error(
               "Sandbox initialization failed. Bash is unavailable. " +
-                "Run /sandbox to enable it, or set enabled: false in sandbox.json to use unconfined bash.",
+                "Run /sandbox:enable to enable it, or set enabled: false in sandbox.json to use unconfined bash.",
             );
           }
           return localBash.execute(id, params, signal, onUpdate, ctx);
