@@ -16,10 +16,10 @@ Replaces `@gotgenes/pi-permission-system` with a much simpler implementation.
 - When nobody in the chain decides, you are asked in a dialog (allow / deny /
   deny with reason); your reason is passed on to the model
 - The status bar shows who answers asks: the armed authorizers (e.g.
-  `auto-review`), or `manual-review` while safe mode is on
-- Always active. Pass `--safe` (or toggle `/safe` mid-session) to skip the
-  authorizer chain: rules still allow and deny as usual, and every `ask` goes
-  straight to you. The toggle resets when a new session starts
+  `auto-review`), or `manual-review` while manual review is on
+- Always active. `/review:manual` skips the authorizer chain: rules still allow
+  and deny as usual, and every `ask` goes straight to you; `/review:auto` hands
+  asks to the chain again. The mode resets when a new session starts
 
 ## Install
 

@@ -28,7 +28,7 @@ interface Harness {
  * the ready event, as a companion extension would. The authorizer always
  * answers allow and counts its calls.
  */
-function startGate(safeFlag: boolean): Harness {
+function startGate(): Harness {
   writeFileSync(
     GLOBAL_CONFIG,
     JSON.stringify({
@@ -42,14 +42,12 @@ function startGate(safeFlag: boolean): Harness {
   const statuses = new Map<string, string | undefined>();
   let calls = 0;
   const pi = {
-    registerFlag: (_name: string, _options: unknown) => {},
     registerCommand: (
       name: string,
       options: { handler: (args: string, ctx: unknown) => Promise<void> },
     ) => {
       commands.set(name, options.handler);
     },
-    getFlag: (name: string) => (name === "safe" ? safeFlag : undefined),
     on: (event: string, handler: (event: unknown, ctx: unknown) => unknown) => {
       handlers.set(event, handler);
     },
@@ -69,7 +67,7 @@ function startGate(safeFlag: boolean): Harness {
   permissionGate(pi as unknown as ExtensionAPI);
 
   const ctx = {
-    cwd: mkdtempSync(join(tmpdir(), "pi-gate-safe-proj-")),
+    cwd: mkdtempSync(join(tmpdir(), "pi-gate-review-proj-")),
     isProjectTrusted: () => false,
     hasUI: true,
     sessionManager: { getSessionId: () => "test-session" },
@@ -86,8 +84,10 @@ function startGate(safeFlag: boolean): Harness {
   if (!sessionStart || !toolCall) throw new Error("gate did not register its handlers");
   sessionStart(undefined, ctx);
 
-  const safeCommand = commands.get("safe");
-  if (!safeCommand) throw new Error("gate did not register the /safe command");
+  const manualCommand = commands.get("review:manual");
+  const autoCommand = commands.get("review:auto");
+  if (!manualCommand || !autoCommand)
+    throw new Error("gate did not register the /review:manual and /review:auto commands");
 
   return {
     runToolCall: (command: string) =>
@@ -105,9 +105,9 @@ afterAll(() => {
   rmSync(GLOBAL_CONFIG, { force: true });
 });
 
-describe("--safe flag", () => {
+describe("review mode", () => {
   it("shows the armed authorizer in the status bar and answers asks", async () => {
-    const gate = startGate(false);
+    const gate = startGate();
     expect(gate.status()).toBe("\u{f0791}\u2009auto-review");
     const result = await gate.runToolCall("deploy prod");
     expect(result).toEqual({});
@@ -115,7 +115,8 @@ describe("--safe flag", () => {
   });
 
   it("shows a greyed manual-review and skips the chain when on", async () => {
-    const gate = startGate(true);
+    const gate = startGate();
+    await gate.runCommand("review:manual");
     expect(gate.status()).toBe("\x1b[90m\u{f0791}\u2009manual-review\x1b[39m");
     const result = (await gate.runToolCall("deploy prod")) as {
       block?: boolean;
@@ -127,24 +128,25 @@ describe("--safe flag", () => {
   });
 
   it("still lets allow rules pass when on", async () => {
-    const gate = startGate(true);
+    const gate = startGate();
+    await gate.runCommand("review:manual");
     const result = await gate.runToolCall("git status");
     expect(result).toEqual({});
     expect(gate.authorizerCalls()).toBe(0);
   });
 
-  it("toggles with /safe mid-session", async () => {
-    const gate = startGate(false);
+  it("switches back to the authorizer chain with /review:auto", async () => {
+    const gate = startGate();
+    await gate.runCommand("review:manual");
 
-    // Off -> on: the authorizer stops answering, the indicator flips to manual
-    await gate.runCommand("safe");
+    // Manual: the authorizer stops answering, the indicator flips to manual
     let result = (await gate.runToolCall("deploy prod")) as { block?: boolean };
     expect(gate.authorizerCalls()).toBe(0);
     expect(result.block).toBe(true);
     expect(gate.status()).toBe("\x1b[90m\u{f0791}\u2009manual-review\x1b[39m");
 
-    // On -> off: the authorizer answers again, the indicator is back
-    await gate.runCommand("safe");
+    // /review:auto: the authorizer answers again, the indicator is back
+    await gate.runCommand("review:auto");
     result = (await gate.runToolCall("deploy prod")) as { block?: boolean };
     expect(gate.authorizerCalls()).toBe(1);
     expect(result).toEqual({});

@@ -154,25 +154,19 @@ function resolveWithCatchAll(
  * tool call against them.
  */
 export default function permissionGateExtension(pi: ExtensionAPI): void {
-  pi.registerFlag("safe", {
-    description: "Skip the authorizer chain; every ask goes straight to you",
-    type: "boolean",
-    default: false,
-  });
-
   let config: ResolvedConfig = { authorizerChain: [], surfaces: new Map() };
   let authorizers = new Map<string, Authorizer>();
   let _sessionCtx: ExtensionContext | undefined;
   let _readyEvent: PermissionGateReadyEvent | undefined;
-  // Set from --safe at session start; /safe toggles it mid-session. Rules
-  // still decide allow/deny as usual, but authorizers are skipped so every
-  // ask reaches the user directly.
-  let safeMode = false;
+  // Toggled mid-session by /review:manual and /review:auto. Rules still
+  // decide allow/deny as usual, but authorizers are skipped so every ask
+  // reaches the user directly. Resets when a new session starts.
+  let manualReview = false;
 
   /**
    * Keep the status bar showing who answers asks: the registered authorizers
-   * (e.g. "auto-review"), or "manual-review" while safe mode puts every ask
-   * in the user's hands. Only hidden when nothing watches at all, so the
+   * (e.g. "auto-review"), or "manual-review" while manual review puts every
+   * ask in the user's hands. Only hidden when nothing watches at all, so the
    * indicator doubles as a "who is watching" readout. Best effort only: a UI
    * problem must never affect the gate.
    */
@@ -180,28 +174,35 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     const ctx = _sessionCtx;
     if (!ctx?.hasUI) return;
     try {
-      const label = safeMode ? "manual-review" : [...authorizers.keys()].join(", ");
+      const label = manualReview ? "manual-review" : [...authorizers.keys()].join(", ");
       if (!label) {
         ctx.ui.setStatus(STATUS_KEY, undefined);
         return;
       }
       const text = `${STATUS_ICON}\u2009${label}`;
-      ctx.ui.setStatus(STATUS_KEY, safeMode ? `${STATUS_DIM}${text}${STATUS_RESET}` : text);
+      ctx.ui.setStatus(STATUS_KEY, manualReview ? `${STATUS_DIM}${text}${STATUS_RESET}` : text);
     } catch {
       // best effort only
     }
   }
 
-  pi.registerCommand("safe", {
-    description: "Toggle safe mode: skip the authorizer chain so every ask comes to you",
+  pi.registerCommand("review:manual", {
+    description: "Skip the authorizer chain so every ask comes to you",
     handler: async (_args, ctx) => {
-      safeMode = !safeMode;
+      manualReview = true;
       ctx.ui.notify(
-        safeMode
-          ? "Permission gate: safe mode on — authorizer chain skipped, asks go to you"
-          : "Permission gate: safe mode off — authorizer chain active",
-        safeMode ? "warning" : "info",
+        "Permission gate: manual review — authorizer chain skipped, asks go to you",
+        "warning",
       );
+      updateChainStatus();
+    },
+  });
+
+  pi.registerCommand("review:auto", {
+    description: "Hand asks to the authorizer chain again",
+    handler: async (_args, ctx) => {
+      manualReview = false;
+      ctx.ui.notify("Permission gate: auto review — authorizer chain active", "info");
       updateChainStatus();
     },
   });
@@ -210,10 +211,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
     authorizers = new Map();
     _sessionCtx = ctx;
-    safeMode = pi.getFlag("safe") === true;
-    if (safeMode) {
-      ctx.ui.notify("Permission gate: --safe — authorizer chain disabled", "warning");
-    }
+    manualReview = false;
     logger.debug(
       "session_start: loaded config, surfaces=",
       [...config.surfaces.keys()],
@@ -265,7 +263,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     value: string,
     log: AuthorizerLog,
   ): Promise<AuthorizerVerdict | undefined> {
-    if (safeMode) return undefined;
+    if (manualReview) return undefined;
     logger.debug("runChain:", surface, value, "chain=", config.authorizerChain, "registered=", [
       ...authorizers.keys(),
     ]);
