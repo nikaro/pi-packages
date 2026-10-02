@@ -10,6 +10,7 @@ Personal [Pi](https://pi.dev) packages monorepo.
 | [`pi-permission-gate`](packages/pi-permission-gate)               | Checks every tool call against permission rules     |
 | [`pi-permission-auto-review`](packages/pi-permission-auto-review) | Lets a model answer permission questions            |
 | [`pi-caffeinate`](packages/pi-caffeinate)                         | Keeps the computer awake while the agent is running |
+| [`pi-auto-name`](packages/pi-auto-name)                           | Names the session after the first submitted prompt  |
 
 The repository root is itself a pi package: one install loads the extensions of
 every package under `packages/`, plus the [`subagent` skill](skills/subagent)
