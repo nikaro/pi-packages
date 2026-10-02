@@ -7,3 +7,6 @@ allowBuilds:
   esbuild: true
   protobufjs: true
   tree-sitter-bash: true
+
+minimumReleaseAgeExclude:
+  - '@types/node@26.6.4'
