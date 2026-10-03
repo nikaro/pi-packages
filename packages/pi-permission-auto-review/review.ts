@@ -46,7 +46,7 @@ export function notifyReviewNotice(
   if (notice.reason) parts.push(notice.reason);
   const level = notice.outcome === "deny" ? "warning" : "info";
   try {
-    ctx.ui.notify(`pi-permission-auto-review: ${parts.join(" · ")}`, level);
+    ctx.ui.notify(`auto-review: ${parts.join(" · ")}`, level);
   } catch {
     // best effort only
   }
