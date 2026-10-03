@@ -33,16 +33,12 @@ export function notifyReviewNotice(
   notice: {
     outcome: "allow" | "deny" | "defer";
     surface: string;
-    target?: string;
     reason?: string;
     risk?: "low" | "medium" | "high" | "critical";
   },
 ): void {
   if (!ctx?.hasUI) return;
-  const parts: string[] = [];
-  if (notice.target)
-    parts.push(notice.target.length > 30 ? `${notice.target.slice(0, 29)}…` : notice.target);
-  parts.push(notice.outcome);
+  const parts: string[] = [notice.outcome];
   if (notice.reason) parts.push(notice.reason);
   const level = notice.outcome === "deny" ? "warning" : "info";
   try {
@@ -450,7 +446,6 @@ export async function doAuthorize(
   notifyReviewNotice(ctx, {
     outcome: result.verdict.kind,
     surface,
-    target: value,
     reason,
     risk: result.risk,
   });

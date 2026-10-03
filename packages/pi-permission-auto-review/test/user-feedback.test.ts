@@ -27,11 +27,9 @@ describe("notifyReviewNotice", () => {
     notifyReviewNotice(fakeCtx(ui), {
       outcome: "allow",
       surface: "bash",
-      target: "ls -la",
       reason: "safe command",
     });
     expect(ui.notifyCalls).toHaveLength(1);
-    expect(ui.notifyCalls[0].message).toContain("ls -la");
     expect(ui.notifyCalls[0].message).toContain("allow");
     expect(ui.notifyCalls[0].message).toContain("safe command");
     expect(ui.notifyCalls[0].level).toBe("info");
