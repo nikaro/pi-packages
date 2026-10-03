@@ -77,7 +77,11 @@ type Verdict = {
 type CompleteFn = (
   model: Model<Api>,
   context: Context,
-  options?: { signal?: AbortSignal; maxTokens?: number },
+  options?: {
+    signal?: AbortSignal;
+    maxTokens?: number;
+    reasoning?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+  },
 ) => Promise<AssistantMessage>;
 
 type ReviewResult = {
@@ -247,6 +251,7 @@ export async function reviewWithModel(
     let reply = await completeFn(model, context, {
       signal: controller.signal,
       maxTokens: MAX_TOKENS,
+      reasoning: "off",
     });
     let text = getText(reply);
     let parsed = parseVerdictResult(text);
@@ -265,6 +270,7 @@ export async function reviewWithModel(
       reply = await completeFn(model, context, {
         signal: controller.signal,
         maxTokens: MAX_TOKENS,
+        reasoning: "off",
       });
       text = getText(reply);
       parsed = parseVerdictResult(text);

@@ -235,6 +235,16 @@ describe("reviewWithModel", () => {
     expect(result.latencyMs).toBeGreaterThanOrEqual(0);
   });
 
+  it("passes reasoning: off to the model", async () => {
+    let receivedOptions: { reasoning?: string } | undefined;
+    const completeFn = async (_model: unknown, _ctx: unknown, options?: { reasoning?: string }) => {
+      receivedOptions = options;
+      return fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"safe"}');
+    };
+    await reviewWithModel(fakeModel(), "bash", "ls", "/", "", completeFn);
+    expect(receivedOptions?.reasoning).toBe("off");
+  });
+
   it("returns deny when the model says deny", async () => {
     const completeFn = async () =>
       fakeAssistantMessage('{"outcome":"deny","risk":"high","rationale":"dangerous"}');
