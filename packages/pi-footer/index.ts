@@ -34,7 +34,7 @@ export function registerFooter(pi: ExtensionAPI): void {
         render(width: number): string[] {
           try {
             const colorize = (token: ThemeColor, s: string) => theme.fg(token, s);
-            const model = ctx.model?.id || "no-model";
+            const model = ctx.model?.name || "no-model";
             const branch = footerData.getGitBranch();
             const directory = process.cwd().split("/").pop() || process.cwd();
             const gitStatus = getGitStatus();
