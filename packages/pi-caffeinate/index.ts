@@ -3,26 +3,13 @@
  *
  * Starts a sleep inhibitor (caffeinate on macOS, systemd-inhibit or
  * caffeinate on Linux) when an agent run starts, and stops it when the
- * last run ends. Shows the state in the status bar.
+ * last run ends.
  */
 import type { ChildProcess } from "node:child_process";
 import process from "node:process";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { startInhibitorProcess, stopInhibitorProcess } from "./inhibitor-process.ts";
-import {
-  currentMode,
-  formatMode,
-  getInhibitorCommand,
-  type InhibitorCommand,
-} from "./inhibitors.ts";
-
-const STATUS_KEY = "caffeinate";
-
-// nf-fa-coffee (U+F0F4); kept as one constant so a missing-glyph font is a one-line swap
-const STATUS_ICON = "\uf0f4";
-// Coffee brown (xterm 256 color 130): warm and low-key, unlike an alarm red.
-const STATUS_COLOR = "\x1b[38;5;130m";
-const STATUS_RESET = "\x1b[39m";
+import { currentMode, getInhibitorCommand, type InhibitorCommand } from "./inhibitors.ts";
 
 export default function caffeinate(pi: ExtensionAPI) {
   // Generation counters: sessionGen rises on every session start, and each
@@ -43,17 +30,6 @@ export default function caffeinate(pi: ExtensionAPI) {
     sessionCtx?.ui.notify(message, "warning");
   }
 
-  function updateStatus() {
-    // Thin space (U+2009) between icon and text: the footer collapses runs of
-    // regular spaces, so it is the only way to widen the gap past one space.
-    sessionCtx?.ui.setStatus(
-      STATUS_KEY,
-      child
-        ? `${STATUS_COLOR}${STATUS_ICON}\u2009 ${formatMode(currentMode())}${STATUS_RESET}`
-        : undefined,
-    );
-  }
-
   function start() {
     if (child) return;
     warned = undefined;
@@ -67,7 +43,6 @@ export default function caffeinate(pi: ExtensionAPI) {
       child = undefined;
       command = undefined;
       warnOnce(`pi-caffeinate: ${message}`);
-      updateStatus();
     };
     try {
       child = startInhibitorProcess(
@@ -80,7 +55,6 @@ export default function caffeinate(pi: ExtensionAPI) {
       command = undefined;
       warnOnce(`pi-caffeinate: ${error instanceof Error ? error.message : String(error)}`);
     }
-    updateStatus();
   }
 
   function stop() {
@@ -88,7 +62,6 @@ export default function caffeinate(pi: ExtensionAPI) {
     stopInhibitorProcess(child);
     child = undefined;
     command = undefined;
-    updateStatus();
   }
 
   pi.on("session_start", (_event, ctx) => {
@@ -117,7 +90,6 @@ export default function caffeinate(pi: ExtensionAPI) {
   pi.on("session_shutdown", async () => {
     activeRuns = 0;
     stop();
-    sessionCtx?.ui.setStatus(STATUS_KEY, undefined);
     sessionCtx = undefined;
   });
 }

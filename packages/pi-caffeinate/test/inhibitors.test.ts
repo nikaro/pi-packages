@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { caffeinateArgs, currentMode, formatMode, getInhibitorCommand } from "../inhibitors.ts";
+import { caffeinateArgs, currentMode, getInhibitorCommand } from "../inhibitors.ts";
 
 describe("mode", () => {
   it("defaults to display and follows PI_CAFFEINATE_MODE", () => {
@@ -17,13 +17,6 @@ describe("caffeinate flags", () => {
   it("uses correct flags per mode", () => {
     expect(caffeinateArgs("display")).toEqual(["-dimsu"]);
     expect(caffeinateArgs("sleep")).toEqual(["-ims"]);
-  });
-});
-
-describe("formatMode", () => {
-  it("labels modes correctly", () => {
-    expect(formatMode("display")).toBe("display-awake");
-    expect(formatMode("sleep")).toBe("system-awake");
   });
 });
 

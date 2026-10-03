@@ -12,7 +12,6 @@ lets it sleep again when the run ends.
 - Windows: PowerShell `SetThreadExecutionState`
 - A watcher script kills the inhibitor if the pi process dies, so even a
   force-killed pi cannot leave the machine awake forever.
-- Shows a coffee-cup (`U+F0F4`) status-line entry in coffee brown while active.
 
 ## Mode
 

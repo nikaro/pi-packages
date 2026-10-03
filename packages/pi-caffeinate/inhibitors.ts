@@ -87,8 +87,3 @@ function resolveCommand(command: string): string | undefined {
   }
   return undefined;
 }
-
-/** Short label for the status bar. */
-export function formatMode(mode: InhibitMode) {
-  return mode === "sleep" ? "system-awake" : "display-awake";
-}
