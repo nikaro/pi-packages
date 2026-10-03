@@ -32,8 +32,14 @@ entries. The format is byte-compatible with
 [pi-observational-memory](https://github.com/elpapi42/pi-observational-memory)
 v3, so sessions that already contain `om.*` entries keep their memory.
 
-`/memory` shows the current ledger — the same view the agent receives at
+`/memory:show` shows the current ledger — the same view the agent receives at
 compaction, with dropped observations removed.
+
+Memory is off by default. `/memory:enable` turns it on for the current session;
+`/memory:disable` turns it off again. The toggle resets on session start, so
+every session starts with memory off. While disabled, no background work runs
+and compaction proceeds without the memory summary — Pi's own compaction can cut
+ledger entries that were not yet folded in.
 
 ## Install
 

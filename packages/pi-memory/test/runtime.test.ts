@@ -3,6 +3,22 @@ import { describe, expect, it, vi } from "vitest";
 import { Runtime } from "../src/runtime.ts";
 
 describe("Runtime V3 behavior", () => {
+  it("is disabled by default and controlled by the userEnabled toggle", () => {
+    const runtime = new Runtime();
+
+    expect(runtime.isActive()).toBe(false);
+
+    runtime.userEnabled = true;
+    expect(runtime.isActive()).toBe(true);
+
+    runtime.userEnabled = false;
+    expect(runtime.isActive()).toBe(false);
+
+    // Session start resets the toggle back to the default (disabled)
+    runtime.userEnabled = undefined;
+    expect(runtime.isActive()).toBe(false);
+  });
+
   it("tracks consolidation task state", async () => {
     const runtime = new Runtime();
     let release: (() => void) | undefined;
