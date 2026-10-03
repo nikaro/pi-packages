@@ -9,24 +9,6 @@ import type { Api, AssistantMessage, Context, Model } from "@earendil-works/pi-a
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { AuthorizerLog, AuthorizerVerdict, PromptPermissionDetails } from "./types.ts";
 
-// Eye icon from the Nerd Fonts set; one constant so a font without the
-// glyph needs a one-line swap
-const REVIEW_STATUS_ICON = "\uf06e";
-const STATUS_KEY = "pi-permission-auto-review";
-
-/**
- * Show or clear the "reviewing" indicator in the status bar. Best effort
- * only: a UI problem must never affect the verdict.
- */
-function setReviewStatus(ctx: ExtensionContext | undefined, text: string | undefined): void {
-  if (!ctx?.hasUI) return;
-  try {
-    ctx.ui.setStatus?.(STATUS_KEY, text);
-  } catch {
-    // best effort only
-  }
-}
-
 /** Show the verdict as a notification. */
 export function notifyReviewNotice(
   ctx: ExtensionContext | undefined,
@@ -425,7 +407,6 @@ export async function doAuthorize(
     return { kind: "defer" };
   }
 
-  setReviewStatus(ctx, `${REVIEW_STATUS_ICON}\u2009 reviewing permission`);
   const result = await reviewWithModel(
     model,
     surface,
@@ -434,7 +415,6 @@ export async function doAuthorize(
     resolvedUserContext,
     resolvedCompleteFn,
   );
-  setReviewStatus(ctx, undefined);
 
   const reason =
     result.verdict.kind === "allow"

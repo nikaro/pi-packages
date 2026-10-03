@@ -40,6 +40,10 @@ const STATUS_KEY = "pi-permission-gate";
 // Nerd Font verified seal (md-check_decagram): the armed authorizers are
 // what grants approvals. One-line swap if the font lacks the glyph.
 const STATUS_ICON = "\u{f0791}";
+// Braille spinner frames; the seal swaps for a cycling frame while the
+// authorizer chain is running, so a slow review reads as activity.
+const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+const SPINNER_INTERVAL_MS = 100;
 // Bright black reads as grey: de-emphasizes the manual-mode entry, since
 // nothing is watching over the asks then.
 const STATUS_DIM = "\x1b[90m";
@@ -162,6 +166,12 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
   // decide allow/deny as usual, but authorizers are skipped so every ask
   // reaches the user directly. Resets when a new session starts.
   let manualReview = false;
+  // In-flight chain runs. The first run starts the spinner timer, the last
+  // one to finish stops it; the count keeps parallel asks from clobbering
+  // each other's indicator.
+  let reviewing = 0;
+  let spinnerFrame = 0;
+  let spinnerTimer: ReturnType<typeof setInterval> | undefined;
 
   /**
    * Keep the status bar showing who answers asks: the registered authorizers
@@ -179,11 +189,42 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
         ctx.ui.setStatus(STATUS_KEY, undefined);
         return;
       }
-      const text = `${STATUS_ICON}\u2009${label}`;
+      const icon = reviewing > 0 ? SPINNER_FRAMES[spinnerFrame] : STATUS_ICON;
+      const text = `${icon}\u2009${label}`;
       ctx.ui.setStatus(STATUS_KEY, manualReview ? `${STATUS_DIM}${text}${STATUS_RESET}` : text);
     } catch {
       // best effort only
     }
+  }
+
+  /** Stop the spinner timer and forget in-flight runs; used on session boundaries. */
+  function resetSpinner(): void {
+    reviewing = 0;
+    if (spinnerTimer) {
+      clearInterval(spinnerTimer);
+      spinnerTimer = undefined;
+    }
+  }
+
+  /** Count one more running chain and start cycling the status icon on the first. */
+  function startSpinner(): void {
+    reviewing += 1;
+    if (reviewing > 1) return;
+    spinnerFrame = 0;
+    updateChainStatus();
+    spinnerTimer = setInterval(() => {
+      spinnerFrame = (spinnerFrame + 1) % SPINNER_FRAMES.length;
+      updateChainStatus();
+    }, SPINNER_INTERVAL_MS);
+  }
+
+  /** Count one fewer running chain and restore the static seal after the last. */
+  function stopSpinner(): void {
+    if (reviewing > 0) reviewing -= 1;
+    if (reviewing > 0 || !spinnerTimer) return;
+    clearInterval(spinnerTimer);
+    spinnerTimer = undefined;
+    updateChainStatus();
   }
 
   pi.registerCommand("review:manual", {
@@ -212,6 +253,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     authorizers = new Map();
     _sessionCtx = ctx;
     manualReview = false;
+    resetSpinner();
     logger.debug(
       "session_start: loaded config, surfaces=",
       [...config.surfaces.keys()],
@@ -241,6 +283,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
 
   pi.on("session_shutdown", () => {
     logger.debug("session_shutdown");
+    resetSpinner();
     try {
       _sessionCtx?.ui.setStatus(STATUS_KEY, undefined);
     } catch {
@@ -267,28 +310,33 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     logger.debug("runChain:", surface, value, "chain=", config.authorizerChain, "registered=", [
       ...authorizers.keys(),
     ]);
-    for (const name of config.authorizerChain) {
-      const authorizer = authorizers.get(name);
-      if (!authorizer) {
-        logger.debug("runChain: authorizer not found:", name);
-        continue;
-      }
-      try {
-        logger.debug("runChain: calling authorizer:", name);
-        const verdict = await authorizer({ surface, value }, log);
-        logger.debug("runChain: authorizer", name, "returned", verdict.kind);
-        if (verdict.kind !== "defer") {
-          return verdict;
+    startSpinner();
+    try {
+      for (const name of config.authorizerChain) {
+        const authorizer = authorizers.get(name);
+        if (!authorizer) {
+          logger.debug("runChain: authorizer not found:", name);
+          continue;
         }
-      } catch (err) {
-        logger.debug(
-          "runChain: authorizer",
-          name,
-          "threw:",
-          err instanceof Error ? err.message : String(err),
-        );
-        // skip broken authorizers
+        try {
+          logger.debug("runChain: calling authorizer:", name);
+          const verdict = await authorizer({ surface, value }, log);
+          logger.debug("runChain: authorizer", name, "returned", verdict.kind);
+          if (verdict.kind !== "defer") {
+            return verdict;
+          }
+        } catch (err) {
+          logger.debug(
+            "runChain: authorizer",
+            name,
+            "threw:",
+            err instanceof Error ? err.message : String(err),
+          );
+          // skip broken authorizers
+        }
       }
+    } finally {
+      stopSpinner();
     }
     return undefined;
   }

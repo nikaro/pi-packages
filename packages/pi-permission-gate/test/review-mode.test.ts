@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import permissionGate from "../index.ts";
 import { PERMISSION_GATE_READY } from "../types.ts";
@@ -23,12 +23,21 @@ interface Harness {
   authorizerCalls: () => number;
 }
 
+type AuthorizerAnswer = { kind: "allow" } | { kind: "deny" } | { kind: "defer" };
+
 /**
  * Load the gate through a stub ExtensionAPI with an authorizer registered on
- * the ready event, as a companion extension would. The authorizer always
- * answers allow and counts its calls.
+ * the ready event, as a companion extension would. The default authorizer
+ * always answers allow and counts its calls.
  */
-function startGate(): Harness {
+function startGate(authorizerFn?: () => AuthorizerAnswer | Promise<AuthorizerAnswer>): Harness {
+  let calls = 0;
+  const authorizer =
+    authorizerFn ??
+    (() => {
+      calls++;
+      return { kind: "allow" };
+    });
   writeFileSync(
     GLOBAL_CONFIG,
     JSON.stringify({
@@ -40,7 +49,6 @@ function startGate(): Harness {
   const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
   const commands = new Map<string, (args: string, ctx: unknown) => Promise<void>>();
   const statuses = new Map<string, string | undefined>();
-  let calls = 0;
   const pi = {
     registerCommand: (
       name: string,
@@ -57,10 +65,7 @@ function startGate(): Harness {
         const ready = payload as {
           registerAuthorizer: (name: string, authorizer: unknown) => void;
         };
-        ready.registerAuthorizer("auto-review", () => {
-          calls++;
-          return { kind: "allow" };
-        });
+        ready.registerAuthorizer("auto-review", authorizer);
       },
     },
   };
@@ -133,6 +138,32 @@ describe("review mode", () => {
     const result = await gate.runToolCall("git status");
     expect(result).toEqual({});
     expect(gate.authorizerCalls()).toBe(0);
+  });
+
+  it("replaces the seal with a cycling spinner while the chain runs", async () => {
+    vi.useFakeTimers();
+    try {
+      let release!: (answer: AuthorizerAnswer) => void;
+      const gate = startGate(
+        () =>
+          new Promise<AuthorizerAnswer>((resolve) => {
+            release = resolve;
+          }),
+      );
+      const pending = gate.runToolCall("deploy prod");
+      // Let the chain reach the authorizer: the spinner starts there
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+
+      expect(gate.status()).toBe("⠋\u2009auto-review");
+      await vi.advanceTimersByTimeAsync(100);
+      expect(gate.status()).toBe("⠙\u2009auto-review");
+
+      release({ kind: "allow" });
+      await pending;
+      expect(gate.status()).toBe("\u{f0791}\u2009auto-review");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("switches back to the authorizer chain with /review:auto", async () => {
