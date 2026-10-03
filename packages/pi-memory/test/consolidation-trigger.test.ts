@@ -47,6 +47,7 @@ function setup(args: {
   observationsPoolMaxTokens?: number;
   observationsPoolTargetTokens?: number;
   consolidationInFlight?: boolean;
+  isActive?: boolean;
   appendEntryReturnsId?: boolean;
   sessionId?: string;
   hasUI?: boolean;
@@ -88,6 +89,7 @@ function setup(args: {
       agentMaxTokens: 32000,
     },
     consolidationInFlight: args.consolidationInFlight ?? false,
+    isActive: () => args.isActive ?? true,
     consolidationPhase: undefined as "observer" | "reflector" | "dropper" | undefined,
     lastObserverError: undefined as string | undefined,
     lastReflectorError: undefined as string | undefined,
@@ -188,6 +190,27 @@ describe("V3 consolidation trigger", () => {
     locked.fireTurnEnd();
 
     expect(locked.runtime.launchConsolidationTask).not.toHaveBeenCalled();
+  });
+
+  it("does not launch when memory is disabled", () => {
+    const entries = [textCustomMessage("raw-1", "aaaaaaaa")];
+    const { fireAgentStart, runtime } = setup({ entries, isActive: false });
+
+    fireAgentStart();
+
+    expect(runtime.launchConsolidationTask).not.toHaveBeenCalled();
+  });
+
+  it("stops an in-flight run before the observer when disabled mid-run", async () => {
+    const entries = [textCustomMessage("raw-1", "aaaaaaaa")];
+    const { fire, runLaunchedWork, runtime } = setup({ entries });
+
+    fire();
+    // /memory:disable lands while the consolidation run is in flight
+    runtime.isActive = () => false;
+    await runLaunchedWork();
+
+    expect(mockAgents.runObserver).not.toHaveBeenCalled();
   });
 
   it("launches from agent_start when work is due", () => {

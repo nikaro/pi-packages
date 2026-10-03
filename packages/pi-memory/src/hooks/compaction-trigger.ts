@@ -6,6 +6,7 @@ export function registerCompactionTrigger(pi: ExtensionAPI, runtime: Runtime): v
   // Pi emits agent_settled only after retries, automatic compaction, and queued
   // continuation have finished, so retry policy stays owned by Pi.
   pi.on("agent_settled", (_event, ctx) => {
+    if (!runtime.isActive()) return;
     if (runtime.compactInFlight) return;
 
     const entries = ctx.sessionManager?.getBranch?.() as Entry[] | undefined;
@@ -28,6 +29,10 @@ export function registerCompactionTrigger(pi: ExtensionAPI, runtime: Runtime): v
     runtime.compactInFlight = true;
     setTimeout(() => {
       try {
+        if (!runtime.isActive()) {
+          runtime.compactInFlight = false;
+          return;
+        }
         if (!ctx.isIdle()) {
           runtime.compactInFlight = false;
           if (hasUI)

@@ -11,6 +11,9 @@ export function registerCompactionHook(pi: ExtensionAPI, runtime: Runtime): void
   pi.on(
     "session_before_compact",
     async (event: SessionBeforeCompactEvent, ctx: ExtensionContext) => {
+      // While disabled, stay silent: Pi writes its own compaction summary and
+      // memory ledger entries are not folded in (accepted data-loss risk).
+      if (!runtime.isActive()) return;
       if (runtime.compactHookInFlight) {
         if (ctx.hasUI) {
           ctx.ui.notify(

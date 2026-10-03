@@ -12,6 +12,7 @@ function captureHandler(
   args: {
     compactAfterTokens?: number;
     compactInFlight?: boolean;
+    isActive?: boolean;
   } = {},
 ) {
   let handler: ((event: unknown, ctx: unknown) => void) | undefined;
@@ -26,6 +27,7 @@ function captureHandler(
       compactAfterTokens: args.compactAfterTokens ?? 3,
     },
     compactInFlight: args.compactInFlight ?? false,
+    isActive: () => args.isActive ?? true,
   };
   registerCompactionTrigger(pi as any, runtime as any);
   if (!handler) throw new Error("agent_settled handler was not registered");
@@ -97,6 +99,31 @@ describe("V3 compaction trigger", () => {
     await vi.runAllTimersAsync();
 
     expect(ctx.sessionManager.getBranch).not.toHaveBeenCalled();
+    expect(ctx.compact).not.toHaveBeenCalled();
+  });
+
+  it("does not compact when memory is disabled", async () => {
+    const { handler, runtime } = captureHandler({ compactAfterTokens: 3, isActive: false });
+    const ctx = fakeCtx([dueBranch]);
+
+    handler(agentSettled(), ctx);
+    await vi.runAllTimersAsync();
+
+    expect(runtime.compactInFlight).toBe(false);
+    expect(ctx.compact).not.toHaveBeenCalled();
+  });
+
+  it("cancels deferred compaction when memory is disabled before the deferred callback runs", async () => {
+    const { handler, runtime } = captureHandler({ compactAfterTokens: 3 });
+    const ctx = fakeCtx([dueBranch]);
+
+    handler(agentSettled(), ctx);
+    expect(runtime.compactInFlight).toBe(true);
+    // /memory:disable lands while the deferred compaction is still pending
+    runtime.isActive = () => false;
+    await vi.runAllTimersAsync();
+
+    expect(runtime.compactInFlight).toBe(false);
     expect(ctx.compact).not.toHaveBeenCalled();
   });
 

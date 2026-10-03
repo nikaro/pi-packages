@@ -20,6 +20,8 @@ interface LaunchCtx {
  */
 export class Runtime {
   config: Config = { ...DEFAULTS };
+  /** Session-scoped /memory:enable or /memory:disable override; undefined means enabled (the default). */
+  userEnabled: boolean | undefined = undefined;
   consolidationInFlight = false;
   consolidationPromise: Promise<void> | null = null;
   consolidationPhase: ConsolidationPhase | undefined;
@@ -36,6 +38,11 @@ export class Runtime {
         tokensAtEmpty: number;
       }
     | undefined;
+
+  /** Whether memory work is active: the /memory:disable toggle wins, otherwise memory is on. */
+  isActive(): boolean {
+    return this.userEnabled ?? true;
+  }
 
   launchConsolidationTask(ctx: LaunchCtx, work: () => Promise<void>): Promise<void> {
     this.consolidationInFlight = true;

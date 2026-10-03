@@ -171,6 +171,7 @@ function sessionIdentity(ctx: ConsolidationCtx): string | undefined {
 }
 
 function maybeLaunchConsolidation(pi: ExtensionAPI, runtime: Runtime, ctx: ConsolidationCtx): void {
+  if (!runtime.isActive()) return;
   if (runtime.consolidationInFlight) return;
 
   const entries = ctx.sessionManager.getBranch() as Entry[];
@@ -197,6 +198,9 @@ export async function runConsolidationPipeline(
 ): Promise<void> {
   const resolveModel = makeModelResolver(ctx);
 
+  // Each stage re-checks the toggle so /memory:disable stops an in-flight
+  // run at the next stage boundary instead of running to completion.
+  if (!runtime.isActive()) return;
   runtime.consolidationPhase = "observer";
   try {
     const observerOutcome = await runObserverStage(pi, runtime, ctx, resolveModel);
@@ -206,6 +210,7 @@ export async function runConsolidationPipeline(
     return;
   }
 
+  if (!runtime.isActive()) return;
   runtime.consolidationPhase = "reflector";
   let reflectorResult: ReflectorStageResult;
   try {
@@ -216,6 +221,7 @@ export async function runConsolidationPipeline(
     return;
   }
 
+  if (!runtime.isActive()) return;
   runtime.consolidationPhase = "dropper";
   try {
     await runDropperStage(

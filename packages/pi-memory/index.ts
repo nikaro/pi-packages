@@ -8,7 +8,12 @@ import { Runtime } from "./src/runtime.ts";
 export default function memory(pi: ExtensionAPI) {
   const runtime = new Runtime();
 
-  registerMemoryCommand(pi);
+  // The /memory:enable and /memory:disable toggle never outlives its session.
+  pi.on("session_start", () => {
+    runtime.userEnabled = undefined;
+  });
+
+  registerMemoryCommand(pi, runtime);
   registerConsolidationTrigger(pi, runtime);
   registerCompactionTrigger(pi, runtime);
   registerCompactionHook(pi, runtime);

@@ -19,6 +19,7 @@ function setup(args: {
   entries: TestEntry[];
   observationsPoolMaxTokens?: number;
   compactHookInFlight?: boolean;
+  isActive?: boolean;
 }) {
   let handler: ((event: unknown, ctx: unknown) => Promise<unknown>) | undefined;
   const pi = {
@@ -33,6 +34,7 @@ function setup(args: {
       observationsPoolMaxTokens: args.observationsPoolMaxTokens ?? 20_000,
     },
     compactHookInFlight: args.compactHookInFlight ?? false,
+    isActive: () => args.isActive ?? true,
     observerPromise: new Promise(() => {}),
     resolveModel: vi.fn(() => {
       throw new Error("resolveModel must not be called");
@@ -167,6 +169,23 @@ describe("V3 compaction hook", () => {
       "eeeeeeeeeeee",
       "ffffffffffff",
     ]);
+  });
+
+  it("injects nothing when memory is disabled", async () => {
+    const entries = [
+      textCustomMessage("raw-1", "hello"),
+      observationsRecordedEntry("om-obs-1", {
+        observations: [
+          observation("aaaaaaaaaaaa", { content: "Work started", relevance: "medium" }),
+        ],
+        coversUpToId: "raw-1",
+      }),
+    ];
+    const { run } = setup({ entries, isActive: false });
+
+    const result = await run("raw-1");
+
+    expect(result).toBeUndefined();
   });
 
   it("delegates to native compaction when only old V2 memory exists", async () => {

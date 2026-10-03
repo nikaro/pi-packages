@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { registerMemoryCommand } from "../src/commands/memory.ts";
+import { Runtime } from "../src/runtime.ts";
 import {
   observation,
   observationsDroppedEntry,
@@ -12,13 +13,18 @@ import {
 } from "./fixtures/session.ts";
 
 function setup(entries: TestEntry[]) {
-  let handler: ((args: string, ctx: unknown) => Promise<void>) | undefined;
+  const handlers = new Map<string, (args: string, ctx: unknown) => Promise<void>>();
+  const registeredNames: string[] = [];
   const pi = {
-    registerCommand: vi.fn((name: string, options: { handler: typeof handler }) => {
-      expect(name).toBe("memory");
-      handler = options.handler;
-    }),
+    registerCommand: vi.fn(
+      (name: string, options: { handler: (args: string, ctx: unknown) => Promise<void> }) => {
+        registeredNames.push(name);
+        handlers.set(name, options.handler);
+      },
+    ),
   };
+
+  const runtime = new Runtime();
 
   const notifications: { message: string; type?: string }[] = [];
   const ctx = {
@@ -28,17 +34,19 @@ function setup(entries: TestEntry[]) {
     },
   };
 
-  registerMemoryCommand(pi as never);
+  registerMemoryCommand(pi as never, runtime);
   return {
-    run: () => handler!("", ctx as never),
+    registeredNames,
+    run: (name: string) => handlers.get(name)!("", ctx as never),
+    runtime,
     notifications,
   };
 }
 
 describe("memory command", () => {
-  it("registers as /memory", () => {
-    const { run } = setup([]);
-    expect(run).toBeTypeOf("function");
+  it("registers /memory:show, /memory:disable, and /memory:enable", () => {
+    const { registeredNames } = setup([]);
+    expect(registeredNames).toEqual(["memory:show", "memory:disable", "memory:enable"]);
   });
 
   it("shows reflections and observations", async () => {
@@ -56,7 +64,7 @@ describe("memory command", () => {
       }),
     ]);
 
-    await run();
+    await run("memory:show");
 
     expect(notifications[0]?.type).toBe("info");
     expect(notifications[0]?.message).toContain("## Reflections");
@@ -81,7 +89,7 @@ describe("memory command", () => {
       }),
     ]);
 
-    await run();
+    await run("memory:show");
 
     expect(notifications[0]?.message).toBe("Nothing in memory yet.");
   });
@@ -89,8 +97,27 @@ describe("memory command", () => {
   it("reports an empty ledger", async () => {
     const { run, notifications } = setup([textCustomMessage("raw-1", "hello")]);
 
-    await run();
+    await run("memory:show");
 
     expect(notifications[0]?.message).toBe("Nothing in memory yet.");
+  });
+
+  it("disable turns memory off and notifies the user", async () => {
+    const { run, runtime, notifications } = setup([]);
+
+    await run("memory:disable");
+
+    expect(runtime.userEnabled).toBe(false);
+    expect(notifications[0]).toEqual({ message: "Memory disabled", type: "warning" });
+  });
+
+  it("enable turns memory back on and notifies the user", async () => {
+    const { run, runtime, notifications } = setup([]);
+
+    await run("memory:disable");
+    await run("memory:enable");
+
+    expect(runtime.userEnabled).toBe(true);
+    expect(notifications[1]).toEqual({ message: "Memory enabled", type: "info" });
   });
 });
