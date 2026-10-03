@@ -9,29 +9,8 @@ export function decideWritePolicy(path: string, allowWrite: string[], denyWrite:
   return "allow";
 }
 
-export function extractDomainsFromCommand(command: string): string[] {
-  const urlRegex = /https?:\/\/([a-zA-Z0-9][a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g;
-  const domains = new Set<string>();
-  let match: RegExpExecArray | null;
-  while ((match = urlRegex.exec(command)) !== null) domains.add(match[1]);
-  return [...domains];
-}
-
-export function domainMatchesPattern(domain: string, pattern: string): boolean {
-  if (pattern === "*") return true;
-  if (pattern.startsWith("*.")) {
-    const base = pattern.slice(2);
-    return domain === base || domain.endsWith("." + base);
-  }
-  return domain === pattern;
-}
-
 export function allowsAllDomains(allowedDomains: string[] | undefined): boolean {
   return allowedDomains?.includes("*") ?? false;
-}
-
-export function domainIsAllowed(domain: string, allowedDomains: string[]): boolean {
-  return allowedDomains.some((pattern) => domainMatchesPattern(domain, pattern));
 }
 
 function expandPath(filePath: string): string {

@@ -9,7 +9,8 @@ in pi-mono by Mario Zechner.
 Runs bash inside an OS sandbox (macOS Seatbelt, Linux Bubblewrap) via
 [@anthropic-ai/sandbox-runtime](https://github.com/anthropics/sandbox-runtime)
 (Apache-2.0), and checks every `read`, `write` and `edit` against a list of
-allowed paths and network addresses.
+allowed paths. Network access is enforced by the OS sandbox itself, from
+`allowedDomains` in `sandbox.json`.
 
 Violations are always blocked, never prompted: nothing asks at runtime, and
 nothing can widen the sandbox during a session. To change what is allowed, edit

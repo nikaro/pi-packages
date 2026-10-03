@@ -11,14 +11,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 
 import { type SandboxConfig, loadConfig } from "./config.ts";
-import {
-  allowsAllDomains,
-  canonicalizePath,
-  decideWritePolicy,
-  domainIsAllowed,
-  extractDomainsFromCommand,
-  matchesPattern,
-} from "./policy.ts";
+import { allowsAllDomains, canonicalizePath, decideWritePolicy, matchesPattern } from "./policy.ts";
 import {
   createSandboxedBashOps,
   initializeSandbox,
@@ -170,18 +163,6 @@ export default function (pi: ExtensionAPI) {
     const config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
     if (!isActive(config) || !sandboxInitialized) return;
     if (config.sandboxUserShell !== true) return;
-    for (const domain of extractDomainsFromCommand(event.command)) {
-      if (!domainIsAllowed(domain, config.network?.allowedDomains ?? [])) {
-        return {
-          result: {
-            output: `Blocked: "${domain}" is not in allowedDomains.`,
-            exitCode: 1,
-            cancelled: false,
-            truncated: false,
-          },
-        };
-      }
-    }
     return {
       operations: createSandboxedBashOps(
         sandboxManager,
@@ -194,17 +175,6 @@ export default function (pi: ExtensionAPI) {
   pi.on("tool_call", async (event, ctx) => {
     const config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
     if (!isActive(config)) return;
-
-    if (sandboxInitialized && isToolCallEventType("bash", event)) {
-      for (const domain of extractDomainsFromCommand(event.input.command)) {
-        if (!domainIsAllowed(domain, config.network?.allowedDomains ?? [])) {
-          return {
-            block: true,
-            reason: `Sandbox: network access to "${domain}" is blocked.`,
-          };
-        }
-      }
-    }
 
     if (
       isToolCallEventType("read", event) ||

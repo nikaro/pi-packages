@@ -7,23 +7,15 @@ import {
   allowsAllDomains,
   canonicalizePath,
   decideWritePolicy,
-  domainIsAllowed,
-  extractDomainsFromCommand,
   matchesPattern,
 } from "../src/policy.ts";
 
 describe("policy", () => {
-  it("extracts and deduplicates literal HTTP domains", () => {
-    expect(
-      extractDomainsFromCommand("curl https://api.example.com/a http://api.example.com/b"),
-    ).toEqual(["api.example.com"]);
-  });
-
-  it("matches exact, wildcard, and all-domain policies", () => {
-    expect(domainIsAllowed("github.com", ["github.com"])).toBe(true);
-    expect(domainIsAllowed("api.github.com", ["*.github.com"])).toBe(true);
-    expect(domainIsAllowed("notgithub.com", ["*.github.com"])).toBe(false);
+  it("reports all-domains allowed only for the wildcard pattern", () => {
     expect(allowsAllDomains(["*"])).toBe(true);
+    expect(allowsAllDomains(undefined)).toBe(false);
+    expect(allowsAllDomains([])).toBe(false);
+    expect(allowsAllDomains(["github.com"])).toBe(false);
   });
 
   it("denies, allows, and blocks write paths by policy lists", () => {
@@ -52,29 +44,6 @@ describe("policy", () => {
   it("denies when both allow and deny lists match", () => {
     // Deny rules must always win.
     expect(decideWritePolicy("/tmp/file", ["/tmp"], ["/tmp/file"])).toBe("deny");
-  });
-
-  it("returns empty when no URLs are present", () => {
-    expect(extractDomainsFromCommand("echo hello world")).toEqual([]);
-  });
-
-  it("extracts http domains and deduplicates", () => {
-    expect(extractDomainsFromCommand("curl http://a.example.com http://a.example.com")).toEqual([
-      "a.example.com",
-    ]);
-    expect(extractDomainsFromCommand("curl http://b.example.com/x")).toEqual(["b.example.com"]);
-  });
-
-  it("reports not allowing all domains for undefined or empty lists", () => {
-    expect(allowsAllDomains(undefined)).toBe(false);
-    expect(allowsAllDomains([])).toBe(false);
-    expect(allowsAllDomains(["github.com"])).toBe(false);
-  });
-
-  it("matches the first or last pattern in a multi-domain list", () => {
-    expect(domainIsAllowed("a.com", ["b.com", "a.com"])).toBe(true);
-    expect(domainIsAllowed("b.com", ["b.com", "a.com"])).toBe(true);
-    expect(domainIsAllowed("c.com", ["b.com", "a.com"])).toBe(false);
   });
 
   it("canonicalizes a normal existing path", () => {
