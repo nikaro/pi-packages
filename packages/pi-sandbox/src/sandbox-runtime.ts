@@ -4,7 +4,7 @@ import type { SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
 export type SandboxManagerInstance = typeof import("@anthropic-ai/sandbox-runtime").SandboxManager;
 
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { type BashOperations, getShellConfig } from "@earendil-works/pi-coding-agent";
@@ -74,10 +74,45 @@ export function buildRuntimeConfig(
   };
 }
 
+/**
+ * Ensure the sandbox temporary directory exists and meets security
+ * expectations: a real directory owned by the current user, not
+ * group- or world-writable.
+ *
+ * The upstream `@anthropic-ai/sandbox-runtime` sets `TMPDIR=/tmp/claude` when
+ * filesystem restrictions are active, but never creates the directory.
+ * Tools that validate `TMPDIR` existence (e.g. `flutter test`) fail if the
+ * path is absent. This helper closes the gap.
+ */
+export function ensureSandboxTempDirectory(directory: string): void {
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const stat = lstatSync(directory);
+  if (!stat.isDirectory() || stat.uid !== process.getuid?.()) {
+    throw new Error(
+      `Sandbox temporary path must be a real directory owned by the current user: ${directory}`,
+    );
+  }
+  if ((stat.mode & 0o022) !== 0) {
+    throw new Error(
+      `Sandbox temporary directory must not be writable by other users: ${directory}`,
+    );
+  }
+}
+
 export async function initializeSandbox(
   manager: SandboxManagerInstance,
   config: SandboxConfig,
 ): Promise<void> {
+  // The upstream library reads CLAUDE_CODE_TMPDIR / CLAUDE_TMPDIR / /tmp/claude
+  // at wrap time to decide what TMPDIR the sandbox child receives, but it
+  // never creates that directory.  Mirror its resolution here so we create
+  // the *effective* directory, whether the user customized it or not.
+  const fsDisabled = config.filesystem?.disabled ?? false;
+  if (!fsDisabled && (process.platform === "darwin" || process.platform === "linux")) {
+    const effectiveTmpdir =
+      process.env.CLAUDE_CODE_TMPDIR || process.env.CLAUDE_TMPDIR || "/tmp/claude";
+    ensureSandboxTempDirectory(effectiveTmpdir);
+  }
   await manager.initialize(buildRuntimeConfig(config));
 }
 

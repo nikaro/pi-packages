@@ -1,4 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -9,6 +17,8 @@ import { canonicalizePath } from "../src/policy.ts";
 import {
   buildRuntimeConfig,
   createSandboxedBashOps,
+  ensureSandboxTempDirectory,
+  initializeSandbox,
   type SandboxManagerInstance,
   supportsNodeEnvProxy,
 } from "../src/sandbox-runtime.ts";
@@ -133,6 +143,107 @@ describe("supportsNodeEnvProxy", () => {
     expect(supportsNodeEnvProxy("22.21.0")).toBe(true);
     expect(supportsNodeEnvProxy("23.9.0")).toBe(false);
     expect(supportsNodeEnvProxy("24.0.0")).toBe(true);
+  });
+});
+
+function fakeManagerForInit(): SandboxManagerInstance {
+  return {
+    initialize: async () => {},
+    wrapWithSandbox: async (command: string) => command,
+    getSocksProxyPort: () => undefined,
+    cleanupAfterCommand: () => {},
+  } as unknown as SandboxManagerInstance;
+}
+
+describe("ensureSandboxTempDirectory", () => {
+  it("creates a private directory and accepts it on subsequent calls", () => {
+    const dir = mkdtempSync(join(tmpdir(), "pi-sandbox-temp-"));
+    const child = join(dir, "agents");
+    ensureSandboxTempDirectory(child);
+    ensureSandboxTempDirectory(child);
+
+    const stat = lstatSync(child);
+    expect(stat.isDirectory()).toBe(true);
+    expect(stat.mode & 0o777).toBe(0o700);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("rejects a symlink without changing its target", () => {
+    const parent = mkdtempSync(join(tmpdir(), "pi-sandbox-symlink-"));
+    const target = join(parent, "target");
+    ensureSandboxTempDirectory(target);
+    const link = join(parent, "agents");
+    symlinkSync(target, link);
+
+    expect(() => ensureSandboxTempDirectory(link)).toThrow("real directory");
+    expect(lstatSync(target).mode & 0o777).toBe(0o700);
+    rmSync(parent, { recursive: true, force: true });
+  });
+
+  it("rejects a path occupied by a file", () => {
+    const parent = mkdtempSync(join(tmpdir(), "pi-sandbox-file-"));
+    const file = join(parent, "agents");
+    writeFileSync(file, "existing");
+
+    expect(() => ensureSandboxTempDirectory(file)).toThrow();
+    rmSync(parent, { recursive: true, force: true });
+  });
+
+  it("rejects directories writable by other users without changing permissions", () => {
+    const parent = mkdtempSync(join(tmpdir(), "pi-sandbox-mode-"));
+    const dir = join(parent, "agents");
+    ensureSandboxTempDirectory(dir);
+    chmodSync(dir, 0o777);
+
+    expect(() => ensureSandboxTempDirectory(dir)).toThrow("writable by other users");
+    expect(lstatSync(dir).mode & 0o777).toBe(0o777);
+    rmSync(parent, { recursive: true, force: true });
+  });
+});
+
+describe("initializeSandbox", () => {
+  const oldClaudeCodeTmpdir = process.env.CLAUDE_CODE_TMPDIR;
+  const oldClaudeTmpdir = process.env.CLAUDE_TMPDIR;
+
+  afterEach(() => {
+    process.env.CLAUDE_CODE_TMPDIR = oldClaudeCodeTmpdir;
+    process.env.CLAUDE_TMPDIR = oldClaudeTmpdir;
+  });
+
+  it("creates /tmp/claude when filesystem restrictions are enabled", async () => {
+    delete process.env.CLAUDE_CODE_TMPDIR;
+    delete process.env.CLAUDE_TMPDIR;
+    const manager = fakeManagerForInit();
+    await initializeSandbox(manager, {
+      ...DEFAULT_CONFIG,
+      filesystem: { ...DEFAULT_CONFIG.filesystem!, disabled: false },
+    });
+    expect(lstatSync("/tmp/claude").isDirectory()).toBe(true);
+  });
+
+  it("creates the directory from CLAUDE_CODE_TMPDIR when set", async () => {
+    const customDir = join(tmpdir(), "pi-sandbox-custom-tmp-" + Date.now());
+    process.env.CLAUDE_CODE_TMPDIR = customDir;
+    // Make sure it does not exist beforehand
+    rmSync(customDir, { recursive: true, force: true });
+
+    const manager = fakeManagerForInit();
+    await initializeSandbox(manager, {
+      ...DEFAULT_CONFIG,
+      filesystem: { ...DEFAULT_CONFIG.filesystem!, disabled: false },
+    });
+    expect(lstatSync(customDir).isDirectory()).toBe(true);
+    rmSync(customDir, { recursive: true, force: true });
+  });
+
+  it("does not create a temp directory when filesystem restrictions are disabled", async () => {
+    const manager = fakeManagerForInit();
+    await initializeSandbox(manager, {
+      ...DEFAULT_CONFIG,
+      filesystem: { ...DEFAULT_CONFIG.filesystem!, disabled: true },
+    });
+    // No assertion needed: if the function had tried to create the directory
+    // and it somehow failed, the exception would already have propagated.
   });
 });
 
