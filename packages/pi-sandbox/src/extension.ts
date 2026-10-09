@@ -184,11 +184,15 @@ export default function (pi: ExtensionAPI) {
     ) {
       const input = event.input as { path?: string };
       const path = canonicalizePath(input.path || ".");
-      const effectiveReadPaths = [
+      // Reads follow the OS sandbox's deny-based policy: everything is
+      // readable except denyRead, and allowRead plus write roots re-expose
+      // paths inside a denied region.
+      const denied = matchesPattern(path, config.filesystem?.denyRead ?? []);
+      const reExposed = matchesPattern(path, [
         ...(config.filesystem?.allowRead ?? []),
         ...(config.filesystem?.allowWrite ?? []),
-      ];
-      if (!matchesPattern(path, effectiveReadPaths)) {
+      ]);
+      if (denied && !reExposed) {
         return {
           block: true,
           reason: `Sandbox: read access denied for "${path}".`,

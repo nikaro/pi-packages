@@ -31,7 +31,9 @@ Config is read from `~/.pi/agent/sandbox.json` (global) and
 Network rules (`allowedDomains`, `allowUnixSockets`, `allowMachLookup`,
 `allowLocalBinding`) and filesystem rules (`denyRead`, `allowRead`,
 `allowWrite`, `denyWrite`) follow the sandbox-runtime schema and support `~`
-expansion and `*` globs. Deny rules always win over allow rules.
+expansion and `*` globs. Reads follow the OS sandbox: everything is readable
+except `denyRead`, and `allowRead` plus write roots re-expose paths inside a
+denied region. Writes need an `allowWrite` entry, and `denyWrite` always wins.
 
 ## Runtime control
 
