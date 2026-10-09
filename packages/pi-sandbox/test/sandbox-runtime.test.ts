@@ -126,6 +126,27 @@ describe("buildRuntimeConfig", () => {
     expect(runtime.filesystem?.denyWrite).toEqual(["*.key"]);
   });
 
+  it("preserves the literal mark when canonicalizing filesystem entries", () => {
+    const runtime = buildRuntimeConfig({
+      ...DEFAULT_CONFIG,
+      filesystem: {
+        ...DEFAULT_CONFIG.filesystem!,
+        denyRead: ["/tmp", { path: "/tmp", literal: true }],
+        allowRead: [],
+        allowWrite: [{ path: "/tmp/*dir", literal: true }],
+        denyWrite: [],
+      },
+    });
+
+    expect(runtime.filesystem?.denyRead).toEqual([
+      canonicalizePath("/tmp"),
+      { path: canonicalizePath("/tmp"), literal: true },
+    ]);
+    expect(runtime.filesystem?.allowWrite).toEqual([
+      { path: canonicalizePath("/tmp/*dir"), literal: true },
+    ]);
+  });
+
   it("exposes the bundled seccomp helper on Linux", () => {
     const runtime = buildRuntimeConfig(DEFAULT_CONFIG, "linux");
     const runtimeEntryUrl = import.meta.resolve("@anthropic-ai/sandbox-runtime");

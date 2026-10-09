@@ -24,10 +24,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@anthropic-ai/sandbox-runtime": "^0.0.78"
+    "@anthropic-ai/sandbox-runtime": "^0.0.79"
   },
   "devDependencies": {
-    "@types/node": "^26.6.4",
+    "@types/node": "^26.6.5",
     "typescript": "^6.0.3"
   },
   "peerDependencies": {

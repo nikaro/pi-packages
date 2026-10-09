@@ -14,7 +14,7 @@
     ]
   },
   "dependencies": {
-    "@anthropic-ai/sandbox-runtime": "0.0.78"
+    "@anthropic-ai/sandbox-runtime": "0.0.79"
   },
   "scripts": {
     "check": "pnpm -r check",
@@ -25,7 +25,7 @@
   },
   "devDependencies": {
     "oxfmt": "^0.70.0",
-    "oxlint": "^1.86.0",
+    "oxlint": "^1.87.0",
     "oxlint-tsgolint": "^7.0.2003",
     "typescript": "^6.0.3",
     "vitest": "^5.0.3"

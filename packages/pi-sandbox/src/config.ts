@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
+import type { FilesystemPathEntry, SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
 export type SandboxConfig = Omit<SandboxRuntimeConfig, "network"> & {
@@ -69,13 +69,35 @@ function stringArray(value: unknown): string[] | undefined {
   return value;
 }
 
-function mergeConfiguredArray(
-  fallback: string[] | undefined,
+function filesystemEntryArray(value: unknown): FilesystemPathEntry[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const entries: FilesystemPathEntry[] = [];
+  for (const item of value) {
+    if (typeof item === "string") {
+      entries.push(item);
+    } else if (
+      typeof item === "object" &&
+      item !== null &&
+      Object.keys(item).length === 2 &&
+      typeof (item as { path?: unknown }).path === "string" &&
+      (item as { literal?: unknown }).literal === true
+    ) {
+      entries.push({ path: (item as { path: string }).path, literal: true });
+    } else {
+      return undefined;
+    }
+  }
+  return entries;
+}
+
+function mergeArray<T>(
+  parse: (value: unknown) => T[] | undefined,
+  fallback: T[] | undefined,
   globalValue: unknown,
   projectValue: unknown,
-): string[] | undefined {
-  const globalEntries = stringArray(globalValue);
-  const projectEntries = stringArray(projectValue);
+): T[] | undefined {
+  const globalEntries = parse(globalValue);
+  const projectEntries = parse(projectValue);
   if (globalEntries === undefined && projectEntries === undefined) return fallback;
   return [...new Set([...(globalEntries ?? []), ...(projectEntries ?? [])])];
 }
@@ -92,23 +114,27 @@ export function mergeConfigLayers(
     network: {
       ...merged.network,
       allowedDomains:
-        mergeConfiguredArray(
+        mergeArray(
+          stringArray,
           defaults.network?.allowedDomains,
           globalConfig.network?.allowedDomains,
           projectConfig.network?.allowedDomains,
         ) ?? [],
       deniedDomains:
-        mergeConfiguredArray(
+        mergeArray(
+          stringArray,
           defaults.network?.deniedDomains,
           globalConfig.network?.deniedDomains,
           projectConfig.network?.deniedDomains,
         ) ?? [],
-      allowUnixSockets: mergeConfiguredArray(
+      allowUnixSockets: mergeArray(
+        stringArray,
         defaults.network?.allowUnixSockets,
         globalConfig.network?.allowUnixSockets,
         projectConfig.network?.allowUnixSockets,
       ),
-      allowMachLookup: mergeConfiguredArray(
+      allowMachLookup: mergeArray(
+        stringArray,
         defaults.network?.allowMachLookup,
         globalConfig.network?.allowMachLookup,
         projectConfig.network?.allowMachLookup,
@@ -117,24 +143,28 @@ export function mergeConfigLayers(
     filesystem: {
       ...merged.filesystem,
       denyRead:
-        mergeConfiguredArray(
+        mergeArray(
+          filesystemEntryArray,
           defaults.filesystem?.denyRead,
           globalConfig.filesystem?.denyRead,
           projectConfig.filesystem?.denyRead,
         ) ?? [],
-      allowRead: mergeConfiguredArray(
+      allowRead: mergeArray(
+        filesystemEntryArray,
         defaults.filesystem?.allowRead,
         globalConfig.filesystem?.allowRead,
         projectConfig.filesystem?.allowRead,
       ),
       allowWrite:
-        mergeConfiguredArray(
+        mergeArray(
+          filesystemEntryArray,
           defaults.filesystem?.allowWrite,
           globalConfig.filesystem?.allowWrite,
           projectConfig.filesystem?.allowWrite,
         ) ?? [],
       denyWrite:
-        mergeConfiguredArray(
+        mergeArray(
+          filesystemEntryArray,
           defaults.filesystem?.denyWrite,
           globalConfig.filesystem?.denyWrite,
           projectConfig.filesystem?.denyWrite,

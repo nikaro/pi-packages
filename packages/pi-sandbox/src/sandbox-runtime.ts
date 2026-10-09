@@ -1,4 +1,4 @@
-import type { SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
+import type { FilesystemPathEntry, SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
 
 /** Upstream exposes the manager as a singleton const, so this is its instance type. */
 export type SandboxManagerInstance = typeof import("@anthropic-ai/sandbox-runtime").SandboxManager;
@@ -12,10 +12,15 @@ import { type BashOperations, getShellConfig } from "@earendil-works/pi-coding-a
 import { type SandboxConfig } from "./config.ts";
 import { canonicalizePath } from "./policy.ts";
 
-const canonicalizeFilesystemPattern = (path: string) =>
-  path.includes("*") ? path : canonicalizePath(path);
+const canonicalizeFilesystemPattern = (entry: FilesystemPathEntry): FilesystemPathEntry => {
+  const path = typeof entry === "string" ? entry : entry.path;
+  // Glob strings are left for the runtime to expand; `literal: true` entries
+  // name one concrete path and are resolved like any plain path.
+  const canonical = typeof entry === "string" && path.includes("*") ? path : canonicalizePath(path);
+  return typeof entry === "string" ? canonical : { path: canonical, literal: true };
+};
 
-const canonicalizeFilesystemPatterns = (paths: string[]) => [
+const canonicalizeFilesystemPatterns = (paths: FilesystemPathEntry[]) => [
   ...new Set(paths.map(canonicalizeFilesystemPattern)),
 ];
 
@@ -25,8 +30,8 @@ const canonicalizeFilesystemPatterns = (paths: string[]) => [
  */
 function resolveAllowances(config: SandboxConfig): {
   domains: string[];
-  readPaths: string[];
-  writePaths: string[];
+  readPaths: FilesystemPathEntry[];
+  writePaths: FilesystemPathEntry[];
 } {
   const writePaths = [...new Set(config.filesystem?.allowWrite ?? [])];
   return {

@@ -9,4 +9,4 @@ allowBuilds:
   tree-sitter-bash: true
 
 minimumReleaseAgeExclude:
-  - '@types/node@26.6.4'
+  - '@types/node@26.6.4 || 26.6.5'

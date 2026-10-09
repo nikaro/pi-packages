@@ -32,6 +32,20 @@ describe("policy", () => {
     expect(matchesPattern(join(root, "file.txt"), [join(root, "*.pem")])).toBe(false);
   });
 
+  it("treats literal entries as concrete paths, never globs", () => {
+    const root = canonicalizePath(mkdtempSync(join(tmpdir(), "pi-sandbox-literal-")));
+    const starred = join(root, "a*b", "file.txt");
+    // Same pattern string: as a glob it matches any name between a and b.
+    expect(matchesPattern(join(root, "aXb"), [join(root, "a*b")])).toBe(true);
+    expect(matchesPattern(join(root, "aXb"), [{ path: join(root, "a*b"), literal: true }])).toBe(
+      false,
+    );
+    expect(matchesPattern(starred, [{ path: starred, literal: true }])).toBe(true);
+    expect(matchesPattern(join(root, "other"), [{ path: join(root, "a*b"), literal: true }])).toBe(
+      false,
+    );
+  });
+
   it("supports ? as a single-character glob wildcard", () => {
     expect(matchesPattern("a.txt", ["?.txt"])).toBe(true);
     expect(matchesPattern("ab.txt", ["?.txt"])).toBe(false);
