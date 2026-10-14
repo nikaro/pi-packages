@@ -12,7 +12,7 @@ function fakeModel(): Model<any> {
   return { provider: "test", id: "test-model" } as Model<any>;
 }
 
-type Handler = (event: { prompt: string }, ctx: ExtensionContext) => void;
+type Handler = (event: { messageType: "user"; prompt: string }, ctx: ExtensionContext) => void;
 
 /** Stub ExtensionAPI capturing the before_agent_start handler and session name. */
 function fakePi(sessionName: string | undefined, complete?: any) {
@@ -41,7 +41,14 @@ function fakePi(sessionName: string | undefined, complete?: any) {
   autoName(pi);
   return {
     submit(prompt: string) {
-      handler?.({ prompt }, ctx);
+      handler?.({ messageType: "user", prompt }, ctx);
+    },
+    /** Simulate a custom-message run (pi.sendMessage with triggerTurn). */
+    triggerCustom() {
+      (handler as unknown as (event: { messageType: "custom" }, ctx: ExtensionContext) => void)?.(
+        { messageType: "custom" },
+        ctx,
+      );
     },
     nameManually(next: string) {
       name = next;
@@ -185,5 +192,13 @@ describe("before_agent_start", () => {
     session.submit("second prompt");
     await flush();
     expect(session.calls).toBe(1);
+  });
+
+  it("ignores custom-message runs (pi.sendMessage with triggerTurn)", async () => {
+    const session = fakePi(undefined, Promise.resolve(fakeAssistantMessage("X")));
+    session.triggerCustom();
+    await flush();
+    expect(session.calls).toBe(0);
+    expect(session.name).toBeUndefined();
   });
 });

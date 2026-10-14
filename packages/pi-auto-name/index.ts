@@ -14,6 +14,10 @@ export default function autoName(pi: ExtensionAPI) {
   let naming = false;
 
   pi.on("before_agent_start", (event, ctx) => {
+    // Custom-message runs (pi.sendMessage with triggerTurn) carry no prompt;
+    // naming only makes sense for a real user prompt.
+    if (event.messageType !== "user") return;
+
     // The session name doubles as the "already named" flag: it persists in
     // the session file, so resumed sessions stay untouched and a manual
     // /name always wins.
