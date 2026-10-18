@@ -7,6 +7,7 @@ Personal [Pi](https://pi.dev) packages monorepo.
 | Package                                                           | Description                                         |
 | ----------------------------------------------------------------- | --------------------------------------------------- |
 | [`pi-sandbox`](packages/pi-sandbox)                               | Runs bash in an OS sandbox, no runtime prompts      |
+| [`pi-web-tools`](packages/pi-web-tools)                           | Fetch web pages and search the web as Pi tools      |
 | [`pi-permission-gate`](packages/pi-permission-gate)               | Checks every tool call against permission rules     |
 | [`pi-permission-auto-review`](packages/pi-permission-auto-review) | Lets a model answer permission questions            |
 | [`pi-caffeinate`](packages/pi-caffeinate)                         | Keeps the computer awake while the agent is running |
