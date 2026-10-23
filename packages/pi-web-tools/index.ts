@@ -44,14 +44,24 @@ const webSearchTool = defineTool({
     );
   },
 
-  renderResult(result, _ctx, theme) {
+  renderResult(result, { expanded }, theme) {
     const details = result.details as { query: string; resultCount: number } | undefined;
     if (!details) {
       return new Text(theme.fg("dim", "Search completed"), 0, 0);
     }
-    const text =
+    let text =
       theme.fg("success", `${details.resultCount} result(s)`) +
       theme.fg("dim", ` for "${details.query}"`);
+
+    if (expanded) {
+      const content = result.content[0];
+      if (content?.type === "text") {
+        for (const line of content.text.split("\n")) {
+          text += `\n${theme.fg("dim", line)}`;
+        }
+      }
+    }
+
     return new Text(text, 0, 0);
   },
 });
