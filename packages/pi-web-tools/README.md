@@ -40,6 +40,9 @@ Behaviour:
 - Known-site extraction rules apply default selectors when the caller does not
   pass their own: Wikipedia (`#mw-content-text`), MDN (`#content`), and PyPI
   project pages (`#content`). Caller-provided selectors always win.
+- A default product user-agent (`pi-web-fetch/…`) is sent when none is
+  specified; bot-protection challenge pages (Cloudflare) are detected and
+  reported as an error instead of being converted to junk markdown.
 
 Oversized output is truncated head-first (Pi's standard limits) with the full
 result saved to a temp file, like the built-in bash tool. Responses larger than
@@ -50,5 +53,7 @@ result saved to a temp file, like the built-in bash tool. Responses larger than
 
 - No JavaScript execution: only the initial HTML is fetched, so SPA pages may
   come back empty or incomplete.
-- Sites behind Cloudflare or similar bot protection may serve challenge pages.
+- Sites behind Cloudflare or similar bot protection serve challenge pages that
+  require JavaScript execution; these are detected and reported as an error, but
+  the content itself cannot be fetched.
 - Only public pages; no authentication.

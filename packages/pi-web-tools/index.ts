@@ -124,7 +124,7 @@ const webFetchTool = defineTool({
     ),
     userAgent: Type.Optional(
       Type.String({
-        description: "Custom User-Agent header. Only needed if the site blocks default requests.",
+        description: "Custom User-Agent header, overriding the default pi-web-fetch/0.1.",
       }),
     ),
     pluginTable: Type.Optional(

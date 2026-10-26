@@ -2,8 +2,10 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_USER_AGENT,
   fetchAndConvert,
   filterHtml,
+  isBotChallenge,
   isHtml,
   isTextContent,
   readBody,
@@ -219,7 +221,57 @@ describe("siteSelectors", () => {
   });
 });
 
+describe("isBotChallenge", () => {
+  it("detects the cf-mitigated header", () => {
+    expect(isBotChallenge("challenge", "")).toBe(true);
+    expect(isBotChallenge("CHALLENGE", "")).toBe(true);
+    expect(isBotChallenge("other", "")).toBe(false);
+    expect(isBotChallenge(null, "")).toBe(false);
+  });
+
+  it("detects known challenge page markers", () => {
+    expect(isBotChallenge(null, "<html><head><title>Just a moment...</title></head></html>")).toBe(
+      true,
+    );
+    expect(isBotChallenge(null, "Please Verify you are human to continue")).toBe(true);
+    expect(isBotChallenge(null, '<script src="/cdn-cgi/challenge-platform/h/b/orchestrate">')).toBe(
+      true,
+    );
+    expect(isBotChallenge(null, "<html><body>Normal content</body></html>")).toBe(false);
+  });
+});
+
 describe("fetchAndConvert", () => {
+  it("sends the default product user-agent and honors overrides", async () => {
+    let seen: string | undefined;
+    const server = createServer((req, res) => {
+      seen = req.headers["user-agent"];
+      res.setHeader("content-type", "text/html");
+      res.end("<html><body><p>ok</p></body></html>");
+    });
+    const port = await listen(server);
+    try {
+      await fetchAndConvert({ url: `http://127.0.0.1:${port}/` });
+      expect(seen).toBe(DEFAULT_USER_AGENT);
+      await fetchAndConvert({ url: `http://127.0.0.1:${port}/`, userAgent: "my-agent/1.0" });
+      expect(seen).toBe("my-agent/1.0");
+    } finally {
+      await close(server);
+    }
+  });
+
+  it("reports bot-protection challenge pages instead of converting them", async () => {
+    const { server, url } = await serve(
+      "text/html",
+      "<html><head><title>Just a moment...</title></head><body>challenge</body></html>",
+    );
+    try {
+      await expect(fetchAndConvert({ url })).rejects.toThrow(/bot protection/i);
+    } finally {
+      await close(server);
+    }
+  });
+
   it("returns text/plain responses in a code block", async () => {
     const { server, url } = await serve("text/plain; charset=utf-8", "hello raw world");
     try {

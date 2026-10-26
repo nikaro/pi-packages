@@ -15,6 +15,10 @@ import {
 const FETCH_TIMEOUT_MS = 30_000;
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
+// An honest product user-agent rather than a spoofed browser one: sites that
+// reject unknown clients pass, while bot protection can still identify us.
+export const DEFAULT_USER_AGENT = "pi-web-fetch/0.1";
+
 export interface FetchOptions {
   url: string;
   includeSelector?: string;
@@ -102,6 +106,21 @@ export async function readBody(
 export function isHtml(response: Response): boolean {
   const ct = response.headers.get("content-type") ?? "";
   return ct.includes("text/html") || ct.includes("application/xhtml");
+}
+
+// Cloudflare-style bot-protection challenges are HTML pages that look like
+// ordinary content to a converter; detecting them lets the tool fail with a
+// clear message instead of returning the challenge as junk markdown.
+const CHALLENGE_MARKERS = [
+  "Just a moment",
+  "Verify you are human",
+  "__cf_chl_",
+  "cdn-cgi/challenge-platform",
+];
+
+export function isBotChallenge(mitigatedHeader: string | null, body: string): boolean {
+  if (mitigatedHeader?.toLowerCase().includes("challenge")) return true;
+  return CHALLENGE_MARKERS.some((marker) => body.includes(marker));
 }
 
 // GitHub file views serve an app page whose useful content is buried under
@@ -278,10 +297,8 @@ export async function fetchAndConvert(options: FetchOptions): Promise<FetchResul
 
   const headers: Record<string, string> = {
     Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "User-Agent": options.userAgent ?? DEFAULT_USER_AGENT,
   };
-  if (options.userAgent) {
-    headers["User-Agent"] = options.userAgent;
-  }
 
   const response = await fetch(url, {
     method: "GET",
@@ -298,6 +315,12 @@ export async function fetchAndConvert(options: FetchOptions): Promise<FetchResul
 
   if (isHtml(response)) {
     const rawHtml = await readBody(response);
+    if (isBotChallenge(response.headers.get("cf-mitigated"), rawHtml)) {
+      throw new Error(
+        "Blocked by bot protection (Cloudflare challenge). The page requires JavaScript " +
+          "execution and cannot be fetched; try opening it in a browser or finding the content elsewhere.",
+      );
+    }
     if (!rawHtml.trim()) {
       return { url, markdown: "The page returned an empty response." };
     }
