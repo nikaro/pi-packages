@@ -28,6 +28,8 @@ export interface FetchOptions {
 
 export interface FetchResult {
   markdown: string;
+  /** The URL actually fetched, after any rewriting. */
+  url: string;
   truncated?: TruncationResult;
   fullOutputPath?: string;
 }
@@ -102,12 +104,120 @@ export function isHtml(response: Response): boolean {
   return ct.includes("text/html") || ct.includes("application/xhtml");
 }
 
+// GitHub file views serve an app page whose useful content is buried under
+// hundreds of kilobytes of site chrome; the raw endpoint serves the file
+// itself. Refs containing slashes (e.g. "feature/x") are not resolvable from
+// the URL alone and will fail the raw fetch.
+const GITHUB_BLOB_RE = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/blob\/([^/\s]+)\/(\S+)$/;
+
+/**
+ * Rewrites file-view URLs to their raw-content equivalents:
+ * - github.com/{owner}/{repo}/blob/{ref}/{path} → raw.githubusercontent.com
+ * - any host with a GitLab "/-/blob/" marker (self-hosted, nested groups)
+ *   → the same path with "/-/raw/"
+ */
+export function rewriteUrl(url: string): string {
+  const gh = url.match(GITHUB_BLOB_RE);
+  if (gh) {
+    return `https://raw.githubusercontent.com/${gh[1]}/${gh[2]}/${gh[3]}/${gh[4]}`;
+  }
+  const queryStart = url.search(/[?#]/);
+  const path = queryStart === -1 ? url : url.slice(0, queryStart);
+  const idx = path.indexOf("/-/blob/");
+  if (idx !== -1) {
+    const suffix = queryStart === -1 ? "" : url.slice(queryStart);
+    return `${path.slice(0, idx)}/-/raw/${path.slice(idx + "/-/blob/".length)}${suffix}`;
+  }
+  return url;
+}
+
+/** True for non-HTML responses that are still readable text. */
+export function isTextContent(response: Response): boolean {
+  if (isHtml(response)) return false;
+  const ct = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  return (
+    ct.startsWith("text/") ||
+    ct === "application/json" ||
+    ct === "application/xml" ||
+    ct === "application/yaml" ||
+    ct.endsWith("+json") ||
+    ct.endsWith("+xml")
+  );
+}
+
+/**
+ * Wraps a plain-text body as markdown: Markdown content is passed through
+ * as-is (raw .md files are usually labeled text/plain, so the URL extension
+ * is checked too); everything else goes into a fenced code block.
+ */
+export function textToMarkdown(contentType: string, body: string, url?: string): string {
+  const ct = contentType.split(";")[0].trim().toLowerCase();
+  if (ct === "text/markdown" || (ct === "text/plain" && url && /\.(md|markdown|mdx)$/i.test(url))) {
+    return body;
+  }
+  const lang =
+    ct === "application/json" || ct.endsWith("+json")
+      ? "json"
+      : ct === "application/xml" || ct.endsWith("+xml")
+        ? "xml"
+        : ct === "text/csv"
+          ? "csv"
+          : ct === "application/yaml" || ct === "text/yaml"
+            ? "yaml"
+            : "";
+  const fence = body.includes("```") ? "````" : "```";
+  return `${fence}${lang}\n${body}\n${fence}`;
+}
+
+// Extraction defaults for sites whose useful content sits inside a known
+// main element, surrounded by heavy chrome. Each rule is matched against the
+// full URL to allow path-scoping (e.g. only PyPI project pages).
+interface SiteRule {
+  match: RegExp;
+  includeSelector?: string;
+  excludeSelector?: string;
+}
+
+const SITE_RULES: SiteRule[] = [
+  {
+    match: /^https:\/\/[^/]*\.wikipedia\.org\//i,
+    includeSelector: "#mw-content-text",
+    excludeSelector: ".navbox, .vertical-navbox, .mw-editsection, .hatnote",
+  },
+  {
+    match: /^https:\/\/developer\.mozilla\.org\//i,
+    includeSelector: "#content",
+  },
+  {
+    match: /^https:\/\/pypi\.org\/project\//i,
+    includeSelector: "#content",
+  },
+];
+
+/** Site-specific selectors used when the caller does not pass their own. */
+export function siteSelectors(url: string): {
+  includeSelector?: string;
+  excludeSelector?: string;
+} {
+  const rule = SITE_RULES.find((r) => r.match.test(url));
+  return rule
+    ? { includeSelector: rule.includeSelector, excludeSelector: rule.excludeSelector }
+    : {};
+}
+
 export function filterHtml(
   html: string,
   includeSelector?: string,
   excludeSelector?: string,
 ): string {
   const { document } = parseHTML(html);
+
+  // Embedded scripts, templates, and vector graphics never contribute
+  // readable content; left in place they leak as JSON/text noise in the
+  // converted markdown.
+  for (const el of document.querySelectorAll("script, style, noscript, template, iframe, svg")) {
+    el.remove();
+  }
 
   // Exclude first — remove matching elements from the tree
   if (excludeSelector) {
@@ -133,7 +243,39 @@ export function filterHtml(
   return document.documentElement?.outerHTML ?? html;
 }
 
+async function finalize(markdown: string): Promise<Omit<FetchResult, "url">> {
+  const truncation = truncateHead(markdown, {
+    maxLines: DEFAULT_MAX_LINES,
+    maxBytes: DEFAULT_MAX_BYTES,
+  });
+
+  if (!truncation.truncated) {
+    return { markdown };
+  }
+
+  const tempDir = await mkdtemp(join(tmpdir(), "pi-web-fetch-"));
+  const tempFile = join(tempDir, "output.md");
+  await writeFile(tempFile, markdown, "utf8");
+
+  const truncatedLines = truncation.totalLines - truncation.outputLines;
+  const truncatedBytes = truncation.totalBytes - truncation.outputBytes;
+
+  const notice =
+    `\n\n[Output truncated: showing ${truncation.outputLines} of ${truncation.totalLines} lines` +
+    ` (${formatSize(truncation.outputBytes)} of ${formatSize(truncation.totalBytes)}).` +
+    ` ${truncatedLines} lines (${formatSize(truncatedBytes)}) omitted.` +
+    ` Full output saved to: ${tempFile}]`;
+
+  return {
+    markdown: truncation.content + notice,
+    truncated: truncation,
+    fullOutputPath: tempFile,
+  };
+}
+
 export async function fetchAndConvert(options: FetchOptions): Promise<FetchResult> {
+  const url = rewriteUrl(options.url);
+
   const headers: Record<string, string> = {
     Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
   };
@@ -141,7 +283,7 @@ export async function fetchAndConvert(options: FetchOptions): Promise<FetchResul
     headers["User-Agent"] = options.userAgent;
   }
 
-  const response = await fetch(options.url, {
+  const response = await fetch(url, {
     method: "GET",
     headers,
     redirect: "follow",
@@ -152,58 +294,50 @@ export async function fetchAndConvert(options: FetchOptions): Promise<FetchResul
     throw new Error(`Fetch failed with status code: ${response.status}`);
   }
 
-  if (!isHtml(response)) {
-    const ct = response.headers.get("content-type") ?? "unknown";
-    throw new Error(
-      `Response is not HTML (Content-Type: ${ct}). Binary and non-HTML content is not supported.`,
+  const contentType = response.headers.get("content-type") ?? "";
+
+  if (isHtml(response)) {
+    const rawHtml = await readBody(response);
+    if (!rawHtml.trim()) {
+      return { url, markdown: "The page returned an empty response." };
+    }
+
+    const site = siteSelectors(url);
+    const filteredHtml = filterHtml(
+      rawHtml,
+      options.includeSelector ?? site.includeSelector,
+      options.excludeSelector ?? site.excludeSelector,
     );
+    if (!filteredHtml.trim()) {
+      return {
+        url,
+        markdown: "No content matched the given selectors. Try a broader includeSelector.",
+      };
+    }
+
+    const td = getTurndownService(options);
+    const markdown = td.turndown(filteredHtml);
+
+    if (!markdown.trim()) {
+      return {
+        url,
+        markdown: "The page content produced no markdown output after conversion.",
+      };
+    }
+
+    return { url, ...(await finalize(markdown)) };
   }
 
-  const rawHtml = await readBody(response);
-  if (!rawHtml.trim()) {
-    return { markdown: "The page returned an empty response." };
+  if (isTextContent(response)) {
+    const raw = await readBody(response);
+    if (!raw.trim()) {
+      return { url, markdown: "The page returned an empty response." };
+    }
+    return { url, ...(await finalize(textToMarkdown(contentType, raw, url))) };
   }
 
-  const filteredHtml = filterHtml(rawHtml, options.includeSelector, options.excludeSelector);
-  if (!filteredHtml.trim()) {
-    return {
-      markdown: "No content matched the given selectors. Try a broader includeSelector.",
-    };
-  }
-
-  const td = getTurndownService(options);
-  const markdown = td.turndown(filteredHtml);
-
-  if (!markdown.trim()) {
-    return { markdown: "The page content produced no markdown output after conversion." };
-  }
-
-  // Truncate if oversized
-  const truncation = truncateHead(markdown, {
-    maxLines: DEFAULT_MAX_LINES,
-    maxBytes: DEFAULT_MAX_BYTES,
-  });
-
-  if (truncation.truncated) {
-    const tempDir = await mkdtemp(join(tmpdir(), "pi-web-fetch-"));
-    const tempFile = join(tempDir, "output.md");
-    await writeFile(tempFile, markdown, "utf8");
-
-    const truncatedLines = truncation.totalLines - truncation.outputLines;
-    const truncatedBytes = truncation.totalBytes - truncation.outputBytes;
-
-    const notice =
-      `\n\n[Output truncated: showing ${truncation.outputLines} of ${truncation.totalLines} lines` +
-      ` (${formatSize(truncation.outputBytes)} of ${formatSize(truncation.totalBytes)}).` +
-      ` ${truncatedLines} lines (${formatSize(truncatedBytes)}) omitted.` +
-      ` Full output saved to: ${tempFile}]`;
-
-    return {
-      markdown: truncation.content + notice,
-      truncated: truncation,
-      fullOutputPath: tempFile,
-    };
-  }
-
-  return { markdown };
+  throw new Error(
+    `Response is not text (Content-Type: ${contentType || "unknown"}). ` +
+      "Binary content is not supported.",
+  );
 }

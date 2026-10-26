@@ -101,6 +101,8 @@ const webFetchTool = defineTool({
   label: "Web Fetch",
   description:
     "Fetch web pages from URLs and convert them to clean Markdown. " +
+    "Plain-text, Markdown, JSON, XML, and YAML responses are returned directly in a code block instead. " +
+    "GitHub and GitLab file-view URLs are automatically rewritten to their raw-content endpoints. " +
     "Use when the user asks to fetch, download, read, or extract content from a website, web page, or URL. " +
     "Also use when converting HTML to Markdown or when scraping web content. " +
     "Large pages produce large results; consider delegating to a subagent to keep the main context lean.",
@@ -160,7 +162,7 @@ const webFetchTool = defineTool({
     return {
       content: [{ type: "text" as const, text: result.markdown }],
       details: {
-        url: params.url,
+        url: result.url,
         truncated: result.truncated?.truncated ?? false,
         fullOutputPath: result.fullOutputPath,
       } as const,
