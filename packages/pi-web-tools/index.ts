@@ -1,8 +1,36 @@
 import { Type } from "@earendil-works/pi-ai";
-import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import {
+  defineTool,
+  type AgentToolResult,
+  type ExtensionAPI,
+  type Theme,
+} from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { fetchAndConvert } from "./fetch.ts";
 import { formatResults, search } from "./search.ts";
+
+function expandedContentLines(result: AgentToolResult<unknown>, theme: Theme): string {
+  const content = result.content[0];
+  if (content?.type !== "text") return "";
+  let text = "";
+  for (const line of content.text.split("\n")) {
+    text += `\n${theme.fg("dim", line)}`;
+  }
+  return text;
+}
+
+export function renderToolError(
+  result: AgentToolResult<unknown>,
+  expanded: boolean,
+  theme: Theme,
+  label: string,
+) {
+  let text = theme.fg("error", label);
+  if (expanded) {
+    text += expandedContentLines(result, theme);
+  }
+  return new Text(text, 0, 0);
+}
 
 const webSearchTool = defineTool({
   name: "web_search",
@@ -46,8 +74,10 @@ const webSearchTool = defineTool({
 
   renderResult(result, { expanded }, theme) {
     const details = result.details as { query: string; resultCount: number } | undefined;
-    if (!details) {
-      return new Text(theme.fg("dim", "Search completed"), 0, 0);
+    if (!details?.query) {
+      // A thrown error comes back as an error result: the failure message is
+      // the content and details is an empty object.
+      return renderToolError(result, expanded, theme, "Search failed");
     }
     let text =
       theme.fg("success", `${details.resultCount} result(s)`) +
@@ -150,8 +180,10 @@ const webFetchTool = defineTool({
       | { url: string; truncated: boolean; fullOutputPath?: string }
       | undefined;
 
-    if (!details) {
-      return new Text(theme.fg("dim", "Fetch completed"), 0, 0);
+    if (!details?.url) {
+      // A thrown error comes back as an error result: the failure message is
+      // the content and details is an empty object.
+      return renderToolError(result, expanded, theme, "Fetch failed");
     }
 
     let text = theme.fg("success", "Fetched ") + theme.fg("accent", details.url);
@@ -160,8 +192,11 @@ const webFetchTool = defineTool({
       text += theme.fg("warning", " (truncated)");
     }
 
-    if (expanded && details.fullOutputPath) {
-      text += `\n${theme.fg("dim", `Full output: ${details.fullOutputPath}`)}`;
+    if (expanded) {
+      text += expandedContentLines(result, theme);
+      if (details.fullOutputPath) {
+        text += `\n${theme.fg("dim", `Full output: ${details.fullOutputPath}`)}`;
+      }
     }
 
     return new Text(text, 0, 0);
