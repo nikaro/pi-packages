@@ -17,6 +17,7 @@ steps:
         from_secret: renovate_docker_docker_io_username
       RENOVATE_DOCKER_DOCKER_IO_PASSWORD:
         from_secret: renovate_docker_docker_io_password
+      RENOVATE_X_DOCKER_HUB_TAGS_DISABLE: "true"
       RENOVATE_TOKEN:
         from_secret: renovate_token
       RENOVATE_GITHUB_COM_TOKEN:
