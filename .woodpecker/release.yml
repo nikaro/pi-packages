@@ -15,6 +15,7 @@ concurrency: 1
 # default partial clone without tags is not enough.
 clone:
   git:
+    image: docker.io/woodpeckerci/plugin-git
     settings:
       partial: false
       tags: true
