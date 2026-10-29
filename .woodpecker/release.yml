@@ -1,0 +1,33 @@
+# Computes the next semantic version from the conventional commits pushed to main
+# and pushes the release tag with semrel (https://www.semrel.io). The pushed tag
+# then triggers the publish workflow (.woodpecker/publish.yml).
+# Requires a repository secret named `forgejo_git_token` holding a personal access
+# token of the repo owner (nicolas) with the `write:repository` scope.
+when:
+  - event: push
+    branch: main
+
+# Serialize releases: two pushes to main must not run semrel concurrently, they
+# would compute the same tag and one of the pushes would fail.
+concurrency: 1
+
+# semrel needs the full history and all tags to find the last release; the
+# default partial clone without tags is not enough.
+clone:
+  git:
+    settings:
+      partial: false
+      tags: true
+
+steps:
+  release:
+    image: ghcr.io/semrels/semrel:0.28.3
+    environment:
+      FORGEJO_TOKEN:
+        from_secret: semrel_release_token
+    commands:
+      # semrel pushes the tag through the git remote, so the remote needs push credentials.
+      - git remote set-url origin "https://$CI_REPO_OWNER:$FORGEJO_TOKEN@${CI_REPO_CLONE_URL#*://}"
+      - git config user.name "$CI_COMMIT_AUTHOR"
+      - git config user.email "$CI_COMMIT_AUTHOR_EMAIL"
+      - semrel release
