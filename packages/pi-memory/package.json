@@ -1,5 +1,5 @@
 {
-  "name": "pi-memory",
+  "name": "@nka/pi-memory",
   "version": "0.0.0",
   "description": "Background memory for long pi sessions: observations, reflections, and fast compaction",
   "keywords": [

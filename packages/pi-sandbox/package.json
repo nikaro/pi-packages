@@ -1,5 +1,5 @@
 {
-  "name": "pi-sandbox",
+  "name": "@nka/pi-sandbox",
   "version": "0.0.0",
   "description": "OS-level sandboxing for pi bash commands, hard-block policy",
   "keywords": [

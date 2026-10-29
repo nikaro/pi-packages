@@ -1,5 +1,5 @@
 {
-  "name": "pi-caffeinate",
+  "name": "@nka/pi-caffeinate",
   "version": "0.0.0",
   "description": "Keeps the computer awake while the pi agent is running",
   "keywords": [

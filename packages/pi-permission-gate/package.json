@@ -1,5 +1,5 @@
 {
-  "name": "pi-permission-gate",
+  "name": "@nka/pi-permission-gate",
   "version": "0.0.0",
   "description": "Minimal permissions gate with authorizer chain for pi",
   "keywords": [

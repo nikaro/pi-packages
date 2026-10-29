@@ -1,5 +1,5 @@
 {
-  "name": "pi-web-tools",
+  "name": "@nka/pi-web-tools",
   "version": "0.0.0",
   "description": "Fetch web pages and search the web as Pi tools",
   "keywords": [

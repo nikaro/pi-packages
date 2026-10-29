@@ -30,6 +30,6 @@ steps:
             echo "skip $name@$pkg_version (already published)"
           else
             # Tree is dirty after pnpm version stamped the tag version; skip publish-time git checks.
-            (cd "$pkg" && pnpm publish --registry="$registry" --no-git-checks)
+            (cd "$pkg" && pnpm publish --registry="$registry" --access public --no-git-checks)
           fi
         done
