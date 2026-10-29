@@ -19,22 +19,14 @@ clone:
     image: docker.io/woodpeckerci/plugin-git
     settings:
       tags: true
+      git-user-name: $CI_COMMIT_AUTHOR
+      git-user-email: $CI_COMMIT_AUTHOR_EMAIL
 
 steps:
-  # semrel 0.28.3 creates the tag locally but does not push it, so the push is a
-  # separate step. Both steps run as root like the clone step: the workspace .git
-  # stays root-owned, and the alpine image's default user (uid 10001) could not
-  # write to it. The distroless variant is unusable here: no shell, broken git.
+  # Runs as root like the clone step: the workspace .git stays root-owned and the
+  # alpine image's default user (uid 10001) could not write to it. The distroless
+  # variant is unusable here: no shell, broken git.
   release:
-    image: ghcr.io/semrels/semrel:0.28.3-alpine
-    backend_options:
-      docker:
-        user: root
-    commands:
-      - git config user.name "$CI_COMMIT_AUTHOR"
-      - git config user.email "$CI_COMMIT_AUTHOR_EMAIL"
-      - semrel release
-  push:
     image: ghcr.io/semrels/semrel:0.28.3-alpine
     backend_options:
       docker:
@@ -46,4 +38,6 @@ steps:
       # Secrets are only injected into step containers at runtime, never while
       # clone settings are evaluated, so the authenticated remote is set here.
       - git remote set-url origin "https://$CI_REPO_OWNER:$FORGEJO_TOKEN@${CI_REPO_CLONE_URL#*://}"
+      # semrel 0.28.3 creates the tag locally but does not push it.
+      - semrel release
       - git push origin --tags
