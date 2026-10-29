@@ -1,0 +1,17 @@
+# Runs checks and tests on pushes and pull requests.
+when:
+  - event: push
+  - event: pull_request
+
+steps:
+  test:
+    image: docker.io/node:26
+    environment:
+      PNPM_HOME: /root/.local/share/pnpm
+    commands:
+      - export PATH="$PNPM_HOME/bin:$PATH"
+      - npx -y get-pnpm
+      - pnpm install --frozen-lockfile
+      - pnpm run check
+      - pnpm run lint
+      - pnpm test
