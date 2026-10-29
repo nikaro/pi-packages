@@ -1,10 +1,15 @@
 {
-  "name": "@karolak/pi-packages",
-  "private": true,
+  "name": "pi-packages",
   "version": "0.0.0",
   "description": "pi packages monorepo",
   "type": "module",
   "license": "MIT",
+  "files": [
+    "packages",
+    "!packages/*/node_modules",
+    "skills",
+    "README.md"
+  ],
   "pi": {
     "extensions": [
       "./packages/*/index.ts"

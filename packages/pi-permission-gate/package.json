@@ -1,6 +1,6 @@
 {
   "name": "pi-permission-gate",
-  "version": "1.0.0",
+  "version": "0.0.0",
   "description": "Minimal permissions gate with authorizer chain for pi",
   "keywords": [
     "pi-extension",

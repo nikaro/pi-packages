@@ -1,6 +1,6 @@
 {
   "name": "pi-caffeinate",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "Keeps the computer awake while the pi agent is running",
   "keywords": [
     "awake",

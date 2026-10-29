@@ -1,6 +1,6 @@
 {
   "name": "pi-permission-auto-review",
-  "version": "1.0.0",
+  "version": "0.0.0",
   "description": "Zero-config model-backed risk reviewer for permission asks",
   "keywords": [
     "pi-extension",

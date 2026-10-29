@@ -1,6 +1,6 @@
 {
   "name": "pi-sandbox",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "OS-level sandboxing for pi bash commands, hard-block policy",
   "keywords": [
     "pi-extension",
