@@ -37,6 +37,7 @@ steps:
     commands:
       # Secrets are only injected into step containers at runtime, never while
       # clone settings are evaluated, so the authenticated remote is set here.
+      - git config --global --add safe.directory "$CI_WORKSPACE"
       - git remote set-url origin "https://$CI_REPO_OWNER:$FORGEJO_TOKEN@${CI_REPO_CLONE_URL#*://}"
       # semrel 0.28.3 creates the tag locally but does not push it.
       - semrel release
