@@ -1,5 +1,7 @@
 # pi-packages
 
+[![CI](https://ci.karolak.fr/api/badges/2/status.svg)](https://ci.karolak.fr/repos/2)
+
 Personal [Pi](https://pi.dev) packages monorepo.
 
 ## Packages
