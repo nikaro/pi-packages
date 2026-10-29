@@ -1,6 +1,7 @@
 # Runs checks and tests on pushes and pull requests.
 when:
   - event: push
+    branch: main
   - event: pull_request
 
 steps:
