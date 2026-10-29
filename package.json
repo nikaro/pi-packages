@@ -14,7 +14,7 @@
     ]
   },
   "dependencies": {
-    "@anthropic-ai/sandbox-runtime": "0.0.79",
+    "@anthropic-ai/sandbox-runtime": "0.0.81",
     "linkedom": "^0.18.14",
     "turndown": "^7.2.4",
     "turndown-plugin-gfm": "^1.0.2"
