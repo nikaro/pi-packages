@@ -11,6 +11,7 @@ import {
   truncateHead,
   type TruncationResult,
 } from "@earendil-works/pi-coding-agent";
+import { exaFetch } from "./exa.ts";
 
 const FETCH_TIMEOUT_MS = 30_000;
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
@@ -363,4 +364,42 @@ export async function fetchAndConvert(options: FetchOptions): Promise<FetchResul
     `Response is not text (Content-Type: ${contentType || "unknown"}). ` +
       "Binary content is not supported.",
   );
+}
+
+export type FetchProvider = "exa" | "local";
+
+export interface FetchOutcome extends FetchResult {
+  provider: FetchProvider;
+}
+
+/**
+ * Exa's fetch returns clean page content but has no selector/user-agent
+ * knobs, so only plain fetches are delegated to it; anything customized
+ * goes straight to the local fetcher. Exa failures (rate limit, network)
+ * fall back to the local fetcher.
+ */
+export async function fetchWithFallback(
+  options: FetchOptions,
+  exaFetchFn: typeof exaFetch = exaFetch,
+  localFetchFn: typeof fetchAndConvert = fetchAndConvert,
+): Promise<FetchOutcome> {
+  const plain =
+    !options.includeSelector &&
+    !options.excludeSelector &&
+    !options.userAgent &&
+    !options.pluginTable &&
+    !options.pluginStrikethrough &&
+    options.strongDelimiter === undefined;
+
+  if (plain) {
+    try {
+      const markdown = await exaFetchFn(options.url, options.signal);
+      return { markdown, url: options.url, provider: "exa" };
+    } catch {
+      // fall through to the local fetcher
+    }
+  }
+
+  const result = await localFetchFn(options);
+  return { ...result, provider: "local" };
 }

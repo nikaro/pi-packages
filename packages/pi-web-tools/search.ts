@@ -1,8 +1,18 @@
+import { exaSearch } from "./exa.ts";
+
 export interface SearchResult {
   position: number;
   title: string;
   link: string;
   snippet: string;
+}
+
+export type SearchProvider = "exa" | "duckduckgo";
+
+export interface SearchOutcome {
+  text: string;
+  provider: SearchProvider;
+  resultCount?: number;
 }
 
 /* Randomized browser fingerprints — same strategy as the original Python script. */
@@ -298,4 +308,26 @@ export function formatResults(results: SearchResult[]): string {
     lines.push(`   Summary: ${r.snippet}\n`);
   }
   return lines.join("\n");
+}
+
+/**
+ * Exa first (semantic search, clean highlights, anonymous tier via its MCP
+ * server), DuckDuckGo Lite as the free fallback when Exa is rate-limited,
+ * unauthenticated, or unreachable. Any Exa failure falls back rather than
+ * surfacing, so the tool keeps working without an EXA_API_KEY.
+ */
+export async function searchWithFallback(
+  query: string,
+  maxResults: number = 10,
+  signal?: AbortSignal,
+  exaSearchFn: typeof exaSearch = exaSearch,
+  ddgSearchFn: typeof search = search,
+): Promise<SearchOutcome> {
+  try {
+    const text = await exaSearchFn(query, maxResults, signal);
+    return { text, provider: "exa" };
+  } catch {
+    const results = await ddgSearchFn(query, maxResults, signal);
+    return { text: formatResults(results), provider: "duckduckgo", resultCount: results.length };
+  }
 }

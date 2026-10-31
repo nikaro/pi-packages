@@ -2,22 +2,33 @@
 
 Two Pi tools for the web: `web_search` and `web_fetch`.
 
+Both try [Exa](https://exa.ai) first (via its hosted MCP server, vendored and
+trimmed from [pi-exa](https://github.com/junnjiee/pi-exa)) and fall back to a
+local implementation when Exa is rate-limited or unreachable. The provider
+actually used is shown in the tool result. Set `EXA_API_KEY` for higher Exa
+limits; the anonymous tier (about 1000 requests/month) works without a key.
+
 ## web_search
 
-Searches [DuckDuckGo Lite](https://lite.duckduckgo.com/lite/) and returns a
-numbered list of results with title, URL, and snippet.
+Searches Exa (semantic search returning clean highlights) and returns the
+results as a Markdown list. On Exa failure it falls back to
+[DuckDuckGo Lite](https://lite.duckduckgo.com/lite/), returning a numbered list
+of results with title, URL, and snippet.
 
 - `query` (required) — search query
 - `maxResults` (1–20, default 10)
 
-Requests rotate randomized browser headers, and consecutive searches are spaced
-by a random 0.5–2 s to reduce rate-limiting. If DuckDuckGo serves a bot
-challenge, the tool reports it instead of returning empty results.
+The DuckDuckGo fallback rotates randomized browser headers, and consecutive
+searches are spaced by a random 0.5–2 s to reduce rate-limiting. If DuckDuckGo
+serves a bot challenge, the tool reports it instead of returning empty results.
 
 ## web_fetch
 
-Fetches a URL and converts the HTML to Markdown with
-[turndown](https://github.com/mixmark-io/turndown) (parsed by
+Plain fetches go through Exa (`web_fetch_exa`), which returns the page's full
+content as clean Markdown. Fetches with custom `includeSelector`,
+`excludeSelector`, `userAgent`, or turndown plugin options always use the local
+fetcher, as does any fetch when Exa fails. The local fetcher converts HTML to
+Markdown with [turndown](https://github.com/mixmark-io/turndown) (parsed by
 [linkedom](https://github.com/WebReflection/linkedom)).
 
 - `url` (required) — URL to fetch
@@ -51,9 +62,11 @@ result saved to a temp file, like the built-in bash tool. Responses larger than
 
 ## Limitations
 
-- No JavaScript execution: only the initial HTML is fetched, so SPA pages may
-  come back empty or incomplete.
+- No JavaScript execution in the local fetcher: only the initial HTML is
+  fetched, so SPA pages may come back empty or incomplete.
 - Sites behind Cloudflare or similar bot protection serve challenge pages that
   require JavaScript execution; these are detected and reported as an error, but
-  the content itself cannot be fetched.
+  the content itself cannot be fetched locally.
 - Only public pages; no authentication.
+- Exa's anonymous tier is rate-limited; when it trips, the tools transparently
+  fall back to the local implementations.

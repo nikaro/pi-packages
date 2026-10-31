@@ -6,8 +6,9 @@ import {
   type Theme,
 } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
-import { fetchAndConvert } from "./fetch.ts";
-import { formatResults, search } from "./search.ts";
+import { closeExa } from "./exa.ts";
+import { fetchWithFallback } from "./fetch.ts";
+import { searchWithFallback } from "./search.ts";
 
 function expandedContentLines(result: AgentToolResult<unknown>, theme: Theme): string {
   const content = result.content[0];
@@ -36,7 +37,8 @@ const webSearchTool = defineTool({
   name: "web_search",
   label: "Web Search",
   description:
-    "Search the web using DuckDuckGo Lite and return results as a clean Markdown list. " +
+    "Search the web and return results as a clean Markdown list. " +
+    "Uses Exa (semantic search with clean highlights; set EXA_API_KEY for higher limits) and falls back to DuckDuckGo Lite when Exa is rate-limited or unreachable. " +
     "Use when the user asks to search, look up, find information, or discover URLs on the internet. " +
     "Also use when the user wants to find documentation, tutorials, news, or verify facts online. " +
     "For lookups that would produce many results, consider delegating to a subagent to keep the main context lean.",
@@ -55,12 +57,15 @@ const webSearchTool = defineTool({
   }),
 
   async execute(_toolCallId, params, signal, _onUpdate, _ctx) {
-    const results = await search(params.query, params.maxResults ?? 10, signal);
-    const text = formatResults(results);
+    const outcome = await searchWithFallback(params.query, params.maxResults ?? 10, signal);
 
     return {
-      content: [{ type: "text" as const, text }],
-      details: { query: params.query, resultCount: results.length } as const,
+      content: [{ type: "text" as const, text: outcome.text }],
+      details: {
+        query: params.query,
+        provider: outcome.provider,
+        resultCount: outcome.resultCount,
+      } as const,
     };
   },
 
@@ -73,15 +78,19 @@ const webSearchTool = defineTool({
   },
 
   renderResult(result, { expanded }, theme) {
-    const details = result.details as { query: string; resultCount: number } | undefined;
+    const details = result.details as
+      | { query: string; provider: string; resultCount?: number }
+      | undefined;
     if (!details?.query) {
       // A thrown error comes back as an error result: the failure message is
       // the content and details is an empty object.
       return renderToolError(result, expanded, theme, "Search failed");
     }
+    const count =
+      details.resultCount !== undefined ? `${details.resultCount} result(s)` : "Results";
     let text =
-      theme.fg("success", `${details.resultCount} result(s)`) +
-      theme.fg("dim", ` for "${details.query}"`);
+      theme.fg("success", count) +
+      theme.fg("dim", ` via ${details.provider} for "${details.query}"`);
 
     if (expanded) {
       const content = result.content[0];
@@ -101,6 +110,7 @@ const webFetchTool = defineTool({
   label: "Web Fetch",
   description:
     "Fetch web pages from URLs and convert them to clean Markdown. " +
+    "Plain fetches go through Exa (clean page content; set EXA_API_KEY for higher limits) and fall back to a local fetch when Exa is rate-limited or unreachable; fetches with custom selectors or headers always use the local fetcher. " +
     "Plain-text, Markdown, JSON, XML, and YAML responses are returned directly in a code block instead. " +
     "GitHub and GitLab file-view URLs are automatically rewritten to their raw-content endpoints. " +
     "Use when the user asks to fetch, download, read, or extract content from a website, web page, or URL. " +
@@ -148,7 +158,7 @@ const webFetchTool = defineTool({
   }),
 
   async execute(_toolCallId, params, signal, _onUpdate, _ctx) {
-    const result = await fetchAndConvert({
+    const result = await fetchWithFallback({
       url: params.url,
       includeSelector: params.includeSelector,
       excludeSelector: params.excludeSelector,
@@ -163,6 +173,7 @@ const webFetchTool = defineTool({
       content: [{ type: "text" as const, text: result.markdown }],
       details: {
         url: result.url,
+        provider: result.provider,
         truncated: result.truncated?.truncated ?? false,
         fullOutputPath: result.fullOutputPath,
       } as const,
@@ -179,7 +190,7 @@ const webFetchTool = defineTool({
 
   renderResult(result, { expanded }, theme) {
     const details = result.details as
-      | { url: string; truncated: boolean; fullOutputPath?: string }
+      | { url: string; provider: string; truncated: boolean; fullOutputPath?: string }
       | undefined;
 
     if (!details?.url) {
@@ -188,7 +199,10 @@ const webFetchTool = defineTool({
       return renderToolError(result, expanded, theme, "Fetch failed");
     }
 
-    let text = theme.fg("success", "Fetched ") + theme.fg("accent", details.url);
+    let text =
+      theme.fg("success", "Fetched ") +
+      theme.fg("accent", details.url) +
+      theme.fg("dim", ` via ${details.provider}`);
 
     if (details.truncated) {
       text += theme.fg("warning", " (truncated)");
@@ -208,4 +222,5 @@ const webFetchTool = defineTool({
 export default function (pi: ExtensionAPI) {
   pi.registerTool(webSearchTool);
   pi.registerTool(webFetchTool);
+  pi.on("session_shutdown", () => closeExa());
 }
