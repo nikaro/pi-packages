@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { AgentToolResult, Theme } from "@earendil-works/pi-coding-agent";
-import { renderToolError } from "../index.ts";
+import { initTheme, type AgentToolResult, type Theme } from "@earendil-works/pi-coding-agent";
+import { renderResultBody, renderToolError } from "../index.ts";
+
+// keyHint reads the global theme, so initialize it once for these tests.
+initTheme();
 
 // Passthrough theme: strip styling so assertions see plain text.
 const theme = { fg: (_c: string, text: string) => text } as unknown as Theme;
@@ -30,5 +33,47 @@ describe("renderToolError", () => {
   it("renders no undefined when content is empty", () => {
     const empty = { content: [], details: {} } as unknown as AgentToolResult;
     expect(rendered(empty, true)).not.toContain("undefined");
+  });
+});
+
+describe("renderResultBody", () => {
+  const okResult = {
+    content: [{ type: "text" as const, text: "line one\nline two\nline three" }],
+    details: {},
+  } as unknown as AgentToolResult;
+
+  function body(result: AgentToolResult, expanded: boolean): string {
+    return renderResultBody(result, expanded, theme, "Summary").render(120).join("\n");
+  }
+
+  it("collapsed shows the summary and a line-count hint, not the content", () => {
+    const text = body(okResult, false);
+    expect(text).toContain("Summary");
+    expect(text).toContain("3 lines,");
+    expect(text).not.toContain("line one");
+  });
+
+  it("uses singular for a single line", () => {
+    const single = {
+      content: [{ type: "text" as const, text: "only line" }],
+      details: {},
+    } as unknown as AgentToolResult;
+    expect(body(single, false)).toContain("1 line,");
+  });
+
+  it("expanded shows the summary followed by the raw content", () => {
+    const text = body(okResult, true);
+    // render() pads each line to the width, so assert on line content and order
+    expect(text.indexOf("Summary")).toBeLessThan(text.indexOf("line one"));
+    expect(text).toContain("line one");
+    expect(text).toContain("line two");
+    expect(text).toContain("line three");
+  });
+
+  it("appends the dimmed suffix after the content when expanded", () => {
+    const text = renderResultBody(okResult, true, theme, "Summary", "Full output: /tmp/x.md")
+      .render(120)
+      .join("\n");
+    expect(text.indexOf("line three")).toBeLessThan(text.indexOf("Full output: /tmp/x.md"));
   });
 });

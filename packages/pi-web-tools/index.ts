@@ -1,6 +1,7 @@
 import { Type } from "@earendil-works/pi-ai";
 import {
   defineTool,
+  keyHint,
   type AgentToolResult,
   type ExtensionAPI,
   type Theme,
@@ -10,14 +11,9 @@ import { closeExa } from "./exa.ts";
 import { fetchWithFallback } from "./fetch.ts";
 import { searchWithFallback } from "./search.ts";
 
-function expandedContentLines(result: AgentToolResult<unknown>, theme: Theme): string {
+function resultText(result: AgentToolResult<unknown>): string {
   const content = result.content[0];
-  if (content?.type !== "text") return "";
-  let text = "";
-  for (const line of content.text.split("\n")) {
-    text += `\n${theme.fg("dim", line)}`;
-  }
-  return text;
+  return content?.type === "text" ? content.text : "";
 }
 
 export function renderToolError(
@@ -27,10 +23,34 @@ export function renderToolError(
   label: string,
 ) {
   let text = theme.fg("error", label);
-  if (expanded) {
-    text += expandedContentLines(result, theme);
+  if (expanded && resultText(result)) {
+    text += `\n${resultText(result)}`;
   }
   return new Text(text, 0, 0);
+}
+
+/**
+ * Collapsed shows a one-line summary plus pi-exa's "(N lines, … to expand)"
+ * hint; expanded shows the summary followed by the raw content, like pi-exa.
+ */
+export function renderResultBody(
+  result: AgentToolResult<unknown>,
+  expanded: boolean,
+  theme: Theme,
+  summary: string,
+  suffix?: string,
+) {
+  const text = resultText(result);
+  if (!expanded) {
+    const lines = text.split("\n").length;
+    const lineWord = lines === 1 ? "line" : "lines";
+    const hint = `(${lines} ${lineWord}, ${keyHint("app.tools.expand", "to expand")})`;
+    return new Text(summary + theme.fg("muted", ` ${hint}`), 0, 0);
+  }
+  let out = summary;
+  if (text) out += `\n${text}`;
+  if (suffix) out += `\n${theme.fg("dim", suffix)}`;
+  return new Text(out, 0, 0);
 }
 
 const webSearchTool = defineTool({
@@ -71,7 +91,7 @@ const webSearchTool = defineTool({
 
   renderCall(args, theme) {
     return new Text(
-      theme.fg("toolTitle", theme.bold("web_search ")) + theme.fg("accent", `"${args.query}"`),
+      theme.fg("toolTitle", theme.bold("web_search ")) + theme.fg("muted", `"${args.query}"`),
       0,
       0,
     );
@@ -88,20 +108,11 @@ const webSearchTool = defineTool({
     }
     const count =
       details.resultCount !== undefined ? `${details.resultCount} result(s)` : "Results";
-    let text =
+    const summary =
       theme.fg("success", count) +
       theme.fg("dim", ` via ${details.provider} for "${details.query}"`);
 
-    if (expanded) {
-      const content = result.content[0];
-      if (content?.type === "text") {
-        for (const line of content.text.split("\n")) {
-          text += `\n${theme.fg("dim", line)}`;
-        }
-      }
-    }
-
-    return new Text(text, 0, 0);
+    return renderResultBody(result, expanded, theme, summary);
   },
 });
 
@@ -182,7 +193,7 @@ const webFetchTool = defineTool({
 
   renderCall(args, theme) {
     return new Text(
-      theme.fg("toolTitle", theme.bold("web_fetch ")) + theme.fg("accent", args.url),
+      theme.fg("toolTitle", theme.bold("web_fetch ")) + theme.fg("muted", args.url),
       0,
       0,
     );
@@ -199,23 +210,17 @@ const webFetchTool = defineTool({
       return renderToolError(result, expanded, theme, "Fetch failed");
     }
 
-    let text =
+    let summary =
       theme.fg("success", "Fetched ") +
       theme.fg("accent", details.url) +
       theme.fg("dim", ` via ${details.provider}`);
 
     if (details.truncated) {
-      text += theme.fg("warning", " (truncated)");
+      summary += theme.fg("warning", " (truncated)");
     }
 
-    if (expanded) {
-      text += expandedContentLines(result, theme);
-      if (details.fullOutputPath) {
-        text += `\n${theme.fg("dim", `Full output: ${details.fullOutputPath}`)}`;
-      }
-    }
-
-    return new Text(text, 0, 0);
+    const suffix = details.fullOutputPath ? `Full output: ${details.fullOutputPath}` : undefined;
+    return renderResultBody(result, expanded, theme, summary, suffix);
   },
 });
 
