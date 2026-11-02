@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { initTheme, type AgentToolResult, type Theme } from "@earendil-works/pi-coding-agent";
+import {
+  type AgentToolResult,
+  type KeybindingHints,
+  type Theme,
+} from "@earendil-works/pi-coding-agent";
 import { renderResultBody, renderToolError } from "../index.ts";
-
-// keyHint reads the global theme, so initialize it once for these tests.
-initTheme();
 
 // Passthrough theme: strip styling so assertions see plain text.
 const theme = { fg: (_c: string, text: string) => text } as unknown as Theme;
+
+// Fake of the host-injected keybinding formatter.
+const hints: KeybindingHints = {
+  keyText: () => "ctrl+o",
+  keyHint: (_id, description) => `ctrl+o ${description}`,
+};
 
 const errorResult = {
   content: [{ type: "text" as const, text: "Fetch failed with status code: 404" }],
@@ -43,13 +50,14 @@ describe("renderResultBody", () => {
   } as unknown as AgentToolResult;
 
   function body(result: AgentToolResult, expanded: boolean): string {
-    return renderResultBody(result, expanded, theme, "Summary").render(120).join("\n");
+    return renderResultBody(result, expanded, theme, "Summary", hints).render(120).join("\n");
   }
 
   it("collapsed shows the summary and a line-count hint, not the content", () => {
     const text = body(okResult, false);
     expect(text).toContain("Summary");
     expect(text).toContain("3 lines,");
+    expect(text).toContain("ctrl+o to expand");
     expect(text).not.toContain("line one");
   });
 
@@ -71,7 +79,7 @@ describe("renderResultBody", () => {
   });
 
   it("appends the dimmed suffix after the content when expanded", () => {
-    const text = renderResultBody(okResult, true, theme, "Summary", "Full output: /tmp/x.md")
+    const text = renderResultBody(okResult, true, theme, "Summary", hints, "Full output: /tmp/x.md")
       .render(120)
       .join("\n");
     expect(text.indexOf("line three")).toBeLessThan(text.indexOf("Full output: /tmp/x.md"));

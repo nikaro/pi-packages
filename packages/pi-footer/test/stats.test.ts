@@ -5,7 +5,7 @@ interface Usage {
   output: number;
   cacheRead: number;
   cacheWrite: number;
-  cost: { total: number };
+  cost: { total: number; totalFromProvider?: boolean };
 }
 
 // stats.ts caches its scan in module state, so every test loads a fresh
@@ -55,6 +55,7 @@ describe("getTokenUsageStats", () => {
       totalCacheRead: 0,
       totalCacheWrite: 0,
       totalCost: 0,
+      costFromProvider: true,
     });
   });
 
@@ -69,6 +70,7 @@ describe("getTokenUsageStats", () => {
       totalCacheRead: 200,
       totalCacheWrite: 100,
       totalCost: 0.05,
+      costFromProvider: false,
     });
   });
 
@@ -83,7 +85,31 @@ describe("getTokenUsageStats", () => {
       totalCacheRead: 0,
       totalCacheWrite: 0,
       totalCost: 0.02,
+      costFromProvider: false,
     });
+  });
+
+  it("cost is provider-reported when every entry reports its billed cost", async () => {
+    await loadModule();
+    const result = getTokenUsageStats(
+      makeCtx([
+        assistant(usage({ cost: { total: 0.05, totalFromProvider: true } })),
+        toolResult(usage({ cost: { total: 0.01, totalFromProvider: true } })),
+      ]),
+    );
+    expect(result.totalCost).toBeCloseTo(0.06);
+    expect(result.costFromProvider).toBe(true);
+  });
+
+  it("one estimated entry makes the combined cost estimated", async () => {
+    await loadModule();
+    const result = getTokenUsageStats(
+      makeCtx([
+        assistant(usage({ cost: { total: 0.05, totalFromProvider: true } })),
+        assistant(usage({ cost: { total: 0.01 } })),
+      ]),
+    );
+    expect(result.costFromProvider).toBe(false);
   });
 
   it("entries without usage are ignored", async () => {

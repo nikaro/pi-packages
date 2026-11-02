@@ -78,7 +78,9 @@ export function registerFooter(pi: ExtensionAPI): void {
             if (stats.totalCacheRead) statsParts.push("R" + formatTokenCount(stats.totalCacheRead));
             if (stats.totalCacheWrite)
               statsParts.push("W" + formatTokenCount(stats.totalCacheWrite));
-            if (stats.totalCost) statsParts.push("$" + stats.totalCost.toFixed(2));
+            // "~" marks an estimate: no part of the ledger is provider-billed.
+            if (stats.totalCost)
+              statsParts.push((stats.costFromProvider ? "$" : "~$") + stats.totalCost.toFixed(2));
 
             const contextUsed = contextWindowSize * (contextPercentValue / 100);
             const contextDisplay =

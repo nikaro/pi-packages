@@ -1,9 +1,9 @@
-import { Type } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import {
   defineTool,
-  keyHint,
   type AgentToolResult,
   type ExtensionAPI,
+  type KeybindingHints,
   type Theme,
 } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
@@ -33,18 +33,23 @@ export function renderToolError(
  * Collapsed shows a one-line summary plus pi-exa's "(N lines, … to expand)"
  * hint; expanded shows the summary followed by the raw content, like pi-exa.
  */
+/**
+ * Renders the collapsed/expanded result body. `hints` is the host-injected
+ * keybinding formatter from the tool render context.
+ */
 export function renderResultBody(
   result: AgentToolResult<unknown>,
   expanded: boolean,
   theme: Theme,
   summary: string,
+  hints: KeybindingHints,
   suffix?: string,
 ) {
   const text = resultText(result);
   if (!expanded) {
     const lines = text.split("\n").length;
     const lineWord = lines === 1 ? "line" : "lines";
-    const hint = `(${lines} ${lineWord}, ${keyHint("app.tools.expand", "to expand")})`;
+    const hint = `(${lines} ${lineWord}, ${hints.keyHint("app.tools.expand", "to expand")})`;
     return new Text(summary + theme.fg("muted", ` ${hint}`), 0, 0);
   }
   let out = summary;
@@ -97,7 +102,7 @@ const webSearchTool = defineTool({
     );
   },
 
-  renderResult(result, { expanded }, theme) {
+  renderResult(result, { expanded }, theme, context) {
     const details = result.details as
       | { query: string; provider: string; resultCount?: number }
       | undefined;
@@ -112,7 +117,7 @@ const webSearchTool = defineTool({
       theme.fg("success", count) +
       theme.fg("dim", ` via ${details.provider} for "${details.query}"`);
 
-    return renderResultBody(result, expanded, theme, summary);
+    return renderResultBody(result, expanded, theme, summary, context);
   },
 });
 
@@ -199,7 +204,7 @@ const webFetchTool = defineTool({
     );
   },
 
-  renderResult(result, { expanded }, theme) {
+  renderResult(result, { expanded }, theme, context) {
     const details = result.details as
       | { url: string; provider: string; truncated: boolean; fullOutputPath?: string }
       | undefined;
@@ -220,7 +225,7 @@ const webFetchTool = defineTool({
     }
 
     const suffix = details.fullOutputPath ? `Full output: ${details.fullOutputPath}` : undefined;
-    return renderResultBody(result, expanded, theme, summary, suffix);
+    return renderResultBody(result, expanded, theme, summary, context, suffix);
   },
 });
 

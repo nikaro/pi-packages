@@ -359,7 +359,10 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
         choice = await ctx.ui.custom<AskChoice | undefined>(
           (tui, theme, _keybindings, done) =>
             new AskDialog(theme, { surface, value, reason }, done, () => tui.requestRender()),
-          { overlay: false },
+          {
+            overlay: false,
+            blocked: { kind: "permission", message: `Permission gate: ${surface}` },
+          },
         );
       } else {
         const message = `${value}${reason ? `\n\n${reason}` : ""}\n\nAllow this ${surface} action?`;

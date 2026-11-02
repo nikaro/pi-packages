@@ -6,6 +6,12 @@ export interface TokenUsageStats {
   totalCacheRead: number;
   totalCacheWrite: number;
   totalCost: number;
+  /**
+   * True when every contributing usage reported its billed cost
+   * (Usage.cost.totalFromProvider); false when any part is a catalog
+   * estimate. Vacuously true when no usage contributed.
+   */
+  costFromProvider: boolean;
 }
 
 // The footer re-renders on every screen update, but the entry list only
@@ -34,6 +40,7 @@ export function getTokenUsageStats(ctx: ExtensionContext): TokenUsageStats {
     totalCacheRead: 0,
     totalCacheWrite: 0,
     totalCost: 0,
+    costFromProvider: true,
   };
   for (const entry of entries) {
     let usage;
@@ -52,6 +59,7 @@ export function getTokenUsageStats(ctx: ExtensionContext): TokenUsageStats {
     totals.totalCacheRead += usage.cacheRead ?? 0;
     totals.totalCacheWrite += usage.cacheWrite ?? 0;
     totals.totalCost += usage.cost.total;
+    totals.costFromProvider &&= usage.cost.totalFromProvider === true;
   }
 
   cache = { count: entries.length, at: Date.now(), value: totals };
