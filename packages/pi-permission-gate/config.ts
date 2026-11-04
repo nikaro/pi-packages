@@ -45,13 +45,11 @@ const BROKEN = Symbol("permission-gate-broken-config");
 type RawConfig = PermissionConfig | typeof BROKEN | undefined;
 
 // Used when the global config is broken: every surface asks. The path
-// surfaces are listed so read/write/edit asks show the file path, not just
+// surface is listed so read/write/edit asks show the file path, not just
 // the tool name.
 const ASK_ALL_FLOOR: Record<string, Record<string, PermissionValue>> = {
   "*": { "*": "ask" },
   path: { "*": "ask" },
-  external_directory: { "*": "ask" },
-  external_directory_read: { "*": "ask" },
 };
 
 /** Tell the user about a config problem, on screen and in the log. */

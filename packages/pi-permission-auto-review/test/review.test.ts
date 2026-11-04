@@ -190,13 +190,15 @@ describe("extractValue", () => {
 });
 
 describe("buildPrompt", () => {
-  it("includes surface and value labels", () => {
+  it("includes surface and value labels inside the untrusted block", () => {
     const p = buildPrompt("external_directory", "/tmp", "/home/user", "read logs");
     expect(p.systemPrompt).toContain("Policy:");
-    expect(p.userMessage).toContain("Surface: external_directory");
+    expect(p.userMessage).toContain("<untrusted_request>\nSurface: external_directory");
     expect(p.userMessage).toContain("Value: /tmp");
     expect(p.userMessage).toContain("Working directory: /home/user");
     expect(p.userMessage).toContain("User context: read logs");
+    expect(p.userMessage).toContain("</untrusted_request>");
+    expect(p.userMessage.endsWith("Output only the JSON verdict.")).toBe(true);
   });
 
   it("includes a surface label for bash", () => {
@@ -223,6 +225,25 @@ describe("buildPrompt", () => {
     expect(p.userMessage).not.toContain("`rm");
     expect(p.userMessage).not.toContain("ho`me");
   });
+
+  it("includes the ask reason as a sanitized policy note", () => {
+    const p = buildPrompt(
+      "path",
+      "/proj/pnpm-lock.yaml",
+      "/proj",
+      "",
+      "lockfiles are tool-managed`\nnever edit",
+    );
+    expect(p.userMessage).toContain(
+      "</untrusted_request>\n<policy_note>lockfiles are tool-managednever edit</policy_note>",
+    );
+    expect(p.userMessage).not.toContain("`");
+  });
+
+  it("omits the policy note when the ask carries no reason", () => {
+    const p = buildPrompt("bash", "ls", "/", "");
+    expect(p.userMessage).not.toContain("policy_note");
+  });
 });
 
 describe("reviewWithModel", () => {
@@ -233,6 +254,18 @@ describe("reviewWithModel", () => {
     expect(result.verdict.kind).toBe("allow");
     expect(result.deferReason).toBeUndefined();
     expect(result.latencyMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("forwards the ask reason into the review prompt", async () => {
+    let receivedContext: { messages: { content: string }[] } | undefined;
+    const completeFn = async (_model: unknown, ctx: unknown) => {
+      receivedContext = ctx as { messages: { content: string }[] };
+      return fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"safe"}');
+    };
+    await reviewWithModel(fakeModel(), "bash", "ls", "/", "", completeFn, "routine command");
+    expect(receivedContext?.messages[0]?.content).toContain(
+      "<policy_note>routine command</policy_note>",
+    );
   });
 
   it("passes reasoning: off to the model", async () => {

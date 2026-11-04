@@ -29,6 +29,8 @@ export interface PromptPermissionDetails {
   path?: string;
   command?: string | undefined;
   value?: string | null;
+  /** The ask rule's reason, when the rule carries one. */
+  reason?: string;
   payload?: {
     kind?: string;
     request?: {

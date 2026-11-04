@@ -1,17 +1,18 @@
 {
-  "name": "@nka/pi-sandbox",
+  "name": "@nka/pi-gondolin",
   "version": "0.0.0",
-  "description": "OS-level sandboxing for pi bash commands, hard-block policy",
+  "description": "Routes pi's built-in tools and ! commands into a Gondolin micro-VM",
   "keywords": [
     "pi-extension",
     "pi-package",
     "sandbox",
-    "security"
+    "security",
+    "vm"
   ],
   "license": "MIT",
   "files": [
     "*.ts",
-    "src/*.ts",
+    "test/*.ts",
     "README.md",
     "LICENSE"
   ],
@@ -24,7 +25,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@anthropic-ai/sandbox-runtime": "^0.0.81"
+    "@earendil-works/gondolin": "^0.14.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

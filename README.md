@@ -8,7 +8,7 @@ Personal [Pi](https://pi.dev) packages monorepo.
 
 | Package                                                           | Description                                         |
 | ----------------------------------------------------------------- | --------------------------------------------------- |
-| [`pi-sandbox`](packages/pi-sandbox)                               | Runs bash in an OS sandbox, no runtime prompts      |
+| [`pi-gondolin`](packages/pi-gondolin)                             | Runs built-in tools and `!` commands in a micro-VM  |
 | [`pi-web-tools`](packages/pi-web-tools)                           | Fetch web pages and search the web as Pi tools      |
 | [`pi-permission-gate`](packages/pi-permission-gate)               | Checks every tool call against permission rules     |
 | [`pi-permission-auto-review`](packages/pi-permission-auto-review) | Lets a model answer permission questions            |
@@ -16,8 +16,7 @@ Personal [Pi](https://pi.dev) packages monorepo.
 | [`pi-auto-name`](packages/pi-auto-name)                           | Names the session after the first submitted prompt  |
 
 The repository root is itself a pi package: one install loads the extensions of
-every package under `packages/`, plus the [`subagent` skill](skills/subagent)
-(running helper agents in parallel with headless `pi -p`).
+every package under `packages/`.
 
 pi's git installer runs `npm install` only at the repository root, so the
 runtime dependencies of `packages/*` are mirrored in the root `package.json` —

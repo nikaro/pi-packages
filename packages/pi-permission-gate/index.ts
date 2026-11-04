@@ -10,9 +10,12 @@
  * Tool calls fall into three groups, each with its own set of rules
  * (called a "surface"):
  *   - bash commands, checked one command at a time
- *   - file tools (read, write, edit), checked by path — paths outside the
- *     project have their own surfaces
+ *   - file tools (read, write, edit, grep), checked by path
  *   - any other tool, checked by tool name against the "*" surface
+ *
+ * With pi-gondolin loaded, paths outside the working directory never reach
+ * the host (they resolve to the ephemeral guest filesystem), so all file
+ * tools share the single "path" surface.
  */
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -65,22 +68,11 @@ function deniedByRule(
 }
 
 /**
- * Turn a path into its real form: expand ~, make it absolute, and follow
- * symlinks. Rules match against this form, so a symlink cannot disguise
- * what a path really is. Paths that do not exist keep their unresolved
- * absolute form.
+ * Turn a path into its real form: expand ~, make it absolute against `cwd`
+ * when relative, and follow symlinks. Rules match against this form, so a
+ * symlink cannot disguise what a path really is. Paths that do not exist
+ * keep their unresolved absolute form.
  */
-function normalizeForComparison(value: string): string {
-  const expanded = value.replace(/^~(?=$|\/)/, homedir());
-  const absolute = resolve(expanded);
-  try {
-    return realpathSync.native(absolute);
-  } catch {
-    return absolute;
-  }
-}
-
-/** Same as normalizeForComparison, but relative paths resolve against `cwd`. */
 function normalizePathForRules(input: string, cwd: string): string {
   let value = input.replace(/^~(?=$|\/)/, homedir());
   value = normalize(value);
@@ -89,13 +81,6 @@ function normalizePathForRules(input: string, cwd: string): string {
   } catch {
     return value;
   }
-}
-
-/** True when a path points outside the project directory (after resolving symlinks). */
-function isExternalPath(value: string, cwd: string): boolean {
-  const resolved = normalizeForComparison(value);
-  const resolvedCwd = normalizeForComparison(cwd);
-  return !resolved.startsWith(`${resolvedCwd}/`) && resolved !== resolvedCwd;
 }
 
 /**
@@ -305,6 +290,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     surface: string,
     value: string,
     log: AuthorizerLog,
+    reason?: string,
   ): Promise<AuthorizerVerdict | undefined> {
     if (manualReview) return undefined;
     logger.debug("runChain:", surface, value, "chain=", config.authorizerChain, "registered=", [
@@ -320,7 +306,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
         }
         try {
           logger.debug("runChain: calling authorizer:", name);
-          const verdict = await authorizer({ surface, value }, log);
+          const verdict = await authorizer({ surface, value, reason }, log);
           logger.debug("runChain: authorizer", name, "returned", verdict.kind);
           if (verdict.kind !== "defer") {
             return verdict;
@@ -406,7 +392,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
       },
     };
 
-    const chainResult = await runChain(surface, value, log);
+    const chainResult = await runChain(surface, value, log, reason);
 
     if (chainResult) {
       if (chainResult.kind === "allow") return {}; // chain decided allow
@@ -500,9 +486,13 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     if (
       isToolCallEventType("read", event) ||
       isToolCallEventType("write", event) ||
-      isToolCallEventType("edit", event)
+      isToolCallEventType("edit", event) ||
+      isToolCallEventType("grep", event)
     ) {
-      const path = (event.input as { path?: string }).path;
+      // grep's path is optional and defaults to the working directory
+      const rawPath = (event.input as { path?: string }).path;
+      const path =
+        typeof rawPath === "string" ? rawPath : event.toolName === "grep" ? "." : undefined;
       logger.debug("tool_call", event.toolName, "path=", path);
       if (typeof path !== "string") {
         logger.debug("path tool: no path, skipping");
@@ -511,39 +501,15 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
 
       const normPath = normalizePathForRules(path, ctx.cwd);
 
-      // Check the path surface first
+      // All file tools are checked on the path surface. With pi-gondolin
+      // loaded, a path outside the working directory resolves to the
+      // ephemeral guest filesystem, so it cannot touch host files either way.
       const pathResult = resolveValue("path", normPath, config);
       if (pathResult?.state === "deny") {
         return deniedByRule("path", path, pathResult, "Permission gate: path denied");
       }
-
-      // Paths outside the project get their own surfaces
-      const isRead = toolName === "read";
-      const extSurface = isRead ? "external_directory_read" : "external_directory";
-
-      if (isExternalPath(path, ctx.cwd)) {
-        // Try the read/write-specific surface first
-        let extResult = resolveValue(extSurface, normPath, config);
-        // Fall back to the generic external_directory surface
-        if (!extResult) {
-          extResult = resolveValue("external_directory", path, config);
-        }
-
-        if (extResult?.state === "deny") {
-          return deniedByRule(extSurface, path, extResult, "Permission gate: external path denied");
-        }
-        if (extResult?.state === "ask" || pathResult?.state === "ask") {
-          return handleAsk(
-            extSurface,
-            path,
-            ctx,
-            (extResult?.state === "ask" ? extResult : pathResult)?.reason,
-          );
-        }
-      } else {
-        if (pathResult?.state === "ask") {
-          return handleAsk("path", path, ctx, pathResult?.reason);
-        }
+      if (pathResult?.state === "ask") {
+        return handleAsk("path", path, ctx, pathResult.reason);
       }
 
       // No path rule asked: fall back to the "*" surface, matched by tool

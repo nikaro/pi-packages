@@ -4,8 +4,10 @@ packages:
 # Suppress ERR_PNPM_IGNORED_BUILDS for optional native deps we don't need
 allowBuilds:
   '@google/genai': true
+  cpu-features: true
   esbuild: true
   protobufjs: true
+  ssh2: true
   tree-sitter-bash: true
 
 minimumReleaseAgeExclude:

@@ -124,17 +124,17 @@ describe("loadConfig", () => {
     writeFileSync(
       GLOBAL_CONFIG,
       JSON.stringify({
-        permission: { external_directory: { action: "deny", reason: "No writes outside" } },
+        permission: { other_tool: { action: "deny", reason: "No external tool" } },
       }),
     );
 
     const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
 
-    const ext = config.surfaces.get("external_directory")!.rules;
+    const ext = config.surfaces.get("other_tool")!.rules;
     expect(ext).toHaveLength(1);
     expect(ext[0].pattern.raw).toBe("*");
     expect(ext[0].state).toBe("deny");
-    expect(ext[0].reason).toBe("No writes outside");
+    expect(ext[0].reason).toBe("No external tool");
     expect(warns).toHaveLength(0);
 
     rmSync(TMP_DIR, { recursive: true, force: true });
@@ -180,7 +180,7 @@ describe("loadConfig fail-safe", () => {
     // Ask-all floor covers the catch-all surface and the path tools (which
     // never consult the catch-all in index.ts); bash falls to the catch-all.
     expect(config.surfaces.get("bash")).toBeUndefined();
-    for (const surface of ["*", "path", "external_directory", "external_directory_read"]) {
+    for (const surface of ["*", "path"]) {
       const rules = config.surfaces.get(surface)!.rules;
       expect(rules).toHaveLength(1);
       expect(rules[0].pattern.raw).toBe("*");

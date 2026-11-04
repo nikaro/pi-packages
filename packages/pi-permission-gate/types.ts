@@ -27,7 +27,7 @@ export type SurfaceConfig = PermissionValue | Record<string, PermissionValue>;
 export interface PermissionConfig {
   /** Names of authorizers to consult, in order, when a rule says ask. */
   authorizerChain?: string[];
-  /** Rules per surface: "bash", "path", "external_directory", "*", ... */
+  /** Rules per surface: "bash", "path", "*", ... */
   permission: Record<string, SurfaceConfig>;
 }
 
@@ -46,10 +46,14 @@ export interface AuthorizerLog {
   debug(event: string, details?: Record<string, unknown>): void;
 }
 
-/** The ask the gate sends to an authorizer: which surface, and what value. */
+/** The ask the gate sends to an authorizer: which surface, what value, and —
+ * for "ask" rules — the reason the rule carries, so a reviewer can weigh the
+ * policy's intent.
+ */
 export interface PromptPermissionDetails {
   surface: string;
   value: string;
+  reason?: string;
 }
 
 /**

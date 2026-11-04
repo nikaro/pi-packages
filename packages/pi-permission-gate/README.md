@@ -8,11 +8,12 @@ Replaces `@gotgenes/pi-permission-system` with a much simpler implementation.
 ## Features
 
 - Rules in a config file decide `allow`, `deny`, or `ask` for `bash`, `path`,
-  `external_directory`, `external_directory_read`, and any other tool (the `*`
-  catch-all)
+  and any other tool (the `*` catch-all)
 - When a rule says `ask`, an authorizer chain can answer first. An authorizer is
   another extension that decides on the gate's behalf — for example the
-  model-backed `auto-review`
+  model-backed `auto-review`. The rule's `reason` (if any) is passed to the
+  authorizers along with the surface and value, so a reviewer can weigh the
+  policy's intent — and it is shown in the user dialog when the chain defers
 - When nobody in the chain decides, you are asked in a dialog (allow / deny /
   deny with reason); your reason is passed on to the model
 - The status bar shows who answers asks: the armed authorizers (e.g.
@@ -51,13 +52,6 @@ Create `~/.pi/agent/permissions.json`:
     "path": {
       "*": "allow",
       "*.env*": { "action": "deny", "reason": "No dotenv access" }
-    },
-    "external_directory": {
-      "*": "allow",
-      "/etc/*": { "action": "deny", "reason": "System files" }
-    },
-    "external_directory_read": {
-      "*": "allow"
     }
   }
 }
@@ -96,13 +90,18 @@ pattern is printed and logged.
 
 ### Surfaces
 
-| Surface                   | Applies to                                                 |
-| ------------------------- | ---------------------------------------------------------- |
-| `bash`                    | Bash tool commands, checked one command at a time          |
-| `path`                    | `read`, `write`, `edit` tools within the working directory |
-| `external_directory`      | `write`, `edit` tools outside the working directory        |
-| `external_directory_read` | `read` tool outside the working directory                  |
-| `*`                       | Any other tool, matched by tool name                       |
+| Surface | Applies to                                                                                          |
+| ------- | --------------------------------------------------------------------------------------------------- |
+| `bash`  | Bash tool commands, checked one command at a time                                                   |
+| `path`  | `read`, `write`, `edit`, `grep` tools, by file path (grep's path defaults to the working directory) |
+| `*`     | Any other tool, matched by tool name                                                                |
+
+All file tools share the `path` surface, including paths outside the working
+directory: with [`pi-gondolin`](../pi-gondolin) loaded, those paths resolve to
+the ephemeral guest filesystem and never touch the host, so no separate
+external-directory surface is needed. The `bash` surface is the main policy
+layer on top of the VM, since the VM itself enforces no command or network
+policy.
 
 ### Command parsing
 

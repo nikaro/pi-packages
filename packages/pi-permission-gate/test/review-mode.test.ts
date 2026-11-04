@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import permissionGate from "../index.ts";
-import { PERMISSION_GATE_READY } from "../types.ts";
+import { PERMISSION_GATE_READY, type PromptPermissionDetails } from "../types.ts";
 
 // setup.ts points PI_CODING_AGENT_DIR at a throwaway dir; the gate loads its
 // global config from there
@@ -21,6 +21,8 @@ interface Harness {
   /** Current text of the gate's permanent status bar indicator. */
   status: () => string | undefined;
   authorizerCalls: () => number;
+  /** Details of the last ask handed to the authorizer chain. */
+  lastDetails: () => PromptPermissionDetails | undefined;
 }
 
 type AuthorizerAnswer = { kind: "allow" } | { kind: "deny" } | { kind: "defer" };
@@ -30,19 +32,23 @@ type AuthorizerAnswer = { kind: "allow" } | { kind: "deny" } | { kind: "defer" }
  * the ready event, as a companion extension would. The default authorizer
  * always answers allow and counts its calls.
  */
-function startGate(authorizerFn?: () => AuthorizerAnswer | Promise<AuthorizerAnswer>): Harness {
+function startGate(
+  authorizerFn?: (details: PromptPermissionDetails) => AuthorizerAnswer | Promise<AuthorizerAnswer>,
+  permission: Record<string, unknown> = { bash: { "*": "ask", "git status": "allow" } },
+): Harness {
   let calls = 0;
-  const authorizer =
-    authorizerFn ??
-    (() => {
-      calls++;
-      return { kind: "allow" };
-    });
+  let lastDetails: PromptPermissionDetails | undefined;
+  const base = authorizerFn ?? (() => ({ kind: "allow" }) as AuthorizerAnswer);
+  const authorizer = (details: PromptPermissionDetails) => {
+    calls++;
+    lastDetails = details;
+    return base(details);
+  };
   writeFileSync(
     GLOBAL_CONFIG,
     JSON.stringify({
       authorizerChain: ["auto-review"],
-      permission: { bash: { "*": "ask", "git status": "allow" } },
+      permission,
     }),
   );
 
@@ -103,6 +109,7 @@ function startGate(authorizerFn?: () => AuthorizerAnswer | Promise<AuthorizerAns
     runCommand: (name: string) => commands.get(name)!("", ctx),
     status: () => statuses.get("pi-permission-gate"),
     authorizerCalls: () => calls,
+    lastDetails: () => lastDetails,
   };
 }
 
@@ -111,6 +118,16 @@ afterAll(() => {
 });
 
 describe("review mode", () => {
+  it("passes the ask rule's reason to the authorizer", async () => {
+    const gate = startGate(undefined, {
+      bash: { "*": { action: "ask", reason: "needs a human eye" }, "git status": "allow" },
+    });
+    await gate.runToolCall("deploy prod");
+    expect(gate.lastDetails()?.surface).toBe("bash");
+    expect(gate.lastDetails()?.value).toBe("deploy prod");
+    expect(gate.lastDetails()?.reason).toBe("needs a human eye");
+  });
+
   it("shows the armed authorizer in the status bar and answers asks", async () => {
     const gate = startGate();
     expect(gate.status()).toBe("\u{f0791}\u2009auto-review");
