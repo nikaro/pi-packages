@@ -84,7 +84,10 @@ The repository root installs all extensions in the monorepo; see the
 
 - Extension and MCP tools still run on the host unless they delegate their
   operations to the VM themselves.
-- Commands inside the VM inherit the host process environment; provider keys
-  passed through environment variables are visible inside the VM. File-based
-  credentials under `~/.pi/agent` stay on the host.
+- Commands inside the VM inherit the host process environment, except that
+  `TMPDIR` and `HOME` are pinned to guest paths (`/tmp`, the guest home) and
+  `XDG_*` overrides are dropped — otherwise host paths like `/var/folders/...`
+  leak into the VM and land on the small root disk. Provider keys passed through
+  environment variables are still visible inside the VM. File-based credentials
+  under `~/.pi/agent` stay on the host.
 - The VM has network access; Gondolin adds no network policy by itself.

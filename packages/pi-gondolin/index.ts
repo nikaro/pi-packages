@@ -399,18 +399,49 @@ async function executeGondolinGrep(
   };
 }
 
+/**
+ * Env vars pinned to guest paths. The host's TMPDIR/HOME (e.g.
+ * /var/folders/... or /Users/... on macOS) do not exist meaningfully inside
+ * the VM — they land on the small root disk and break tools that honor them
+ * (ENOSPC in builds, caches written to host-shaped paths).
+ */
+const GUEST_ENV_OVERRIDES = (guestHome: string): Record<string, string> => ({
+  TMPDIR: "/tmp",
+  HOME: guestHome,
+});
+
+/** Host path env vars dropped so they recompute under the guest HOME. */
+const GUEST_ENV_DROP = new Set([
+  "XDG_CACHE_HOME",
+  "XDG_CONFIG_HOME",
+  "XDG_DATA_HOME",
+  "XDG_STATE_HOME",
+]);
+
 export function sanitizeEnv(
   env: NodeJS.ProcessEnv | undefined,
+  guestHome = "/root",
 ): Record<string, string> | undefined {
   if (!env) return undefined;
+  const overrides = GUEST_ENV_OVERRIDES(guestHome);
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(env)) {
-    if (typeof value === "string") result[key] = value;
+    if (typeof value !== "string") continue;
+    if (key in overrides) {
+      result[key] = overrides[key];
+    } else if (!GUEST_ENV_DROP.has(key)) {
+      result[key] = value;
+    }
   }
   return result;
 }
 
-function createGondolinBashOps(vm: VM, localCwd: string, shellPath: string): BashOperations {
+function createGondolinBashOps(
+  vm: VM,
+  localCwd: string,
+  shellPath: string,
+  guestHome: string,
+): BashOperations {
   return {
     exec: async (command, cwd, { onData, signal, timeout, env }) => {
       if (signal?.aborted) throw new Error("aborted");
@@ -431,7 +462,7 @@ function createGondolinBashOps(vm: VM, localCwd: string, shellPath: string): Bas
       try {
         const proc = vm.exec([shellPath, "-lc", command], {
           cwd: guestCwd,
-          env: sanitizeEnv(env),
+          env: sanitizeEnv(env, guestHome),
           signal: controller.signal,
           stdout: "pipe",
           stderr: "pipe",
@@ -464,6 +495,8 @@ export default function (pi: ExtensionAPI) {
   let vm: VM | undefined;
   let vmStarting: Promise<VM> | undefined;
   let shellPath = "/bin/sh";
+  // Guest home, probed at boot; host HOME must not leak into the VM
+  let guestHome = "/root";
 
   async function startVm(ctx?: ExtensionContext): Promise<VM> {
     ctx?.ui.setStatus("gondolin", ctx.ui.theme.fg("muted", "Gondolin: starting…"));
@@ -483,6 +516,11 @@ export default function (pi: ExtensionAPI) {
     });
     const bashProbe = await created.exec(["/bin/sh", "-lc", "command -v bash || true"]);
     shellPath = bashProbe.stdout.trim() || "/bin/sh";
+    // Probe with a minimal env so the host HOME does not leak into the result
+    const homeProbe = await created.exec(["/bin/sh", "-lc", "echo ~"], {
+      env: { PATH: "/usr/local/bin:/usr/bin:/bin" },
+    });
+    guestHome = homeProbe.stdout.trim() || "/root";
     vm = created;
     ctx?.ui.setStatus(STATUS_KEY, vmStatusText(created.id));
     ctx?.ui.notify(`Gondolin VM ready. ${localCwd} is mounted at ${GUEST_WORKSPACE}.`, "info");
@@ -572,7 +610,7 @@ export default function (pi: ExtensionAPI) {
     async execute(id, params, signal, onUpdate, ctx) {
       const activeVm = await ensureVm(ctx);
       const tool = createBashTool(GUEST_WORKSPACE, {
-        operations: createGondolinBashOps(activeVm, localCwd, shellPath),
+        operations: createGondolinBashOps(activeVm, localCwd, shellPath, guestHome),
       });
       return tool.execute(id, params, signal, onUpdate);
     },
@@ -610,7 +648,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("user_bash", async (_event, ctx) => {
     const activeVm = await ensureVm(ctx);
-    return { operations: createGondolinBashOps(activeVm, localCwd, shellPath) };
+    return { operations: createGondolinBashOps(activeVm, localCwd, shellPath, guestHome) };
   });
 
   pi.on("before_agent_start", async (event, ctx) => {
