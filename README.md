@@ -55,6 +55,12 @@ A project can load only some extensions by narrowing the entry in
 Filters also accept `!path` to exclude an extension and `[]` to load none.
 `pi config` toggles extensions one by one, interactively.
 
+## Images
+
+The [`images/`](images) directory hosts our custom Gondolin guest images and the
+registry config (`images/registry.json`) that distributes them; see its README
+for the build-and-publish workflow.
+
 ## Development
 
 ```bash

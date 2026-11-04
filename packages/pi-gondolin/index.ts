@@ -54,6 +54,38 @@ export function vmStatusText(vmId: string): string {
   return `${GREEN}${ICON_LOCK} ${vmId.slice(0, 8)}${RESET}`;
 }
 
+/**
+ * Guest image selector for VM.create: the PI_GONDOLIN_IMAGE env var wins over
+ * the "gondolinImage" setting in settings.json. When neither is set, Gondolin
+ * falls back to its own default (GONDOLIN_DEFAULT_IMAGE, alpine-base:latest).
+ */
+export function resolveImageSelector(
+  env: NodeJS.ProcessEnv,
+  settings: Record<string, unknown>,
+): string | undefined {
+  const fromEnv = env.PI_GONDOLIN_IMAGE?.trim();
+  if (fromEnv) return fromEnv;
+  const fromSettings = settings.gondolinImage;
+  return typeof fromSettings === "string" && fromSettings.trim() ? fromSettings.trim() : undefined;
+}
+
+/**
+ * Image registry override: the PI_GONDOLIN_IMAGE_REGISTRY_URL env var wins
+ * over the "gondolinImageRegistryUrl" setting in settings.json. When neither
+ * is set, Gondolin uses its builtin registry URL. The resolved value is
+ * exported as GONDOLIN_IMAGE_REGISTRY_URL before the VM is created, because
+ * the gondolin package reads that variable itself.
+ */
+export function resolveRegistryUrl(
+  env: NodeJS.ProcessEnv,
+  settings: Record<string, unknown>,
+): string | undefined {
+  const fromEnv = env.PI_GONDOLIN_IMAGE_REGISTRY_URL?.trim();
+  if (fromEnv) return fromEnv;
+  const fromSettings = settings.gondolinImageRegistryUrl;
+  return typeof fromSettings === "string" && fromSettings.trim() ? fromSettings.trim() : undefined;
+}
+
 type TextToolResult<TDetails> = {
   content: Array<{ type: "text"; text: string }>;
   details: TDetails | undefined;
@@ -403,8 +435,13 @@ export default function (pi: ExtensionAPI) {
 
   async function startVm(ctx?: ExtensionContext): Promise<VM> {
     ctx?.ui.setStatus("gondolin", ctx.ui.theme.fg("muted", "Gondolin: starting…"));
+    const settings = pi.getSettings() as unknown as Record<string, unknown>;
+    const registryUrl = resolveRegistryUrl(process.env, settings);
+    if (registryUrl) process.env.GONDOLIN_IMAGE_REGISTRY_URL = registryUrl;
+    const image = resolveImageSelector(process.env, settings);
     const created = await VM.create({
       sessionLabel: `pi ${path.basename(localCwd)}`,
+      ...(image ? { sandbox: { imagePath: image } } : {}),
       vfs: {
         mounts: {
           [GUEST_WORKSPACE]: new RealFSProvider(localCwd),
@@ -453,6 +490,8 @@ export default function (pi: ExtensionAPI) {
       ctx.ui.notify(
         [
           `Gondolin VM: ${activeVm.id}`,
+          `Image: ${resolveImageSelector(process.env, pi.getSettings() as unknown as Record<string, unknown>) ?? "Gondolin default (GONDOLIN_DEFAULT_IMAGE)"}`,
+          `Image registry: ${resolveRegistryUrl(process.env, pi.getSettings() as unknown as Record<string, unknown>) ?? "builtin (GONDOLIN_IMAGE_REGISTRY_URL default)"}`,
           `Host workspace: ${localCwd}`,
           `Guest workspace: ${GUEST_WORKSPACE}`,
           `Shell: ${shellPath}`,

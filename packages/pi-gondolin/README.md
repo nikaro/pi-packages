@@ -21,6 +21,53 @@ Vendored from the
 - QEMU installed through the OS package manager (for example `brew install qemu`
   on macOS)
 
+## Guest image
+
+By default the VM boots Gondolin's default image (`GONDOLIN_DEFAULT_IMAGE`,
+`alpine-base:latest`). To use a custom image (for example one built with
+`gondolin build --tag myimage:latest`), set it once in
+`~/.pi/agent/settings.json`:
+
+```json
+{
+  "gondolinImage": "myimage:latest"
+}
+```
+
+or per invocation with the `PI_GONDOLIN_IMAGE` env var, which takes precedence:
+
+```bash
+PI_GONDOLIN_IMAGE=myimage:latest pi
+```
+
+The selector accepts a `name:tag` ref, a build id, or an asset directory path;
+see `gondolin image ls` / `gondolin build --help`.
+
+## Image registry
+
+By default, `name:tag` image refs resolve against Gondolin's builtin registry
+(`builtin-image-registry.json` in the gondolin repo). To use your own registry
+(for example the one hosted in this repository's [`images/`](../../images)), set
+its URL once in `~/.pi/agent/settings.json`:
+
+```json
+{
+  "gondolinImageRegistryUrl": "https://example.com/pi-packages/images/registry.json"
+}
+```
+
+or per invocation with the `PI_GONDOLIN_IMAGE_REGISTRY_URL` env var, which takes
+precedence:
+
+```bash
+PI_GONDOLIN_IMAGE_REGISTRY_URL=https://example.com/registry.json pi
+```
+
+The override replaces the builtin registry URL entirely — merge upstream's
+`builtin-image-registry.json` into your own if you still want the builtin
+images. Locally imported images (asset dir paths, build ids, cached refs) keep
+resolving without any registry.
+
 ## Install
 
 ```bash
