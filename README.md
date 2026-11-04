@@ -26,6 +26,17 @@ dependencies declared in a workspace alone would never be installed.
 pi install git:git.karolak.fr/nicolas/pi-packages
 ```
 
+Or via npm, with the `@nka` scope pointed at the Forgejo package registry:
+
+```sh
+# ~/.npmrc
+@nka:registry=https://git.karolak.fr/api/packages/nicolas/npm/
+```
+
+```bash
+pi install npm:@nka/pi-packages
+```
+
 Or add to `~/.pi/agent/settings.json`:
 
 ```json
@@ -35,6 +46,8 @@ Or add to `~/.pi/agent/settings.json`:
   ]
 }
 ```
+
+(or `"npm:@nka/pi-packages"` with the registry configured as above).
 
 ### Loading individual extensions
 
