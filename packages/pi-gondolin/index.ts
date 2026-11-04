@@ -14,10 +14,14 @@
  */
 
 import path from "node:path";
-import { RealFSProvider, VM } from "@earendil-works/gondolin";
+import { ReadonlyProvider, RealFSProvider, VM } from "@earendil-works/gondolin";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
   type BashOperations,
+  getDocsPath,
+  getExamplesPath,
+  getPackageDir,
+  getReadmePath,
   createBashTool,
   createEditTool,
   createFindTool,
@@ -39,6 +43,9 @@ import {
 } from "@earendil-works/pi-coding-agent";
 
 const GUEST_WORKSPACE = "/workspace";
+// The pi package (README, docs/, examples/) is mounted read-only here so the
+// docs section of the system prompt stays readable inside the VM.
+const GUEST_PI_PACKAGE = "/pi/package";
 const DEFAULT_GREP_LIMIT = 100;
 const STATUS_KEY = "gondolin";
 
@@ -52,6 +59,31 @@ const RESET = "\x1b[39m";
 /** Footer status while the VM runs: green lock plus the short VM id. */
 export function vmStatusText(vmId: string): string {
   return `${GREEN}${ICON_LOCK} ${vmId.slice(0, 8)}${RESET}`;
+}
+
+/**
+ * Host pi package paths mapped to their guest mount, used to rewrite the docs
+ * section of the system prompt so it points at paths that exist inside the VM.
+ */
+export function docPathMap(): [host: string, guest: string][] {
+  return [
+    [getReadmePath(), `${GUEST_PI_PACKAGE}/README.md`],
+    [getDocsPath(), `${GUEST_PI_PACKAGE}/docs`],
+    [getExamplesPath(), `${GUEST_PI_PACKAGE}/examples`],
+  ];
+}
+
+/** Rewrite the system prompt's host paths (cwd, pi docs) to their guest forms. */
+export function rewriteSystemPromptForGuest(systemPrompt: string, localCwd: string): string {
+  const localLine = `Current working directory: ${localCwd}`;
+  const guestLine = `Current working directory: ${GUEST_WORKSPACE} (Gondolin VM; host workspace mounted from ${localCwd})`;
+  let out = systemPrompt.includes(localLine)
+    ? systemPrompt.replace(localLine, guestLine)
+    : `${systemPrompt}\n\n${guestLine}`;
+  for (const [host, guest] of docPathMap()) {
+    out = out.split(host).join(guest);
+  }
+  return out;
 }
 
 /**
@@ -445,6 +477,7 @@ export default function (pi: ExtensionAPI) {
       vfs: {
         mounts: {
           [GUEST_WORKSPACE]: new RealFSProvider(localCwd),
+          [GUEST_PI_PACKAGE]: new ReadonlyProvider(new RealFSProvider(getPackageDir())),
         },
       },
     });
@@ -582,11 +615,6 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("before_agent_start", async (event, ctx) => {
     await ensureVm(ctx);
-    const localLine = `Current working directory: ${localCwd}`;
-    const guestLine = `Current working directory: ${GUEST_WORKSPACE} (Gondolin VM; host workspace mounted from ${localCwd})`;
-    const systemPrompt = event.systemPrompt.includes(localLine)
-      ? event.systemPrompt.replace(localLine, guestLine)
-      : `${event.systemPrompt}\n\n${guestLine}`;
-    return { systemPrompt };
+    return { systemPrompt: rewriteSystemPromptForGuest(event.systemPrompt, localCwd) };
   });
 }

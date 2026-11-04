@@ -6,10 +6,13 @@ Runs [Pi](https://pi.dev)'s built-in tools (`read`, `write`, `edit`, `bash`,
 of on the host.
 
 The host working directory is mounted at `/workspace` in the guest; file changes
-under `/workspace` write through to the host. Everything else in the guest
-filesystem is ephemeral. Paths outside the working directory resolve to the
-guest root, so host files and credentials (for example `~/.pi/agent`) are not
-reachable through the built-in tools.
+under `/workspace` write through to the host. The pi package (README, `docs/`,
+`examples/`) is mounted read-only at `/pi/package`, and the system prompt's docs
+section is rewritten to those guest paths, so pi documentation stays readable
+inside the VM. Everything else in the guest filesystem is ephemeral. Paths
+outside the mounted directories resolve to the guest root, so host files and
+credentials (for example `~/.pi/agent`) are not reachable through the built-in
+tools.
 
 Vendored from the
 [pi Gondolin example](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/examples/extensions/gondolin)
