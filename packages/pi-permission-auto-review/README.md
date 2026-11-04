@@ -34,9 +34,7 @@ config:
   "permission": {
     "*": "allow",
     "bash": { "*": "ask" },
-    "path": { "*": "ask" },
-    "external_directory": { "*": "ask" },
-    "external_directory_read": { "*": "ask" }
+    "path": { "*": "ask" }
   }
 }
 ```
