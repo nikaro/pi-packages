@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/karolak/pi-packages/pi-permission-gate/schema.json",
+  "$id": "https://git.karolak.fr/nicolas/pi-packages/raw/branch/main/packages/pi-permission-gate/schema.json",
   "title": "Pi Permission Gate Config",
   "type": "object",
   "$defs": {
