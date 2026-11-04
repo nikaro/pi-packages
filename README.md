@@ -8,7 +8,7 @@ Personal [Pi](https://pi.dev) packages monorepo.
 
 | Package                                                           | Description                                         |
 | ----------------------------------------------------------------- | --------------------------------------------------- |
-| [`pi-gondolin`](packages/pi-gondolin)                             | Runs built-in tools and `!` commands in a micro-VM  |
+| [`pi-docker`](packages/pi-docker)                                 | Runs bash and `!` commands in a Docker container    |
 | [`pi-web-tools`](packages/pi-web-tools)                           | Fetch web pages and search the web as Pi tools      |
 | [`pi-permission-gate`](packages/pi-permission-gate)               | Checks every tool call against permission rules     |
 | [`pi-permission-auto-review`](packages/pi-permission-auto-review) | Lets a model answer permission questions            |
@@ -67,12 +67,6 @@ A project can load only some extensions by narrowing the entry in
 
 Filters also accept `!path` to exclude an extension and `[]` to load none.
 `pi config` toggles extensions one by one, interactively.
-
-## Images
-
-The [`images/`](images) directory hosts our custom Gondolin guest images and the
-registry config (`images/registry.json`) that distributes them; see its README
-for the build-and-publish workflow.
 
 ## Development
 

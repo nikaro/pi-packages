@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hostPathToGuest, isInsideHostPath, sanitizeEnv, toGuestPath } from "../index.ts";
+import { hostPathToGuest, isInsideHostPath, toGuestPath } from "../index.ts";
 
 const CWD = "/home/user/project";
 
@@ -38,33 +38,5 @@ describe("toGuestPath", () => {
 describe("hostPathToGuest", () => {
   it("returns the host path unchanged when outside the workspace", () => {
     expect(hostPathToGuest(CWD, "/etc/passwd")).toBe("/etc/passwd");
-  });
-});
-
-describe("sanitizeEnv", () => {
-  it("drops non-string values and passes strings through", () => {
-    expect(sanitizeEnv(undefined)).toBeUndefined();
-    expect(sanitizeEnv({ API_KEY: "k", COUNT: 3 as unknown as string })).toEqual({ API_KEY: "k" });
-  });
-
-  it("pins TMPDIR and HOME to guest paths and drops XDG_* overrides", () => {
-    expect(
-      sanitizeEnv(
-        {
-          HOME: "/Users/nicolas",
-          TMPDIR: "/var/folders/11/abc/T/",
-          XDG_CACHE_HOME: "/Users/nicolas/.cache",
-          XDG_CONFIG_HOME: "/Users/nicolas/.config",
-          XDG_DATA_HOME: "/Users/nicolas/.local/share",
-          XDG_STATE_HOME: "/Users/nicolas/.local/state",
-          EDITOR: "vim",
-        },
-        "/root",
-      ),
-    ).toEqual({ HOME: "/root", TMPDIR: "/tmp", EDITOR: "vim" });
-  });
-
-  it("defaults the guest home to /root", () => {
-    expect(sanitizeEnv({ HOME: "/Users/nicolas" })).toEqual({ HOME: "/root" });
   });
 });

@@ -1,13 +1,13 @@
 {
-  "name": "@nka/pi-gondolin",
+  "name": "@nka/pi-docker",
   "version": "0.0.0",
-  "description": "Routes pi's built-in tools and ! commands into a Gondolin micro-VM",
+  "description": "Runs pi's bash tool and ! commands inside a Docker container",
   "keywords": [
+    "container",
+    "docker",
     "pi-extension",
     "pi-package",
-    "sandbox",
-    "security",
-    "vm"
+    "sandbox"
   ],
   "license": "MIT",
   "files": [
@@ -24,12 +24,9 @@
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
-  "dependencies": {
-    "@earendil-works/gondolin": "^0.14.0"
-  },
   "devDependencies": {
-    "@types/node": "^26.6.5",
-    "typescript": "^7.0.0"
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "^1.5.0"
