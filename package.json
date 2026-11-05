@@ -15,12 +15,6 @@
       "./packages/*/index.ts"
     ]
   },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "linkedom": "^0.18.15",
-    "turndown": "^7.2.4",
-    "turndown-plugin-gfm": "^1.0.2"
-  },
   "scripts": {
     "check": "pnpm -r check",
     "lint": "oxlint --deny-warnings --type-check packages/ && oxfmt --check packages/",
