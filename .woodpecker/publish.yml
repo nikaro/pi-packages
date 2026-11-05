@@ -1,6 +1,8 @@
-# Publishes every workspace package to the Forgejo npm registry when a tag is pushed.
-# Package versions stay 0.0.0 in the repo; the pushed tag (v-prefixed or not) becomes
-# the published version of every package.
+# Publishes the root package to the Forgejo npm registry when a tag is pushed.
+# The root package is the only one published: it bundles every extension under
+# packages/ (each packages/* package.json exists for the workspace only).
+# The package version stays 0.0.0 in the repo; the pushed tag (v-prefixed or not)
+# becomes the published version.
 # Requires a repository secret named `forgejo_npm_token` holding a personal access
 # token of the package owner (nicolas) with the `write:package` scope.
 when:
@@ -22,14 +24,12 @@ steps:
         printf '//%s/api/packages/%s/npm/:_authToken=%s\n' "${CI_FORGE_URL#*://}" "$CI_REPO_OWNER" "$FORGEJO_TOKEN" > "$HOME/.npmrc"
         tag_version="${CI_COMMIT_TAG#v}"
         node -e 'if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/.test(process.argv[1])) { console.error("tag is not a semver version: " + process.argv[1]); process.exit(1); }' "$tag_version"
-        for pkg in . packages/*/; do
-          (cd "$pkg" && pnpm version "$tag_version" --no-git-tag-version --no-git-checks)
-          name="$(node -p "require('./$pkg/package.json').name")"
-          pkg_version="$(node -p "require('./$pkg/package.json').version")"
-          if pnpm info "$name@$pkg_version" version --registry="$registry" > /dev/null 2>&1; then
-            echo "skip $name@$pkg_version (already published)"
-          else
-            # Tree is dirty after pnpm version stamped the tag version; skip publish-time git checks.
-            (cd "$pkg" && pnpm publish --registry="$registry" --access public --no-git-checks)
-          fi
-        done
+        pnpm version "$tag_version" --no-git-tag-version --no-git-checks
+        name="$(node -p "require('./package.json').name")"
+        pkg_version="$(node -p "require('./package.json').version")"
+        if pnpm info "$name@$pkg_version" version --registry="$registry" > /dev/null 2>&1; then
+          echo "skip $name@$pkg_version (already published)"
+        else
+          # Tree is dirty after pnpm version stamped the tag version; skip publish-time git checks.
+          pnpm publish --registry="$registry" --access public --no-git-checks
+        fi
