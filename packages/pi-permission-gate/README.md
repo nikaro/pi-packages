@@ -97,11 +97,10 @@ pattern is printed and logged.
 | `*`     | Any other tool, matched by tool name                                                                |
 
 All file tools share the `path` surface, including paths outside the working
-directory: with [`pi-gondolin`](../pi-gondolin) loaded, those paths resolve to
-the ephemeral guest filesystem and never touch the host, so no separate
-external-directory surface is needed. The `bash` surface is the main policy
-layer on top of the VM, since the VM itself enforces no command or network
-policy.
+directory: with [`pi-container`](../pi-container) loaded, those paths resolve
+inside the container and never touch the host, so no separate external-directory
+surface is needed. The `bash` surface is the main policy layer on top of the
+container, since the container itself enforces no command or network policy.
 
 ### Command parsing
 

@@ -1,0 +1,12 @@
+[global]
+disable = ["MD041"]
+extend-enable = ["MD060"]
+
+[MD013]
+code-blocks = false
+code-spans = false
+reflow = true
+reflow-mode = "normalize"
+
+[MD060]
+style = "aligned"

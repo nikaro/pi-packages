@@ -13,9 +13,9 @@
  *   - file tools (read, write, edit, grep), checked by path
  *   - any other tool, checked by tool name against the "*" surface
  *
- * With pi-gondolin loaded, paths outside the working directory never reach
- * the host (they resolve to the ephemeral guest filesystem), so all file
- * tools share the single "path" surface.
+ * With pi-container loaded, paths outside the working directory never reach
+ * the host (they resolve inside the container), so all file tools share the
+ * single "path" surface.
  */
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -501,9 +501,9 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
 
       const normPath = normalizePathForRules(path, ctx.cwd);
 
-      // All file tools are checked on the path surface. With pi-gondolin
-      // loaded, a path outside the working directory resolves to the
-      // ephemeral guest filesystem, so it cannot touch host files either way.
+      // All file tools are checked on the path surface. With pi-container
+      // loaded, a path outside the working directory resolves inside the
+      // container, so it cannot touch host files either way.
       const pathResult = resolveValue("path", normPath, config);
       if (pathResult?.state === "deny") {
         return deniedByRule("path", path, pathResult, "Permission gate: path denied");
