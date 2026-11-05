@@ -8,9 +8,13 @@
  * so /workspace is the only workspace view the model ever sees — the same path
  * spelling works in every tool. The pi package itself is mounted read-only at
  * /pi/package and the system prompt's documentation paths are rewritten to it.
- * The prompt also states the path scope: container paths for the built-in
- * tools, host paths for MCP and other extensions' tools (they run outside the
- * container), and the /workspace <-> host cwd mapping between the two views.
+ * Loaded skills are made available the same way: their host directories are
+ * mounted read-only under /pi/skills/<name> (symlinked skill directories are
+ * resolved on the host before mounting, so advertised paths keep working) and
+ * the prompt's skill locations are rewritten to those guest paths. The prompt
+ * also states the path scope: container paths for the built-in tools, host
+ * paths for MCP and other extensions' tools (they run outside the container),
+ * and the /workspace <-> host cwd mapping between the two views.
  * The container uses its default network — no TLS interception, no injected
  * certificate authorities, no proxy environment variables.
  *
@@ -19,9 +23,13 @@
  *   - Docker: any running Docker daemon (Docker Desktop, colima, OrbStack, …)
  */
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { spawn } from "node:child_process";
+import { getAgentDir, loadSkillsFromDir } from "@earendil-works/pi-coding-agent";
+import type { Skill } from "@earendil-works/pi-coding-agent";
 import type {
   BashOperations,
   EditOperations,
@@ -45,6 +53,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const GUEST_WORKSPACE = "/workspace";
 const GUEST_PACKAGE = "/pi/package";
+const GUEST_SKILLS = "/pi/skills";
 export const DEFAULT_IMAGE = "docker.io/node:lts-alpine";
 export const DEFAULT_RUNTIME = "container" as const;
 const STATUS_KEY = "container";
@@ -236,6 +245,121 @@ export function resolveMounts(env: NodeJS.ProcessEnv, settings: Record<string, u
     .map((entry) => entry.trim());
 }
 
+/** Everything needed to mount one loaded skill. */
+export type SkillMountInput = Pick<Skill, "name" | "filePath" | "baseDir">;
+
+/**
+ * Guest-side skill mount state for one container: which host directories
+ * (resolved through symlinks) are mounted where under /pi/skills, and the
+ * advertised SKILL.md path -> guest path rewrites for the system prompt.
+ */
+export interface SkillMountState {
+  /** Mounted host directory (realpath) -> guest dir under /pi/skills. */
+  mountedRoots: Map<string, string>;
+  /** Advertised host SKILL.md path -> guest SKILL.md path. */
+  guestFilePaths: Map<string, string>;
+}
+
+export function emptySkillMountState(): SkillMountState {
+  return { mountedRoots: new Map(), guestFilePaths: new Map() };
+}
+
+function safeRealpath(value: string): string | undefined {
+  try {
+    return realpathSync(value);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Guest mount name for a skill: the frontmatter name, lowercased to the Agent
+ * Skills charset, falling back to the directory name. A collision with a
+ * different directory gets a deterministic suffix from the real path.
+ */
+function skillMountName(name: string, rootDir: string, usedNames: Set<string>): string {
+  const sanitize = (value: string): string =>
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+  const base = sanitize(name) || sanitize(path.basename(rootDir)) || "skill";
+  if (!usedNames.has(base)) return base;
+  const hash = createHash("sha256").update(rootDir).digest("hex").slice(0, 8);
+  return `${base}-${hash}`;
+}
+
+/**
+ * Grow the mount state from pi's loaded skills. A skill that resolves (after
+ * chasing symlinks on the host) inside the workspace or the pi package is
+ * already covered by those mounts — only a guest-path rewrite is recorded.
+ * Anything else mounts its real directory read-only at /pi/skills/<name>,
+ * deduplicated by real path. Returns whether new roots were added and the
+ * container must be recreated to carry them.
+ */
+export function mergeSkillMounts(
+  state: SkillMountState,
+  skills: ReadonlyArray<SkillMountInput>,
+  workspaceDir: string,
+  packageDir?: string,
+): boolean {
+  const workspaceReal = safeRealpath(workspaceDir);
+  const packageReal = packageDir ? safeRealpath(packageDir) : undefined;
+  const usedNames = new Set<string>();
+  for (const guestDir of state.mountedRoots.values()) {
+    usedNames.add(path.posix.basename(guestDir));
+  }
+  let grew = false;
+  for (const skill of skills) {
+    const real = safeRealpath(skill.baseDir);
+    if (!real) continue;
+    if (workspaceReal && isInsideHostPath(workspaceReal, real)) {
+      state.guestFilePaths.set(
+        skill.filePath,
+        path.posix.join(GUEST_WORKSPACE, toPosix(path.relative(workspaceReal, real)), "SKILL.md"),
+      );
+      continue;
+    }
+    if (packageReal && isInsideHostPath(packageReal, real)) {
+      state.guestFilePaths.set(
+        skill.filePath,
+        path.posix.join(GUEST_PACKAGE, toPosix(path.relative(packageReal, real)), "SKILL.md"),
+      );
+      continue;
+    }
+    let guestDir = state.mountedRoots.get(real);
+    if (!guestDir) {
+      const name = skillMountName(skill.name, real, usedNames);
+      guestDir = path.posix.join(GUEST_SKILLS, name);
+      state.mountedRoots.set(real, guestDir);
+      usedNames.add(name);
+      grew = true;
+    }
+    state.guestFilePaths.set(skill.filePath, path.posix.join(guestDir, "SKILL.md"));
+  }
+  return grew;
+}
+
+/** Runtime `-v` args for the mounted skill dirs: real host dir, read-only. */
+export function skillVolumeArgs(state: SkillMountState): string[] {
+  return [...state.mountedRoots].map(([realDir, guestDir]) => `${realDir}:${guestDir}:ro`);
+}
+
+/**
+ * Skills under the given pi skill locations, loaded with pi's own discovery
+ * rules. Used before the first prompt, when pi's authoritative skill list is
+ * not yet available, so the eager boot already carries the common set.
+ */
+export function scanSkillDirs(dirs: ReadonlyArray<string>): SkillMountInput[] {
+  const found: SkillMountInput[] = [];
+  for (const dir of dirs) {
+    if (!existsSync(dir)) continue;
+    const { skills } = loadSkillsFromDir({ dir, source: "pi-container" });
+    found.push(...skills.map(({ name, filePath, baseDir }) => ({ name, filePath, baseDir })));
+  }
+  return found;
+}
+
 export type ContainerRuntime = "container" | "docker";
 
 /**
@@ -299,33 +423,45 @@ export function containerStatusText(containerName: string): string {
  * the same file has two spellings, and passing the wrong one is the common
  * failure. The package mount line only applies when the package dir is known.
  */
-export function containerPathGuidance(localCwd: string, packageDir?: string): string {
+export function containerPathGuidance(
+  localCwd: string,
+  packageDir?: string,
+  skillsMount?: boolean,
+): string {
   const packageScope = packageDir
     ? `, ${GUEST_PACKAGE} for pi's README, docs/, and examples/ (read-only)`
     : "";
+  const skillsScope = skillsMount ? `, ${GUEST_SKILLS} for loaded skills (read-only)` : "";
   const packageMap = packageDir ? `; ${GUEST_PACKAGE}/<path> is ${packageDir}/<path>` : "";
   return [
     `Current working directory: ${GUEST_WORKSPACE}`,
     "",
     "Tools run in two places and see only their own filesystem — match the path spelling to where the tool runs:",
-    `- Built-in tools (bash, read, write, edit, ls, find, grep) run inside the container: use container paths — ${GUEST_WORKSPACE} for the project (read-write)${packageScope}.`,
+    `- Built-in tools (bash, read, write, edit, ls, find, grep) run inside the container: use container paths — ${GUEST_WORKSPACE} for the project (read-write)${packageScope}${skillsScope}.`,
     `- MCP tools and other extensions' tools run on the host: use host paths — ${localCwd} for the project; container paths like ${GUEST_WORKSPACE} do not exist for them.`,
     `- Translate when a path crosses the boundary: ${GUEST_WORKSPACE}/<path> is ${localCwd}/<path> on the host${packageMap}.`,
   ].join("\n");
 }
 
 /**
- * Rewrite the system prompt for the container view: the host cwd becomes
- * /workspace, the pi package's documentation paths (README, docs/, examples/)
- * become /pi/package/..., and the cwd line carries the path-scope guidance so
- * container paths and host paths are used with the tools that can see them.
+ * Rewrite the system prompt for the container view: advertised skill file
+ * paths become their mounted guest paths, the pi package's documentation
+ * paths (README, docs/, examples/) become /pi/package/..., and the cwd line
+ * carries the path-scope guidance so container paths and host paths are used
+ * with the tools that can see them.
  */
 export function rewriteSystemPromptForContainer(
   systemPrompt: string,
   localCwd: string,
   packageDir?: string,
+  skillGuestFilePaths?: ReadonlyMap<string, string>,
 ): string {
   let rewritten = systemPrompt;
+  if (skillGuestFilePaths) {
+    for (const [hostPath, guestPath] of skillGuestFilePaths) {
+      rewritten = rewritten.split(hostPath).join(guestPath);
+    }
+  }
   if (packageDir) {
     const map: Record<string, string> = {
       [path.join(packageDir, "README.md")]: path.posix.join(GUEST_PACKAGE, "README.md"),
@@ -337,7 +473,10 @@ export function rewriteSystemPromptForContainer(
     }
   }
   const hostLine = `Current working directory: ${localCwd}`;
-  const guidance = containerPathGuidance(localCwd, packageDir);
+  const skillsMount =
+    skillGuestFilePaths !== undefined &&
+    [...skillGuestFilePaths.values()].some((guestPath) => guestPath.startsWith(`${GUEST_SKILLS}/`));
+  const guidance = containerPathGuidance(localCwd, packageDir, skillsMount);
   return rewritten.includes(hostLine)
     ? rewritten.replace(hostLine, () => guidance)
     : `${rewritten}\n\n${guidance}`;
@@ -382,8 +521,9 @@ type ExecStreamOptions = {
 
 /**
  * Long-lived container backing one pi session. The workspace is bind-mounted
- * rw at /workspace, the pi package read-only at /pi/package; everything else
- * in the container is ephemeral.
+ * rw at /workspace, the pi package read-only at /pi/package, and the configured
+ * extra mounts plus the mounted skill dirs on top; everything else in the
+ * container is ephemeral.
  */
 export class ContainerSandbox {
   readonly name: string;
@@ -1065,6 +1205,7 @@ export default function (pi: ExtensionAPI) {
   const localGrep = createGrepToolDefinition(localCwd);
 
   let sandbox: ContainerSandbox | undefined;
+  const skillMounts = emptySkillMountState();
 
   async function ensureSandbox(): Promise<ContainerSandbox> {
     if (!sandbox) {
@@ -1075,7 +1216,7 @@ export default function (pi: ExtensionAPI) {
         localCwd,
         undefined,
         packageVolume(),
-        resolveMounts(process.env, settings),
+        [...resolveMounts(process.env, settings), ...skillVolumeArgs(skillMounts)],
       );
     }
     await sandbox.ensure();
@@ -1085,6 +1226,20 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_start", async (_event, ctx) => {
     ctx.ui.setStatus(STATUS_KEY, ctx.ui.theme.fg("muted", "Container: starting…"));
     try {
+      // Seed the skill mounts from the default skill locations so the eager
+      // boot already carries the common set; the first prompt's authoritative
+      // skill list grows it when pi loaded skills from other locations too.
+      mergeSkillMounts(
+        skillMounts,
+        scanSkillDirs([
+          path.join(localCwd, ".pi", "skills"),
+          path.join(localCwd, ".agents", "skills"),
+          path.join(getAgentDir(), "skills"),
+          path.join(homedir(), ".agents", "skills"),
+        ]),
+        localCwd,
+        packageDirSafe(),
+      );
       const active = await ensureSandbox();
       ctx.ui.setStatus(STATUS_KEY, containerStatusText(active.name));
       ctx.ui.notify(
@@ -1192,9 +1347,28 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("before_agent_start", async (event) => {
+    // pi's own skill list is authoritative here: it also covers skills loaded
+    // from settings entries and packages, which the startup scan cannot see.
+    // Recreating a freshly started container to add a mount is cheap.
+    const grew = mergeSkillMounts(
+      skillMounts,
+      event.systemPromptOptions.skills,
+      localCwd,
+      packageDirSafe(),
+    );
+    if (grew && sandbox) {
+      const stale = sandbox;
+      sandbox = undefined;
+      await stale.stop();
+    }
     await ensureSandbox();
     return {
-      systemPrompt: rewriteSystemPromptForContainer(event.systemPrompt, localCwd, packageDirSafe()),
+      systemPrompt: rewriteSystemPromptForContainer(
+        event.systemPrompt,
+        localCwd,
+        packageDirSafe(),
+        skillMounts.guestFilePaths,
+      ),
     };
   });
 

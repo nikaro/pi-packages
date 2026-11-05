@@ -7,12 +7,17 @@ write through to the host. Every model-facing filesystem tool — `bash`, `!`
 commands, `read`, `write`, `edit`, `ls`, `find`, and `grep` — executes inside
 the container, so `/workspace` is the only workspace path spelling the model
 ever sees. The pi package itself is mounted read-only at `/pi/package` and the
-system prompt's documentation paths are rewritten to it. The prompt also states
-the path scope: built-in tools take container paths (`/workspace`,
-`/pi/package`), while MCP tools and other extensions' tools run on the host and
-take host paths — with the `/workspace` ↔ host cwd mapping between the two
-views. The container uses its default network with no TLS interception — no
-proxy environment variables or certificate authorities are injected.
+system prompt's documentation paths are rewritten to it. Loaded skills get the
+same treatment: their directories are mounted read-only under
+`/pi/skills/<skill-name>` and the prompt's skill locations are rewritten to
+those paths, so a skill stays loadable even when its directory on the host is
+reached through a symlink (resolved before mounting). Skills that already live
+inside the workspace or the pi package reuse those mounts instead. The prompt
+also states the path scope: built-in tools take container paths (`/workspace`,
+`/pi/package`, `/pi/skills`), while MCP tools and other extensions' tools run on
+the host and take host paths — with the `/workspace` ↔ host cwd mapping between
+the two views. The container uses its default network with no TLS interception —
+no proxy environment variables or certificate authorities are injected.
 
 ## Requirements
 
@@ -67,6 +72,8 @@ The repository root installs all extensions in the monorepo; see the
 
 - Killing a timed-out or aborted command only kills the local CLI client; the
   command's process may keep running inside the container.
+- A symlink inside a skill directory pointing elsewhere on the host is not
+  followed; only the skill directory's own path is resolved through symlinks.
 - `PATH` inside the container comes from the image, not from the host.
 - `grep` runs with busybox grep (no ripgrep), `find` prunes `node_modules` and
   `.git` at the search level, and the glob matcher covers fd/ripgrep's common
