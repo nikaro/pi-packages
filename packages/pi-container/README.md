@@ -38,11 +38,12 @@ Alternative runtime — Docker:
 
 ## Configuration
 
-| Setting            | Env var                | Default                     |
-| ------------------ | ---------------------- | --------------------------- |
-| `containerRuntime` | `PI_CONTAINER_RUNTIME` | `container`                 |
-| `containerImage`   | `PI_CONTAINER_IMAGE`   | `docker.io/node:lts-alpine` |
-| `containerMounts`  | `PI_CONTAINER_MOUNTS`  | —                           |
+| Setting                | Env var                     | Default                     |
+| ---------------------- | --------------------------- | --------------------------- |
+| `containerRuntime`     | `PI_CONTAINER_RUNTIME`      | `container`                 |
+| `containerImage`       | `PI_CONTAINER_IMAGE`        | `docker.io/node:lts-alpine` |
+| `containerMounts`      | `PI_CONTAINER_MOUNTS`       | —                           |
+| `containerNodeModules` | `PI_CONTAINER_NODE_MODULES` | enabled                     |
 
 Environment variables win over settings. Runtimes: `container` (Apple container,
 default) or `docker`.
@@ -53,6 +54,19 @@ default) or `docker`.
 ```json
 { "containerMounts": ["/home/me/.gitconfig:/root/.gitconfig:ro"] }
 ```
+
+### Node modules
+
+A single `node_modules` tree can only hold one platform's native binaries, so
+the container shadows the workspace's `node_modules` with its own directory: a
+per-workspace folder under the pi agent dir, hashed from the workspace path so
+an in-container install survives container restarts. Host and container
+`pnpm install` runs therefore never share state — each side keeps its own
+platform's binaries from the same lockfile, and neither can break the other. Run
+`pnpm install` once inside the container per workspace before running the repo
+tooling there. Set `containerNodeModules: false` (env
+`PI_CONTAINER_NODE_MODULES=false`) to have host and container share one install
+instead.
 
 For an image with common build tools:
 

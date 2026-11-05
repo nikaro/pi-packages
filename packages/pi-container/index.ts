@@ -10,9 +10,12 @@
  *
  * The host working directory is bind-mounted rw at /workspace and file
  * changes write through to the host, so /workspace is the only workspace view
- * the model ever sees — the same path spelling works in every tool. The pi
- * package itself is mounted read-only at /pi/package and the system prompt's
- * documentation paths are rewritten to it.
+ * the model ever sees — the same path spelling works in every tool. The
+ * workspace's node_modules is shadowed by a private per-workspace directory
+ * under the pi agent dir, keeping the host's and the container's pnpm
+ * installs (and their platform-specific native binaries) apart; opt out with
+ * containerNodeModules: false. The pi package itself is mounted read-only at
+ * /pi/package and the system prompt's documentation paths are rewritten to it.
  * Loaded skills are made available the same way: their host directories are
  * mounted read-only under /pi/skills/<name> (symlinked skill directories are
  * resolved on the host before mounting, so advertised paths keep working) and
@@ -30,7 +33,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { spawn } from "node:child_process";
 import { getAgentDir, loadSkillsFromDir } from "@earendil-works/pi-coding-agent";
@@ -248,6 +251,42 @@ export function resolveMounts(env: NodeJS.ProcessEnv, settings: Record<string, u
   return raw
     .filter((entry): entry is string => typeof entry === "string" && !!entry.trim())
     .map((entry) => entry.trim());
+}
+
+const OFF_VALUES = new Set(["false", "0", "off"]);
+
+/**
+ * Whether the container shadows the workspace's node_modules. On by default:
+ * a single node_modules tree can only hold one platform's native binaries, so
+ * host and container pnpm installs must never write the same tree — whichever
+ * installed last would leave the other side with unusable binaries. Set the
+ * "containerNodeModules" setting or PI_CONTAINER_NODE_MODULES to false/0/off
+ * to share one install instead.
+ */
+export function resolveNodeModulesShadow(
+  env: NodeJS.ProcessEnv,
+  settings: Record<string, unknown>,
+): boolean {
+  const fromEnv = env.PI_CONTAINER_NODE_MODULES?.trim().toLowerCase();
+  if (fromEnv) return !OFF_VALUES.has(fromEnv);
+  const fromSettings = settings.containerNodeModules;
+  if (typeof fromSettings === "boolean") return fromSettings;
+  if (typeof fromSettings === "string" && fromSettings.trim()) {
+    return !OFF_VALUES.has(fromSettings.trim().toLowerCase());
+  }
+  return true;
+}
+
+/**
+ * Host directory backing the container's private node_modules, hashed per
+ * workspace so each project keeps its own install and it survives container
+ * restarts. Lives under the pi agent dir, outside the workspace mount, where
+ * the host's pnpm never touches it.
+ */
+export function nodeModulesShadowHostPath(workspaceDir: string, agentDir: string): string {
+  const workspaceReal = safeRealpath(workspaceDir) ?? workspaceDir;
+  const hash = createHash("sha256").update(workspaceReal).digest("hex").slice(0, 12);
+  return path.join(agentDir, "container", hash, "node_modules");
 }
 
 /** Everything needed to mount one loaded skill. */
@@ -1201,6 +1240,7 @@ function packageVolume(): string | undefined {
 
 export default function (pi: ExtensionAPI) {
   const localCwd = process.cwd();
+  let nodeModulesShadowHost: string | undefined;
   const localBash = createBashTool(localCwd);
   const localRead = createReadTool(localCwd);
   const localWrite = createWriteTool(localCwd);
@@ -1215,13 +1255,22 @@ export default function (pi: ExtensionAPI) {
   async function ensureSandbox(): Promise<ContainerSandbox> {
     if (!sandbox) {
       const settings = pi.getSettings() as unknown as Record<string, unknown>;
+      const mounts = [...resolveMounts(process.env, settings), ...skillVolumeArgs(skillMounts)];
+      if (resolveNodeModulesShadow(process.env, settings)) {
+        // Created before boot: runtimes would otherwise create a missing host
+        // path as root, and pnpm must be able to write into it from the guest.
+        nodeModulesShadowHost = nodeModulesShadowHostPath(localCwd, getAgentDir());
+        mkdirSync(nodeModulesShadowHost, { recursive: true });
+        const guestNodeModules = path.posix.join(GUEST_WORKSPACE, "node_modules");
+        mounts.unshift(`${nodeModulesShadowHost}:${guestNodeModules}`);
+      }
       sandbox = new ContainerSandbox(
         resolveRuntime(process.env, settings),
         resolveImage(process.env, settings),
         localCwd,
         undefined,
         packageVolume(),
-        [...resolveMounts(process.env, settings), ...skillVolumeArgs(skillMounts)],
+        mounts,
       );
     }
     await sandbox.ensure();
@@ -1396,6 +1445,7 @@ export default function (pi: ExtensionAPI) {
           `Host workspace: ${localCwd}`,
           `Guest workspace: ${GUEST_WORKSPACE}`,
           `Package mount: ${active.extraVolume ? GUEST_PACKAGE : "unavailable"}`,
+          `Node modules: ${nodeModulesShadowHost ?? "shared with the host"}`,
           `Shell: ${active.shellPath}`,
         ].join("\n"),
         "info",

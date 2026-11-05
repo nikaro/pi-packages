@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { containerEnvArgs, sanitizeContainerEnv } from "../index.ts";
+import { containerEnvArgs, resolveNodeModulesShadow, sanitizeContainerEnv } from "../index.ts";
 
 describe("sanitizeContainerEnv", () => {
   it("drops non-string values and passes strings through", () => {
@@ -41,5 +41,35 @@ describe("containerEnvArgs", () => {
 
   it("serializes sanitized entries as -e key=value pairs", () => {
     expect(containerEnvArgs({ EDITOR: "vim", PATH: "/usr/bin" })).toEqual(["-e", "EDITOR=vim"]);
+  });
+});
+
+describe("resolveNodeModulesShadow", () => {
+  it("defaults to enabled", () => {
+    expect(resolveNodeModulesShadow({}, {})).toBe(true);
+  });
+
+  it("treats false, 0, and off as disabled", () => {
+    for (const value of ["false", "0", "off", "OFF", " False "]) {
+      expect(resolveNodeModulesShadow({ PI_CONTAINER_NODE_MODULES: value }, {})).toBe(false);
+    }
+    for (const value of ["false", "0", "off", "False"]) {
+      expect(resolveNodeModulesShadow({}, { containerNodeModules: value })).toBe(false);
+    }
+    expect(resolveNodeModulesShadow({}, { containerNodeModules: false })).toBe(false);
+  });
+
+  it("treats any other env value as enabled", () => {
+    expect(resolveNodeModulesShadow({ PI_CONTAINER_NODE_MODULES: "true" }, {})).toBe(true);
+    expect(resolveNodeModulesShadow({ PI_CONTAINER_NODE_MODULES: "1" }, {})).toBe(true);
+  });
+
+  it("lets the env var win over the setting", () => {
+    const env = { PI_CONTAINER_NODE_MODULES: "off" };
+    expect(resolveNodeModulesShadow(env, { containerNodeModules: true })).toBe(false);
+  });
+
+  it("falls through an empty env value to the setting", () => {
+    expect(resolveNodeModulesShadow({ PI_CONTAINER_NODE_MODULES: "  " }, {})).toBe(true);
   });
 });
