@@ -3,6 +3,7 @@ import {
   DEFAULT_IMAGE,
   DEFAULT_RUNTIME,
   resolveImage,
+  resolveMounts,
   resolveRuntime,
   rewriteSystemPromptForContainer,
 } from "../index.ts";
@@ -47,6 +48,31 @@ describe("resolveRuntime", () => {
     expect(resolveRuntime({ PI_CONTAINER_RUNTIME: "podman" }, {})).toBe(DEFAULT_RUNTIME);
     expect(resolveRuntime({}, { containerRuntime: 42 })).toBe(DEFAULT_RUNTIME);
     expect(resolveRuntime({}, {})).toBe(DEFAULT_RUNTIME);
+  });
+});
+
+describe("resolveMounts", () => {
+  it("prefers PI_CONTAINER_MOUNTS (comma-separated) over the setting", () => {
+    expect(
+      resolveMounts(
+        { PI_CONTAINER_MOUNTS: "/host/a:/a:ro, /host/b:/b" },
+        { containerMounts: ["/host/c:/c"] },
+      ),
+    ).toEqual(["/host/a:/a:ro", "/host/b:/b"]);
+  });
+
+  it("falls back to the containerMounts setting", () => {
+    expect(resolveMounts({}, { containerMounts: [" /host/d:/d"] })).toEqual(["/host/d:/d"]);
+  });
+
+  it("ignores non-string and blank entries", () => {
+    expect(resolveMounts({}, { containerMounts: [42, "", "  ", "/host/e:/e", null] })).toEqual([
+      "/host/e:/e",
+    ]);
+  });
+
+  it("defaults to no mounts", () => {
+    expect(resolveMounts({}, {})).toEqual([]);
   });
 });
 

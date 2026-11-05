@@ -42,7 +42,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const GUEST_WORKSPACE = "/workspace";
 const GUEST_PACKAGE = "/pi/package";
-export const DEFAULT_IMAGE = "node:24-alpine";
+export const DEFAULT_IMAGE = "docker.io/node:lts-alpine";
 export const DEFAULT_RUNTIME = "container" as const;
 const STATUS_KEY = "container";
 
@@ -216,6 +216,23 @@ export function resolveImage(env: NodeJS.ProcessEnv, settings: Record<string, un
     : DEFAULT_IMAGE;
 }
 
+/**
+ * Extra bind mounts in runtime `-v` syntax (host:guest[:opts]). The
+ * PI_CONTAINER_MOUNTS env var (comma-separated) wins over the
+ * "containerMounts" setting (string array); blank entries are dropped.
+ */
+export function resolveMounts(env: NodeJS.ProcessEnv, settings: Record<string, unknown>): string[] {
+  const fromEnv = env.PI_CONTAINER_MOUNTS?.trim();
+  const raw = fromEnv
+    ? fromEnv.split(",")
+    : Array.isArray(settings.containerMounts)
+      ? settings.containerMounts
+      : [];
+  return raw
+    .filter((entry): entry is string => typeof entry === "string" && !!entry.trim())
+    .map((entry) => entry.trim());
+}
+
 export type ContainerRuntime = "container" | "docker";
 
 /**
@@ -349,6 +366,7 @@ export class ContainerSandbox {
   readonly localCwd: string;
   readonly runtime: ContainerRuntime;
   readonly extraVolume?: string;
+  readonly mounts: string[];
   shellPath = "/bin/sh";
   guestHome = "/root";
   private started = false;
@@ -361,11 +379,13 @@ export class ContainerSandbox {
     localCwd: string,
     bootFn?: () => Promise<void>,
     extraVolume?: string,
+    mounts: string[] = [],
   ) {
     this.runtime = runtime;
     this.image = image;
     this.localCwd = localCwd;
     this.extraVolume = extraVolume;
+    this.mounts = mounts;
     this.name = `pi-container-${randomUUID().slice(0, 8)}`;
     this.bootFn = bootFn ?? (() => this.boot());
   }
@@ -408,6 +428,7 @@ export class ContainerSandbox {
       "-v",
       `${this.localCwd}:${GUEST_WORKSPACE}`,
       ...(this.extraVolume ? ["-v", this.extraVolume] : []),
+      ...this.mounts.flatMap((mount) => ["-v", mount]),
       this.image,
       "tail",
       "-f",
@@ -1029,6 +1050,7 @@ export default function (pi: ExtensionAPI) {
         localCwd,
         undefined,
         packageVolume(),
+        resolveMounts(process.env, settings),
       );
     }
     await sandbox.ensure();

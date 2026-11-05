@@ -25,18 +25,26 @@ Alternative runtime — Docker:
 
 ## Configuration
 
-| Setting            | Env var                | Default          |
-| ------------------ | ---------------------- | ---------------- |
-| `containerRuntime` | `PI_CONTAINER_RUNTIME` | `container`      |
-| `containerImage`   | `PI_CONTAINER_IMAGE`   | `node:24-alpine` |
+| Setting            | Env var                | Default                     |
+| ------------------ | ---------------------- | --------------------------- |
+| `containerRuntime` | `PI_CONTAINER_RUNTIME` | `container`                 |
+| `containerImage`   | `PI_CONTAINER_IMAGE`   | `docker.io/node:lts-alpine` |
+| `containerMounts`  | `PI_CONTAINER_MOUNTS`  | —                           |
 
 Environment variables win over settings. Runtimes: `container` (Apple container,
 default) or `docker`.
 
+`containerMounts` takes extra bind mounts in runtime `-v` syntax
+(`host:guest[:opts]`); the env var carries a comma-separated list:
+
+```json
+{ "containerMounts": ["/home/me/.gitconfig:/root/.gitconfig:ro"] }
+```
+
 For an image with common build tools:
 
 ```dockerfile
-FROM node:24-alpine
+FROM docker.io/node:lts-alpine
 RUN apk add --no-cache git bash ripgrep
 ```
 
