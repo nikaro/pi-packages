@@ -19,6 +19,11 @@ the host and take host paths — with the `/workspace` ↔ host cwd mapping betw
 the two views. The container uses its default network with no TLS interception —
 no proxy environment variables or certificate authorities are injected.
 
+`ls`, `find`, and `grep` are not part of pi's default tool selection, so they
+are registered inactive and only reach the model when the selection enables them
+(`--tools`, the `defaultTools` setting, or `/tools`); when enabled, they run
+inside the container like the other tools.
+
 ## Requirements
 
 Default runtime — [Apple `container`](https://github.com/apple/container):

@@ -3,11 +3,16 @@
  * the host.
  *
  * All model-facing filesystem access goes through the container: bash plus the
- * read/write/edit/ls/find/grep tools execute there. The host working directory
- * is bind-mounted rw at /workspace and file changes write through to the host,
- * so /workspace is the only workspace view the model ever sees — the same path
- * spelling works in every tool. The pi package itself is mounted read-only at
- * /pi/package and the system prompt's documentation paths are rewritten to it.
+ * read/write/edit/ls/find/grep tools execute there. ls, find, and grep are not
+ * in pi's default tool selection, so they are registered with defaultActive:
+ * false and only reach the model when the tool selection enables them; bash,
+ * read, write, and edit stay always-on, matching pi's defaults.
+ *
+ * The host working directory is bind-mounted rw at /workspace and file
+ * changes write through to the host, so /workspace is the only workspace view
+ * the model ever sees — the same path spelling works in every tool. The pi
+ * package itself is mounted read-only at /pi/package and the system prompt's
+ * documentation paths are rewritten to it.
  * Loaded skills are made available the same way: their host directories are
  * mounted read-only under /pi/skills/<name> (symlinked skill directories are
  * resolved on the host before mounting, so advertised paths keep working) and
@@ -1308,8 +1313,13 @@ export default function (pi: ExtensionAPI) {
     },
   });
 
+  // ls, find, and grep sit outside pi's default tool selection, and a plain
+  // registration would activate them in every session. defaultActive: false
+  // leaves that choice to the selection (--tools, defaultTools, /tools);
+  // when they run, their names still resolve to these container-backed tools.
   pi.registerTool({
     ...localLs,
+    defaultActive: false,
     async execute(id, params, signal, onUpdate) {
       const active = await ensureSandbox();
       const tool = createLsTool(GUEST_WORKSPACE, {
@@ -1321,6 +1331,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.registerTool({
     ...localFind,
+    defaultActive: false,
     async execute(id, params, signal, onUpdate) {
       const active = await ensureSandbox();
       const tool = createFindTool(GUEST_WORKSPACE, {
@@ -1332,6 +1343,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.registerTool({
     ...localGrep,
+    defaultActive: false,
     async execute(id, params, signal) {
       const active = await ensureSandbox();
       const result = await runContainerGrep(active, params, signal);
