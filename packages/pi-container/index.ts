@@ -329,15 +329,13 @@ function runCommand(binary: string, args: string[]): Promise<CommandResult> {
   });
 }
 
+type CaptureOptions = {
+  abortSignal?: AbortSignal;
+};
+
 type ExecStreamOptions = {
   onData: (data: Buffer) => void;
   abortSignal: AbortSignal;
-};
-
-type CaptureOptions = {
-  /** Optional data piped to the exec'd command's stdin. */
-  stdin?: string;
-  abortSignal?: AbortSignal;
 };
 
 /**
@@ -468,15 +466,14 @@ export class ContainerSandbox {
   }
 
   /**
-   * One-shot exec with fully captured output. Paths and patterns are passed
-   * as argv (never through a shell) so container paths need no quoting;
-   * stdin data reaches the exec'd command without size limits.
+   * One-shot exec with fully captured output. Paths, patterns and file
+   * contents travel as argv (never through a shell, never through stdin:
+   * exec stdin is not plumbed without an interactive flag, so all data
+   * goes via arguments, chunked where content is arbitrary).
    */
   async capture(args: string[], options: CaptureOptions = {}): Promise<CommandResult> {
     return new Promise((resolve, reject) => {
-      const child = spawn(this.profile.binary, args, {
-        stdio: [options.stdin !== undefined ? "pipe" : "ignore", "pipe", "pipe"],
-      });
+      const child = spawn(this.profile.binary, args, { stdio: ["ignore", "pipe", "pipe"] });
       let stdout = "";
       let stderr = "";
       child.stdout?.setEncoding("utf8");
@@ -487,10 +484,6 @@ export class ContainerSandbox {
       child.stderr?.on("data", (chunk: string) => {
         stderr += chunk;
       });
-      if (options.stdin !== undefined && child.stdin) {
-        child.stdin.write(options.stdin);
-        child.stdin.end();
-      }
       const onAbort = () => {
         child.kill("SIGTERM");
         setTimeout(() => child.kill("SIGKILL"), 2_000).unref();
@@ -536,12 +529,6 @@ function requireSuccess(result: CommandResult, fallback: string): void {
 }
 
 /**
- * Operations for pi's read tool: binary-safe reads via base64 (images pass
- * through untouched), readability checks, and image detection by extension.
- * The tools hand these functions absolute /workspace paths, which only exist
- * inside the container — the container is the access boundary.
- */
-/**
  * Binary-safe read through the container: base64 on the wire, decoded here.
  * base64 output includes line breaks; the decoder skips them.
  */
@@ -582,15 +569,64 @@ function createContainerReadOps(sandbox: ContainerSandbox): ReadOperations {
   };
 }
 
+/**
+ * Write file contents through the container as chunked base64 argv: every
+ * chunk is one exec appending to the file, so content size is unbounded and
+ * each call stays far below every runtime's argv limit (chunks are kept
+ * 4-character aligned so each decodes independently). A stale container
+ * mid-write restarts and redoes the whole write from scratch.
+ */
+export function splitBase64Chunks(value: string, size: number): string[] {
+  const chunks: string[] = [];
+  for (let offset = 0; offset < value.length; offset += size) {
+    chunks.push(value.slice(offset, offset + size));
+  }
+  return chunks.length > 0 ? chunks : [""];
+}
+
+const WRITE_CHUNK_CHARS = 24_000; // divisible by 4; ~18KB of content per exec
+
+async function writeFileChunks(
+  sandbox: ContainerSandbox,
+  absolutePath: string,
+  base64: string,
+): Promise<void> {
+  const chunks = splitBase64Chunks(base64, WRITE_CHUNK_CHARS);
+  for (let index = 0; index < chunks.length; index++) {
+    const redirect = index === 0 ? ">" : ">>";
+    const result = await sandbox.capture([
+      "exec",
+      sandbox.name,
+      "sh",
+      "-c",
+      `printf %s "$1" | base64 -d ${redirect} "$2"`,
+      "sh",
+      chunks[index],
+      absolutePath,
+    ]);
+    requireSuccess(result, `unable to write ${absolutePath}`);
+  }
+}
+
+async function writeFileThroughContainer(
+  sandbox: ContainerSandbox,
+  absolutePath: string,
+  content: string,
+): Promise<void> {
+  const base64 = Buffer.from(content, "utf8").toString("base64");
+  try {
+    await writeFileChunks(sandbox, absolutePath, base64);
+  } catch (error) {
+    const stderr = error instanceof Error ? error.message : String(error);
+    if (!isStaleContainerError(sandbox.runtime, stderr)) throw error;
+    await sandbox.restart();
+    await writeFileChunks(sandbox, absolutePath, base64);
+  }
+}
+
 function createContainerWriteOps(sandbox: ContainerSandbox): WriteOperations {
   return {
-    writeFile: async (absolutePath, content) => {
-      const result = await sandbox.captureWithRestart(
-        ["exec", sandbox.name, "sh", "-c", 'cat > "$1"', "sh", absolutePath],
-        { stdin: content },
-      );
-      requireSuccess(result, `unable to write ${absolutePath}`);
-    },
+    writeFile: (absolutePath, content) => writeFileThroughContainer(sandbox, absolutePath, content),
     mkdir: async (dirPath) => {
       const result = await sandbox.captureWithRestart([
         "exec",
@@ -756,19 +792,12 @@ async function runContainerGrep(
   const dirProbe = await sandbox.captureWithRestart(["exec", sandbox.name, "test", "-d", search]);
   const searchIsDir = dirProbe.exitCode === 0;
 
-  // The pattern travels through a temp file (written from stdin) so regex or
-  // shell metacharacters in it can never be misinterpreted.
-  const patternFile = `/tmp/pi-grep-${randomUUID().slice(0, 8)}.pat`;
-  const written = await sandbox.captureWithRestart(
-    ["exec", sandbox.name, "sh", "-c", 'cat > "$1"', "sh", patternFile],
-    { stdin: params.pattern },
-  );
-  requireSuccess(written, `unable to stage grep pattern`);
-
   const flags = `-HnI${params.ignoreCase ? "i" : ""}${params.literal ? "F" : ""}`;
   const contextValue = params.context && params.context > 0 ? params.context : 0;
   const contextFlag = contextValue > 0 ? ` -C "$3"` : "";
-  const script = `find "$2" \\( -name node_modules -o -name .git \\) -prune -o -type f -print0 | xargs -0 grep ${flags}${contextFlag} -f "$1"`;
+  // The pattern reaches grep as a positional parameter, so regex or shell
+  // metacharacters in it can never be misinterpreted (even leading dashes).
+  const script = `find "$2" \\( -name node_modules -o -name .git \\) -prune -o -type f -print0 | xargs -0 grep ${flags}${contextFlag} -e "$1"`;
   const result = await sandbox.captureWithRestart([
     "exec",
     sandbox.name,
@@ -776,7 +805,7 @@ async function runContainerGrep(
     "-c",
     script,
     "sh",
-    patternFile,
+    params.pattern,
     search,
     String(contextValue),
   ]);
