@@ -7,9 +7,12 @@ write through to the host. Every model-facing filesystem tool — `bash`, `!`
 commands, `read`, `write`, `edit`, `ls`, `find`, and `grep` — executes inside
 the container, so `/workspace` is the only workspace path spelling the model
 ever sees. The pi package itself is mounted read-only at `/pi/package` and the
-system prompt's documentation paths are rewritten to it. The container uses its
-default network with no TLS interception — no proxy environment variables or
-certificate authorities are injected.
+system prompt's documentation paths are rewritten to it. The prompt also states
+the path scope: built-in tools take container paths (`/workspace`,
+`/pi/package`), while MCP tools and other extensions' tools run on the host and
+take host paths — with the `/workspace` ↔ host cwd mapping between the two
+views. The container uses its default network with no TLS interception — no
+proxy environment variables or certificate authorities are injected.
 
 ## Requirements
 

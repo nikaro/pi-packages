@@ -8,6 +8,9 @@
  * so /workspace is the only workspace view the model ever sees — the same path
  * spelling works in every tool. The pi package itself is mounted read-only at
  * /pi/package and the system prompt's documentation paths are rewritten to it.
+ * The prompt also states the path scope: container paths for the built-in
+ * tools, host paths for MCP and other extensions' tools (they run outside the
+ * container), and the /workspace <-> host cwd mapping between the two views.
  * The container uses its default network — no TLS interception, no injected
  * certificate authorities, no proxy environment variables.
  *
@@ -290,10 +293,32 @@ export function containerStatusText(containerName: string): string {
 }
 
 /**
+ * The prompt block that states the container's path scope. Built-in tools are
+ * re-registered against the container and only see its mounts, while MCP
+ * servers and other extensions' tools run outside it and only see host paths —
+ * the same file has two spellings, and passing the wrong one is the common
+ * failure. The package mount line only applies when the package dir is known.
+ */
+export function containerPathGuidance(localCwd: string, packageDir?: string): string {
+  const packageScope = packageDir
+    ? `, ${GUEST_PACKAGE} for pi's README, docs/, and examples/ (read-only)`
+    : "";
+  const packageMap = packageDir ? `; ${GUEST_PACKAGE}/<path> is ${packageDir}/<path>` : "";
+  return [
+    `Current working directory: ${GUEST_WORKSPACE}`,
+    "",
+    "Tools run in two places and see only their own filesystem — match the path spelling to where the tool runs:",
+    `- Built-in tools (bash, read, write, edit, ls, find, grep) run inside the container: use container paths — ${GUEST_WORKSPACE} for the project (read-write)${packageScope}.`,
+    `- MCP tools and other extensions' tools run on the host: use host paths — ${localCwd} for the project; container paths like ${GUEST_WORKSPACE} do not exist for them.`,
+    `- Translate when a path crosses the boundary: ${GUEST_WORKSPACE}/<path> is ${localCwd}/<path> on the host${packageMap}.`,
+  ].join("\n");
+}
+
+/**
  * Rewrite the system prompt for the container view: the host cwd becomes
- * /workspace and the pi package's documentation paths (README, docs/,
- * examples/) become /pi/package/... so the model only ever sees container
- * paths.
+ * /workspace, the pi package's documentation paths (README, docs/, examples/)
+ * become /pi/package/..., and the cwd line carries the path-scope guidance so
+ * container paths and host paths are used with the tools that can see them.
  */
 export function rewriteSystemPromptForContainer(
   systemPrompt: string,
@@ -312,10 +337,10 @@ export function rewriteSystemPromptForContainer(
     }
   }
   const hostLine = `Current working directory: ${localCwd}`;
-  const containerLine = `Current working directory: ${GUEST_WORKSPACE} (container runtime; host workspace mounted from ${localCwd})`;
+  const guidance = containerPathGuidance(localCwd, packageDir);
   return rewritten.includes(hostLine)
-    ? rewritten.replace(hostLine, containerLine)
-    : `${rewritten}\n\n${containerLine}`;
+    ? rewritten.replace(hostLine, () => guidance)
+    : `${rewritten}\n\n${guidance}`;
 }
 
 type CommandResult = { stdout: string; stderr: string; exitCode: number | null };
