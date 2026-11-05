@@ -50,8 +50,11 @@ RUN apk add --no-cache git bash ripgrep
 
 ## Install
 
+Point the `@nka` scope at the Forgejo package registry (see the
+[repository README](../../README.md) for the `~/.npmrc` line):
+
 ```bash
-pi install git:git.karolak.fr/nicolas/pi-packages
+pi install npm:@nka/pi-packages
 ```
 
 The repository root installs all extensions in the monorepo; see the

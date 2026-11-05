@@ -19,8 +19,11 @@ either.
 
 ## Install
 
+Point the `@nka` scope at the Forgejo package registry (see the
+[repository README](../../README.md) for the `~/.npmrc` line):
+
 ```bash
-pi install git:git.karolak.fr/nicolas/pi-packages
+pi install npm:@nka/pi-packages
 ```
 
 No settings: the split threshold is fixed at 150 columns.

@@ -18,15 +18,11 @@ Personal [Pi](https://pi.dev) packages monorepo.
 The repository root is itself a pi package: one install loads the extensions of
 every package under `packages/`.
 
-pi's git installer runs `npm install` only at the repository root, so the
-runtime dependencies of `packages/*` are mirrored in the root `package.json` —
-dependencies declared in a workspace alone would never be installed.
+Only the root package is installed, so the runtime dependencies of `packages/*`
+are mirrored in the root `package.json` — dependencies declared in a workspace
+alone would never be installed.
 
-```bash
-pi install git:git.karolak.fr/nicolas/pi-packages
-```
-
-Or via npm, with the `@nka` scope pointed at the Forgejo package registry:
+Point the `@nka` scope at the Forgejo package registry:
 
 ```sh
 # ~/.npmrc
@@ -42,12 +38,10 @@ Or add to `~/.pi/agent/settings.json`:
 ```json
 {
   "packages": [
-    "git:git.karolak.fr/nicolas/pi-packages"
+    "npm:@nka/pi-packages"
   ]
 }
 ```
-
-(or `"npm:@nka/pi-packages"` with the registry configured as above).
 
 ### Loading individual extensions
 
@@ -58,7 +52,7 @@ A project can load only some extensions by narrowing the entry in
 {
   "packages": [
     {
-      "source": "git:git.karolak.fr/nicolas/pi-packages",
+      "source": "npm:@nka/pi-packages",
       "extensions": ["packages/pi-permission-gate/index.ts"]
     }
   ]

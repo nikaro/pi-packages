@@ -25,8 +25,11 @@ Replaces `@gotgenes/pi-permission-system` with a much simpler implementation.
 
 ## Install
 
+Point the `@nka` scope at the Forgejo package registry (see the
+[repository README](../../README.md) for the `~/.npmrc` line):
+
 ```bash
-pi install git:git.karolak.fr/nicolas/pi-packages
+pi install npm:@nka/pi-packages
 ```
 
 The repository root installs all extensions in the monorepo; see the
@@ -38,7 +41,7 @@ Create `~/.pi/agent/permissions.json`:
 
 ```json
 {
-  "$schema": "~/.pi/agent/git/git.karolak.fr/nicolas/pi-packages/packages/pi-permission-gate/schema.json",
+  "$schema": "~/.pi/agent/npm/node_modules/@nka/pi-packages/packages/pi-permission-gate/schema.json",
   "authorizerChain": ["auto-review"],
   "permission": {
     "*": "allow",
