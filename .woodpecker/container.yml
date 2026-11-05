@@ -1,0 +1,24 @@
+# Builds the pi-container image (packages/pi-container/Dockerfile) with kaniko
+# and pushes it to the Forgejo container registry when a tag is pushed, as
+# <forge-host>/<owner>/<repo>:<tag> plus :latest — e.g.
+# git.karolak.fr/nicolas/pi-packages:v1.2.3. Point PI_CONTAINER_IMAGE at it to
+# make it the default container image.
+# Requires a repository secret named `forgejo_npm_token` holding a personal
+# access token of the repo owner (nicolas) with the `write:package` scope.
+when:
+  - event: tag
+
+steps:
+  build:
+    image: woodpeckerci/plugin-kaniko
+    settings:
+      registry: git.karolak.fr
+      repo: git.karolak.fr/${CI_REPO_OWNER}/${CI_REPO}
+      tags:
+        - ${CI_COMMIT_TAG}
+        - latest
+      username: ${CI_REPO_OWNER}
+      password:
+        from_secret: forgejo_npm_token
+      dockerfile: Dockerfile
+      context: packages/pi-container
