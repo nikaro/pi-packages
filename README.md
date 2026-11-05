@@ -8,7 +8,7 @@ Personal [Pi](https://pi.dev) packages monorepo.
 
 | Package                                                           | Description                                         |
 | ----------------------------------------------------------------- | --------------------------------------------------- |
-| [`pi-container`](packages/pi-container)                           | Runs bash and `!` commands in a container           |
+| [`pi-container`](packages/pi-container)                           | Runs pi's tools inside a container                  |
 | [`pi-web-tools`](packages/pi-web-tools)                           | Fetch web pages and search the web as Pi tools      |
 | [`pi-permission-gate`](packages/pi-permission-gate)               | Checks every tool call against permission rules     |
 | [`pi-permission-auto-review`](packages/pi-permission-auto-review) | Lets a model answer permission questions            |

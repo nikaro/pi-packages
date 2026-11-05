@@ -64,4 +64,22 @@ describe("rewriteSystemPromptForContainer", () => {
     const out = rewriteSystemPromptForContainer("hello", "/home/user/project");
     expect(out).toContain("hello\n\nCurrent working directory: /workspace");
   });
+
+  it("rewrites pi package doc paths to the read-only package mount", () => {
+    const prompt = [
+      "Docs: /opt/pi/package/README.md and /opt/pi/package/docs/extensions.md",
+      "Examples: /opt/pi/package/examples",
+      "Unrelated: /opt/pi/package/other",
+    ].join("\n");
+    const out = rewriteSystemPromptForContainer(prompt, "/home/user/project", "/opt/pi/package");
+    expect(out).toContain("Docs: /pi/package/README.md and /pi/package/docs/extensions.md");
+    expect(out).toContain("Examples: /pi/package/examples");
+    expect(out).toContain("Unrelated: /opt/pi/package/other");
+    expect(out).not.toContain("/opt/pi/package/README.md");
+  });
+
+  it("leaves doc paths alone when no package dir is known", () => {
+    const out = rewriteSystemPromptForContainer("docs: /opt/pi/package/docs", "/p");
+    expect(out).toContain("/opt/pi/package/docs");
+  });
 });

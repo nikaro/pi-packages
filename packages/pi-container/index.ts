@@ -2,12 +2,14 @@
  * Runs pi's bash tool and user `!` commands inside a container, instead of on
  * the host.
  *
- * The host working directory is bind-mounted at /workspace and file changes
- * write through to the host. The read/write/edit/ls/find/grep tools stay
- * host-side and operate on the same working directory, so only command
- * execution is sandboxed. The container uses its default network — no TLS
- * interception, no injected certificate authorities, no proxy environment
- * variables.
+ * All model-facing filesystem access goes through the container: bash plus the
+ * read/write/edit/ls/find/grep tools execute there. The host working directory
+ * is bind-mounted rw at /workspace and file changes write through to the host,
+ * so /workspace is the only workspace view the model ever sees — the same path
+ * spelling works in every tool. The pi package itself is mounted read-only at
+ * /pi/package and the system prompt's documentation paths are rewritten to it.
+ * The container uses its default network — no TLS interception, no injected
+ * certificate authorities, no proxy environment variables.
  *
  * Runtimes (default: Apple container, docker as fallback):
  *   - Apple container: macOS 26+ on Apple silicon, `container system start`
@@ -17,11 +19,29 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import type { BashOperations } from "@earendil-works/pi-coding-agent";
-import { createBashTool } from "@earendil-works/pi-coding-agent";
+import type {
+  BashOperations,
+  EditOperations,
+  FindOperations,
+  GrepToolInput,
+  LsOperations,
+  ReadOperations,
+  WriteOperations,
+} from "@earendil-works/pi-coding-agent";
+import {
+  createBashTool,
+  createEditTool,
+  createFindTool,
+  createGrepToolDefinition,
+  createLsTool,
+  createReadTool,
+  createWriteTool,
+  getPackageDir,
+} from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const GUEST_WORKSPACE = "/workspace";
+const GUEST_PACKAGE = "/pi/package";
 export const DEFAULT_IMAGE = "node:24-alpine";
 export const DEFAULT_RUNTIME = "container" as const;
 const STATUS_KEY = "container";
@@ -59,6 +79,86 @@ export function toGuestPath(localCwd: string, inputPath: string): string {
     return path.posix.resolve("/", toPosix(trimmed));
   }
   return path.posix.resolve(GUEST_WORKSPACE, toPosix(trimmed));
+}
+
+/**
+ * Glob matcher for tool inputs (`find`'s pattern, `grep`'s glob filter),
+ * matching container paths relative to the search root. `**` spans zero or
+ * more directory segments, `*` and `?` stay within one segment, `[...]`
+ * classes are supported; brace expansion is not (matching fd/ripgrep's
+ * common subset without pulling in a dependency).
+ */
+export function globToRegExp(pattern: string): RegExp {
+  let out = "";
+  for (let i = 0; i < pattern.length; i++) {
+    const char = pattern[i];
+    if (char === "*") {
+      if (pattern[i + 1] === "*") {
+        while (pattern[i + 1] === "*") i++;
+        if (pattern[i + 1] === "/") {
+          i++;
+          out += "(?:[^/]*/)*";
+        } else {
+          out += ".*";
+        }
+      } else {
+        out += "[^/]*";
+      }
+    } else if (char === "?") {
+      out += "[^/]";
+    } else if (char === "[") {
+      const end = pattern.indexOf("]", i + 1);
+      if (end === -1) {
+        out += "\\[";
+        continue;
+      }
+      let cls = pattern.slice(i + 1, end);
+      i = end;
+      if (cls.startsWith("!")) cls = `^${cls.slice(1)}`;
+      out += `[${cls}]`;
+    } else {
+      out += char.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    }
+  }
+  return new RegExp(`^(?:${out})$`);
+}
+
+/**
+ * Apply one glob to a relative path. Mirrors fd/ripgrep (gitignore-style)
+ * semantics: a pattern also matches at any depth ("*.ts" matches
+ * "src/x.ts"), a pattern whose glob has no slash matches any single path
+ * segment ("*generated*" matches the "generated" directory and, by
+ * extension, everything under it), and a "!" prefix inverts the match.
+ */
+export function matchesToolGlob(pattern: string, relativePath: string): boolean {
+  const negated = pattern.startsWith("!");
+  const body = negated ? pattern.slice(1) : pattern;
+  const re = globToRegExp(body);
+  const anyDepth = relativePath.includes("/") ? globToRegExp(`**/${body}`) : null;
+  const matched =
+    re.test(relativePath) ||
+    (anyDepth !== null && anyDepth.test(relativePath)) ||
+    relativePath.split("/").some((segment) => segment.length > 0 && re.test(segment));
+  return negated ? !matched : matched;
+}
+
+/**
+ * Parse one line of `grep -HnI [-C]` output: `path:line:text` for matches,
+ * `path-line-text` for context lines. The separator character doubles as the
+ * match/context marker. Ambiguities (paths or content containing
+ * `:<digits>:`) resolve to the first separator, which favors real paths.
+ */
+export function parseGrepOutputLine(
+  line: string,
+): { filePath: string; lineNumber: number; text: string; isContext: boolean } | null {
+  const match = /^(.*?)([:-])(\d+)\2(.*)$/.exec(line);
+  if (!match) return null;
+  return {
+    filePath: match[1],
+    lineNumber: Number(match[3]),
+    text: match[4],
+    isContext: match[2] === "-",
+  };
 }
 
 /**
@@ -173,16 +273,32 @@ export function containerStatusText(containerName: string): string {
 }
 
 /**
- * Rewrite the system prompt's host cwd to the container view. The pi package
- * docs paths stay host paths: the file tools run host-side and read them
- * directly.
+ * Rewrite the system prompt for the container view: the host cwd becomes
+ * /workspace and the pi package's documentation paths (README, docs/,
+ * examples/) become /pi/package/... so the model only ever sees container
+ * paths.
  */
-export function rewriteSystemPromptForContainer(systemPrompt: string, localCwd: string): string {
+export function rewriteSystemPromptForContainer(
+  systemPrompt: string,
+  localCwd: string,
+  packageDir?: string,
+): string {
+  let rewritten = systemPrompt;
+  if (packageDir) {
+    const map: Record<string, string> = {
+      [path.join(packageDir, "README.md")]: path.posix.join(GUEST_PACKAGE, "README.md"),
+      [path.join(packageDir, "docs")]: path.posix.join(GUEST_PACKAGE, "docs"),
+      [path.join(packageDir, "examples")]: path.posix.join(GUEST_PACKAGE, "examples"),
+    };
+    for (const [hostPath, guestPath] of Object.entries(map)) {
+      rewritten = rewritten.split(hostPath).join(guestPath);
+    }
+  }
   const hostLine = `Current working directory: ${localCwd}`;
   const containerLine = `Current working directory: ${GUEST_WORKSPACE} (container runtime; host workspace mounted from ${localCwd})`;
-  return systemPrompt.includes(hostLine)
-    ? systemPrompt.replace(hostLine, containerLine)
-    : `${systemPrompt}\n\n${containerLine}`;
+  return rewritten.includes(hostLine)
+    ? rewritten.replace(hostLine, containerLine)
+    : `${rewritten}\n\n${containerLine}`;
 }
 
 type CommandResult = { stdout: string; stderr: string; exitCode: number | null };
@@ -218,15 +334,23 @@ type ExecStreamOptions = {
   abortSignal: AbortSignal;
 };
 
+type CaptureOptions = {
+  /** Optional data piped to the exec'd command's stdin. */
+  stdin?: string;
+  abortSignal?: AbortSignal;
+};
+
 /**
  * Long-lived container backing one pi session. The workspace is bind-mounted
- * rw at /workspace; everything else in the container is ephemeral.
+ * rw at /workspace, the pi package read-only at /pi/package; everything else
+ * in the container is ephemeral.
  */
 export class ContainerSandbox {
   readonly name: string;
   readonly image: string;
   readonly localCwd: string;
   readonly runtime: ContainerRuntime;
+  readonly extraVolume?: string;
   shellPath = "/bin/sh";
   guestHome = "/root";
   private started = false;
@@ -238,10 +362,12 @@ export class ContainerSandbox {
     image: string,
     localCwd: string,
     bootFn?: () => Promise<void>,
+    extraVolume?: string,
   ) {
     this.runtime = runtime;
     this.image = image;
     this.localCwd = localCwd;
+    this.extraVolume = extraVolume;
     this.name = `pi-container-${randomUUID().slice(0, 8)}`;
     this.bootFn = bootFn ?? (() => this.boot());
   }
@@ -283,6 +409,7 @@ export class ContainerSandbox {
       this.name,
       "-v",
       `${this.localCwd}:${GUEST_WORKSPACE}`,
+      ...(this.extraVolume ? ["-v", this.extraVolume] : []),
       this.image,
       "tail",
       "-f",
@@ -339,6 +466,458 @@ export class ContainerSandbox {
       });
     });
   }
+
+  /**
+   * One-shot exec with fully captured output. Paths and patterns are passed
+   * as argv (never through a shell) so container paths need no quoting;
+   * stdin data reaches the exec'd command without size limits.
+   */
+  async capture(args: string[], options: CaptureOptions = {}): Promise<CommandResult> {
+    return new Promise((resolve, reject) => {
+      const child = spawn(this.profile.binary, args, {
+        stdio: [options.stdin !== undefined ? "pipe" : "ignore", "pipe", "pipe"],
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout?.setEncoding("utf8");
+      child.stdout?.on("data", (chunk: string) => {
+        stdout += chunk;
+      });
+      child.stderr?.setEncoding("utf8");
+      child.stderr?.on("data", (chunk: string) => {
+        stderr += chunk;
+      });
+      if (options.stdin !== undefined && child.stdin) {
+        child.stdin.write(options.stdin);
+        child.stdin.end();
+      }
+      const onAbort = () => {
+        child.kill("SIGTERM");
+        setTimeout(() => child.kill("SIGKILL"), 2_000).unref();
+      };
+      if (options.abortSignal) {
+        if (options.abortSignal.aborted) onAbort();
+        else options.abortSignal.addEventListener("abort", onAbort, { once: true });
+      }
+      child.on("error", (error: NodeJS.ErrnoException) => {
+        options.abortSignal?.removeEventListener("abort", onAbort);
+        reject(
+          error.code === "ENOENT"
+            ? new Error(this.profile.missingBinaryMessage)
+            : new Error(`failed to launch ${this.profile.binary}: ${error.message}`),
+        );
+      });
+      child.on("close", (code) => {
+        options.abortSignal?.removeEventListener("abort", onAbort);
+        resolve({ stdout, stderr, exitCode: code ?? 1 });
+      });
+    });
+  }
+
+  /**
+   * capture() plus the stale-container retry: if the failure looks like a
+   * container or runtime service that went away, boot a fresh container and
+   * run the same command once more.
+   */
+  async captureWithRestart(args: string[], options: CaptureOptions = {}): Promise<CommandResult> {
+    const first = await this.capture(args, options);
+    if (first.exitCode !== 0 && isStaleContainerError(this.runtime, first.stderr)) {
+      await this.restart();
+      return this.capture(args, options);
+    }
+    return first;
+  }
+}
+
+function requireSuccess(result: CommandResult, fallback: string): void {
+  if (result.exitCode !== 0) {
+    throw new Error(result.stderr.trim() || `${fallback} (exit ${result.exitCode ?? "null"})`);
+  }
+}
+
+/**
+ * Operations for pi's read tool: binary-safe reads via base64 (images pass
+ * through untouched), readability checks, and image detection by extension.
+ * The tools hand these functions absolute /workspace paths, which only exist
+ * inside the container — the container is the access boundary.
+ */
+/**
+ * Binary-safe read through the container: base64 on the wire, decoded here.
+ * base64 output includes line breaks; the decoder skips them.
+ */
+async function readFileFromContainer(
+  sandbox: ContainerSandbox,
+  absolutePath: string,
+): Promise<Buffer> {
+  const result = await sandbox.captureWithRestart(["exec", sandbox.name, "base64", absolutePath]);
+  requireSuccess(result, `unable to read ${absolutePath}`);
+  return Buffer.from(result.stdout, "base64");
+}
+
+function createContainerReadOps(sandbox: ContainerSandbox): ReadOperations {
+  return {
+    readFile: (absolutePath) => readFileFromContainer(sandbox, absolutePath),
+    access: async (absolutePath) => {
+      const result = await sandbox.captureWithRestart([
+        "exec",
+        sandbox.name,
+        "test",
+        "-r",
+        absolutePath,
+      ]);
+      requireSuccess(result, `not readable: ${absolutePath}`);
+    },
+    detectImageMimeType: async (absolutePath) => {
+      const ext = path.posix.extname(absolutePath).toLowerCase();
+      return (
+        {
+          ".png": "image/png",
+          ".jpg": "image/jpeg",
+          ".jpeg": "image/jpeg",
+          ".gif": "image/gif",
+          ".webp": "image/webp",
+        }[ext] ?? null
+      );
+    },
+  };
+}
+
+function createContainerWriteOps(sandbox: ContainerSandbox): WriteOperations {
+  return {
+    writeFile: async (absolutePath, content) => {
+      const result = await sandbox.captureWithRestart(
+        ["exec", sandbox.name, "sh", "-c", 'cat > "$1"', "sh", absolutePath],
+        { stdin: content },
+      );
+      requireSuccess(result, `unable to write ${absolutePath}`);
+    },
+    mkdir: async (dirPath) => {
+      const result = await sandbox.captureWithRestart([
+        "exec",
+        sandbox.name,
+        "mkdir",
+        "-p",
+        dirPath,
+      ]);
+      requireSuccess(result, `unable to create directory ${dirPath}`);
+    },
+  };
+}
+
+function createContainerEditOps(sandbox: ContainerSandbox): EditOperations {
+  const read = createContainerReadOps(sandbox);
+  const write = createContainerWriteOps(sandbox);
+  return {
+    readFile: read.readFile,
+    writeFile: write.writeFile,
+    access: async (absolutePath) => {
+      const result = await sandbox.captureWithRestart([
+        "exec",
+        sandbox.name,
+        "sh",
+        "-c",
+        'test -r "$1" && test -w "$1"',
+        "sh",
+        absolutePath,
+      ]);
+      requireSuccess(result, `not writable: ${absolutePath}`);
+    },
+  };
+}
+
+function createContainerLsOps(sandbox: ContainerSandbox): LsOperations {
+  /** One exec for kind+existence: `d`irectory, `f`ile, or `n`o such entry. */
+  const probe = async (absolutePath: string): Promise<"d" | "f" | "n"> => {
+    const result = await sandbox.captureWithRestart([
+      "exec",
+      sandbox.name,
+      "sh",
+      "-c",
+      'if [ -d "$1" ]; then printf d; elif [ -e "$1" ]; then printf f; else printf n; fi',
+      "sh",
+      absolutePath,
+    ]);
+    requireSuccess(result, `unable to stat ${absolutePath}`);
+    const kind = result.stdout.trim();
+    if (kind === "d" || kind === "f") return kind;
+    throw new Error(`no such file or directory: ${absolutePath}`);
+  };
+  return {
+    exists: async (absolutePath) => {
+      const result = await sandbox.captureWithRestart([
+        "exec",
+        sandbox.name,
+        "test",
+        "-e",
+        absolutePath,
+      ]);
+      return result.exitCode === 0;
+    },
+    stat: async (absolutePath) => {
+      const kind = await probe(absolutePath);
+      return { isDirectory: () => kind === "d" };
+    },
+    readdir: async (absolutePath) => {
+      const result = await sandbox.captureWithRestart([
+        "exec",
+        sandbox.name,
+        "ls",
+        "-1A",
+        absolutePath,
+      ]);
+      requireSuccess(result, `unable to list ${absolutePath}`);
+      return result.stdout.split("\n").filter((entry) => entry.length > 0);
+    },
+  };
+}
+
+/**
+ * Find operations backed by the container's `find` plus in-process glob
+ * matching. NOTE: node_modules/.git are pruned at the find level for
+ * performance, mirroring pi's default ignore list (which filters them from
+ * results anyway); a model explicitly globbing into them gets no results.
+ */
+function createContainerFindOps(sandbox: ContainerSandbox): FindOperations {
+  return {
+    exists: async (absolutePath) => {
+      const result = await sandbox.captureWithRestart([
+        "exec",
+        sandbox.name,
+        "test",
+        "-e",
+        absolutePath,
+      ]);
+      return result.exitCode === 0;
+    },
+    glob: async (pattern, cwd, { ignore, limit }) => {
+      const root = path.posix.resolve(cwd);
+      const found = await sandbox.captureWithRestart([
+        "exec",
+        sandbox.name,
+        "find",
+        root,
+        "(",
+        "-name",
+        "node_modules",
+        "-o",
+        "-name",
+        ".git",
+        ")",
+        "-prune",
+        "-o",
+        "-type",
+        "f",
+        "-print",
+      ]);
+      requireSuccess(found, `unable to search ${root}`);
+      const patternRe = globToRegExp(pattern);
+      const anyDepthRe = relativePathIncludesSlash(pattern) ? globToRegExp(`**/${pattern}`) : null;
+      const ignoreRes = ignore.map((entry) => globToRegExp(entry));
+      const results: string[] = [];
+      for (const entry of found.stdout.split("\n")) {
+        if (!entry) continue;
+        const relative = path.posix.relative(root, entry);
+        if (!relative || relative.startsWith("..")) continue;
+        if (ignoreRes.some((re) => re.test(relative))) continue;
+        if (!patternRe.test(relative) && !(anyDepthRe && anyDepthRe.test(relative))) continue;
+        results.push(entry);
+        if (results.length >= limit) break;
+      }
+      return results;
+    },
+  };
+}
+
+function relativePathIncludesSlash(pattern: string): boolean {
+  return pattern.includes("/");
+}
+
+/**
+ * Container-backed grep. pi's grep tool delegates only isDirectory/readFile
+ * to operations and always spawns host ripgrep for the search itself, which
+ * cannot see the container filesystem — so this reimplements its output
+ * contract on top of busybox grep (matches with -n, context via -C, binary
+ * files skipped with -I).
+ */
+async function runContainerGrep(
+  sandbox: ContainerSandbox,
+  params: GrepToolInput,
+  signal?: AbortSignal,
+): Promise<{
+  content: Array<{ type: "text"; text: string }>;
+  details?: { matchLimitReached?: number; linesTruncated?: boolean };
+}> {
+  if (signal?.aborted) throw new Error("Operation aborted");
+  await sandbox.ensure();
+
+  const search = toGuestPath(GUEST_WORKSPACE, params.path ?? ".");
+  const probe = await sandbox.captureWithRestart(["exec", sandbox.name, "test", "-e", search]);
+  if (probe.exitCode !== 0) throw new Error(`Path not found: ${search}`);
+  const dirProbe = await sandbox.captureWithRestart(["exec", sandbox.name, "test", "-d", search]);
+  const searchIsDir = dirProbe.exitCode === 0;
+
+  // The pattern travels through a temp file (written from stdin) so regex or
+  // shell metacharacters in it can never be misinterpreted.
+  const patternFile = `/tmp/pi-grep-${randomUUID().slice(0, 8)}.pat`;
+  const written = await sandbox.captureWithRestart(
+    ["exec", sandbox.name, "sh", "-c", 'cat > "$1"', "sh", patternFile],
+    { stdin: params.pattern },
+  );
+  requireSuccess(written, `unable to stage grep pattern`);
+
+  const flags = `-HnI${params.ignoreCase ? "i" : ""}${params.literal ? "F" : ""}`;
+  const contextValue = params.context && params.context > 0 ? params.context : 0;
+  const contextFlag = contextValue > 0 ? ` -C "$3"` : "";
+  const script = `find "$2" \\( -name node_modules -o -name .git \\) -prune -o -type f -print0 | xargs -0 grep ${flags}${contextFlag} -f "$1"`;
+  const result = await sandbox.captureWithRestart([
+    "exec",
+    sandbox.name,
+    "sh",
+    "-c",
+    script,
+    "sh",
+    patternFile,
+    search,
+    String(contextValue),
+  ]);
+
+  type ParsedGrepLine = NonNullable<ReturnType<typeof parseGrepOutputLine>>;
+  const matches: ParsedGrepLine[] = [];
+  for (const line of result.stdout.split("\n")) {
+    if (!line) continue;
+    const parsed = parseGrepOutputLine(line);
+    if (parsed && !parsed.isContext) matches.push(parsed);
+  }
+  if (matches.length === 0 && result.stderr.trim()) {
+    throw new Error(result.stderr.trim());
+  }
+
+  const effectiveLimit = Math.max(1, params.limit ?? 100);
+  const displayPath = (filePath: string): string => {
+    if (searchIsDir) {
+      const relative = path.posix.relative(search, filePath);
+      if (relative && !relative.startsWith("..")) return relative;
+    }
+    return path.posix.basename(filePath);
+  };
+  const globFilter = params.glob
+    ? (relative: string) => matchesToolGlob(params.glob as string, relative)
+    : () => true;
+
+  const outputLines: string[] = [];
+  let linesTruncated = false;
+  const fileCache = new Map<string, string[]>();
+  const getFileLines = async (filePath: string): Promise<string[]> => {
+    const cached = fileCache.get(filePath);
+    if (cached) return cached;
+    let lines: string[] = [];
+    try {
+      const content = await readFileFromContainer(sandbox, filePath);
+      lines = content.toString("utf8").replace(/\r\n/g, "\n").split("\n");
+    } catch {
+      lines = [];
+    }
+    fileCache.set(filePath, lines);
+    return lines;
+  };
+  const pushLine = (line: string, wasTruncated: boolean) => {
+    if (wasTruncated) linesTruncated = true;
+    outputLines.push(line);
+  };
+
+  const kept: Array<ParsedGrepLine & { relative: string }> = [];
+  let matchLimitReached = false;
+  for (const match of matches) {
+    const relative = displayPath(match.filePath);
+    if (!globFilter(relative)) continue;
+    if (kept.length >= effectiveLimit) {
+      matchLimitReached = true;
+      break;
+    }
+    kept.push({ ...match, relative });
+  }
+
+  if (kept.length === 0) return { content: [{ type: "text", text: "No matches found" }] };
+
+  for (const match of kept) {
+    if (contextValue === 0) {
+      const sanitized = match.text.replace(/\r/g, "");
+      const { text, wasTruncated } = truncateGrepLine(sanitized);
+      pushLine(`${match.relative}:${match.lineNumber}: ${text}`, wasTruncated);
+      continue;
+    }
+    const lines = await getFileLines(match.filePath);
+    if (lines.length === 0) {
+      pushLine(`${match.relative}:${match.lineNumber}: (unable to read file)`, false);
+      continue;
+    }
+    const start = Math.max(1, match.lineNumber - contextValue);
+    const end = Math.min(lines.length, match.lineNumber + contextValue);
+    for (let current = start; current <= end; current++) {
+      const { text, wasTruncated } = truncateGrepLine(
+        (lines[current - 1] ?? "").replace(/\r/g, ""),
+      );
+      pushLine(
+        current === match.lineNumber
+          ? `${match.relative}:${current}: ${text}`
+          : `${match.relative}-${current}- ${text}`,
+        wasTruncated,
+      );
+    }
+  }
+
+  const rawOutput = outputLines.join("\n");
+  const truncation = truncateGrepOutput(rawOutput, 50 * 1024);
+  const notices: string[] = [];
+  if (matchLimitReached) {
+    notices.push(
+      `${effectiveLimit} matches limit reached. Use limit=${effectiveLimit * 2} for more, or refine pattern`,
+    );
+  }
+  if (truncation.truncated) notices.push(`50.0KB limit reached`);
+  if (linesTruncated) {
+    notices.push(`Some lines truncated to 500 chars. Use read tool to see full lines`);
+  }
+  let output = truncation.content;
+  if (notices.length > 0) output += `\n\n[${notices.join(". ")}]`;
+  return {
+    content: [{ type: "text", text: output }],
+    details:
+      notices.length > 0
+        ? {
+            ...(matchLimitReached ? { matchLimitReached: effectiveLimit } : {}),
+            ...(linesTruncated ? { linesTruncated: true } : {}),
+          }
+        : undefined,
+  };
+}
+
+const GREP_MAX_LINE_LENGTH = 500;
+
+function truncateGrepLine(line: string): { text: string; wasTruncated: boolean } {
+  if (line.length <= GREP_MAX_LINE_LENGTH) return { text: line, wasTruncated: false };
+  return { text: `${line.slice(0, GREP_MAX_LINE_LENGTH)}... [truncated]`, wasTruncated: true };
+}
+
+/**
+ * Byte-capped head truncation that never splits a line (mirrors pi's
+ * truncateHead, which is not part of the package's public exports).
+ */
+function truncateGrepOutput(
+  content: string,
+  maxBytes: number,
+): { content: string; truncated: boolean } {
+  if (Buffer.byteLength(content, "utf8") <= maxBytes) return { content, truncated: false };
+  const lines = content.split("\n");
+  const kept: string[] = [];
+  let bytes = 0;
+  for (const line of lines) {
+    const lineBytes = Buffer.byteLength(line, "utf8") + (kept.length > 0 ? 1 : 0);
+    if (bytes + lineBytes > maxBytes) break;
+    bytes += lineBytes;
+    kept.push(line);
+  }
+  return { content: kept.join("\n"), truncated: true };
 }
 
 function createContainerBashOps(sandbox: ContainerSandbox, localCwd: string): BashOperations {
@@ -390,9 +969,25 @@ function createContainerBashOps(sandbox: ContainerSandbox, localCwd: string): Ba
   };
 }
 
+/** Mount spec for the read-only /pi/package mount, when the package dir is known. */
+function packageVolume(): string | undefined {
+  try {
+    const packageDir = getPackageDir();
+    return packageDir ? `${packageDir}:${GUEST_PACKAGE}:ro` : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export default function (pi: ExtensionAPI) {
   const localCwd = process.cwd();
   const localBash = createBashTool(localCwd);
+  const localRead = createReadTool(localCwd);
+  const localWrite = createWriteTool(localCwd);
+  const localEdit = createEditTool(localCwd);
+  const localLs = createLsTool(localCwd);
+  const localFind = createFindTool(localCwd);
+  const localGrep = createGrepToolDefinition(localCwd);
 
   let sandbox: ContainerSandbox | undefined;
 
@@ -403,6 +998,8 @@ export default function (pi: ExtensionAPI) {
         resolveRuntime(process.env, settings),
         resolveImage(process.env, settings),
         localCwd,
+        undefined,
+        packageVolume(),
       );
     }
     await sandbox.ensure();
@@ -447,6 +1044,72 @@ export default function (pi: ExtensionAPI) {
     },
   });
 
+  pi.registerTool({
+    ...localRead,
+    async execute(id, params, signal, onUpdate) {
+      const active = await ensureSandbox();
+      const tool = createReadTool(GUEST_WORKSPACE, {
+        operations: createContainerReadOps(active),
+      });
+      return tool.execute(id, params, signal, onUpdate);
+    },
+  });
+
+  pi.registerTool({
+    ...localWrite,
+    async execute(id, params, signal, onUpdate) {
+      const active = await ensureSandbox();
+      const tool = createWriteTool(GUEST_WORKSPACE, {
+        operations: createContainerWriteOps(active),
+      });
+      return tool.execute(id, params, signal, onUpdate);
+    },
+  });
+
+  pi.registerTool({
+    ...localEdit,
+    async execute(id, params, signal, onUpdate) {
+      const active = await ensureSandbox();
+      const tool = createEditTool(GUEST_WORKSPACE, {
+        operations: createContainerEditOps(active),
+      });
+      return tool.execute(id, params, signal, onUpdate);
+    },
+  });
+
+  pi.registerTool({
+    ...localLs,
+    async execute(id, params, signal, onUpdate) {
+      const active = await ensureSandbox();
+      const tool = createLsTool(GUEST_WORKSPACE, {
+        operations: createContainerLsOps(active),
+      });
+      return tool.execute(id, params, signal, onUpdate);
+    },
+  });
+
+  pi.registerTool({
+    ...localFind,
+    async execute(id, params, signal, onUpdate) {
+      const active = await ensureSandbox();
+      const tool = createFindTool(GUEST_WORKSPACE, {
+        operations: createContainerFindOps(active),
+      });
+      return tool.execute(id, params, signal, onUpdate);
+    },
+  });
+
+  pi.registerTool({
+    ...localGrep,
+    async execute(id, params, signal) {
+      const active = await ensureSandbox();
+      const result = await runContainerGrep(active, params, signal);
+      return { content: result.content, details: result.details } as Awaited<
+        ReturnType<typeof localGrep.execute>
+      >;
+    },
+  });
+
   pi.on("user_bash", async () => {
     const active = await ensureSandbox();
     return { operations: createContainerBashOps(active, localCwd) };
@@ -454,7 +1117,9 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("before_agent_start", async (event) => {
     await ensureSandbox();
-    return { systemPrompt: rewriteSystemPromptForContainer(event.systemPrompt, localCwd) };
+    return {
+      systemPrompt: rewriteSystemPromptForContainer(event.systemPrompt, localCwd, packageDirSafe()),
+    };
   });
 
   pi.registerCommand("container", {
@@ -468,10 +1133,19 @@ export default function (pi: ExtensionAPI) {
           `Image: ${active.image}`,
           `Host workspace: ${localCwd}`,
           `Guest workspace: ${GUEST_WORKSPACE}`,
+          `Package mount: ${active.extraVolume ? GUEST_PACKAGE : "unavailable"}`,
           `Shell: ${active.shellPath}`,
         ].join("\n"),
         "info",
       );
     },
   });
+}
+
+function packageDirSafe(): string | undefined {
+  try {
+    return getPackageDir() || undefined;
+  } catch {
+    return undefined;
+  }
 }

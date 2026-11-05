@@ -1,14 +1,15 @@
 # pi-container
 
-Runs [Pi](https://pi.dev)'s bash tool and user `!` commands inside a container,
-instead of on the host.
+Runs [Pi](https://pi.dev)'s tools inside a container, instead of on the host.
 
-The host working directory is bind-mounted at `/workspace`; file changes write
-through to the host. The `read`, `write`, `edit`, `ls`, `find`, and `grep` tools
-stay host-side and operate on the same working directory, so only command
-execution is sandboxed. The container uses its default network with no TLS
-interception — no proxy environment variables or certificate authorities are
-injected.
+The host working directory is bind-mounted at `/workspace` and file changes
+write through to the host. Every model-facing filesystem tool — `bash`, `!`
+commands, `read`, `write`, `edit`, `ls`, `find`, and `grep` — executes inside
+the container, so `/workspace` is the only workspace path spelling the model
+ever sees. The pi package itself is mounted read-only at `/pi/package` and the
+system prompt's documentation paths are rewritten to it. The container uses its
+default network with no TLS interception — no proxy environment variables or
+certificate authorities are injected.
 
 ## Requirements
 
@@ -53,8 +54,11 @@ The repository root installs all extensions in the monorepo; see the
 - Killing a timed-out or aborted command only kills the local CLI client; the
   command's process may keep running inside the container.
 - `PATH` inside the container comes from the image, not from the host.
-- File tools run on the host and can read host paths outside the workspace,
-  while commands see only the container filesystem plus the workspace mount.
+- `grep` runs with busybox grep (no ripgrep), `find` prunes `node_modules` and
+  `.git` at the search level, and the glob matcher covers fd/ripgrep's common
+  subset — exotic glob features such as brace expansion are not supported.
+- Writes inside the container outside `/workspace` or `/pi/package` are
+  ephemeral and vanish with the container.
 - If pi is killed hard, the container leaks; remove leftovers with
   `container rm -f $(container ls -q --filter name=pi-container-)` or the docker
   equivalent.
