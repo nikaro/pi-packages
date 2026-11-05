@@ -13,8 +13,10 @@ command or path to the current model, which rates the risk and answers `allow`,
 
 - **allow** — routine reads, standard build/test/git commands
 - **deny** — destructive system writes, reading credentials, forced recursive
-  deletes at the root, piping a download straight into a shell, commands that
-  grab more privileges (`sudo`)
+  deletes at the root; on the host OS also piping a download straight into a
+  shell or running freshly fetched unpinned code (`npx -y`, `pnpm dlx`); inside
+  a container those are judged by the mounts instead, since the container
+  filesystem is ephemeral
 - **defer** — anything unclear or needing a human judgment. Every error and
   every timeout defers too: the extension never approves on failure, it always
   steps aside so you decide
