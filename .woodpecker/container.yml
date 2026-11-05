@@ -13,7 +13,7 @@ steps:
     image: woodpeckerci/plugin-kaniko
     settings:
       registry: git.karolak.fr
-      repo: git.karolak.fr/${CI_REPO}
+      repo: ${CI_REPO}
       auto_tag: true
       username: ${CI_REPO_OWNER}
       password:
