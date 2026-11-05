@@ -1,16 +1,17 @@
 /**
- * Runs pi's bash tool and user `!` commands inside a Docker container, instead
- * of on the host.
+ * Runs pi's bash tool and user `!` commands inside a container, instead of on
+ * the host.
  *
  * The host working directory is bind-mounted at /workspace and file changes
  * write through to the host. The read/write/edit/ls/find/grep tools stay
  * host-side and operate on the same working directory, so only command
- * execution is sandboxed. The container uses Docker's default bridge network —
- * no TLS interception, no injected certificate authorities, no proxy
- * environment variables.
+ * execution is sandboxed. The container uses its default network — no TLS
+ * interception, no injected certificate authorities, no proxy environment
+ * variables.
  *
- * Requirements:
- *   - A running Docker daemon (Docker Desktop, colima, OrbStack, …)
+ * Runtimes (default: Apple container, docker as fallback):
+ *   - Apple container: macOS 26+ on Apple silicon, `container system start`
+ *   - Docker: any running Docker daemon (Docker Desktop, colima, OrbStack, …)
  */
 
 import { randomUUID } from "node:crypto";
@@ -21,9 +22,9 @@ import { createBashTool } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const GUEST_WORKSPACE = "/workspace";
-const DOCKER_BIN = "docker";
 export const DEFAULT_IMAGE = "node:24-alpine";
-const STATUS_KEY = "docker";
+export const DEFAULT_RUNTIME = "container" as const;
+const STATUS_KEY = "container";
 
 // Nerd Font closed lock, green while the container boundary is active — same
 // glyph the previous Gondolin VM indicator used.
@@ -66,9 +67,9 @@ export function toGuestPath(localCwd: string, inputPath: string): string {
  * and break tools that honor them, so they are pinned to container-shaped
  * paths under the probed container home.
  */
-const DOCKER_ENV_DROP = new Set(["PATH", "SHELL", "PWD", "OLDPWD", "SHLVL"]);
+const CONTAINER_ENV_DROP = new Set(["PATH", "SHELL", "PWD", "OLDPWD", "SHLVL"]);
 
-export function sanitizeDockerEnv(
+export function sanitizeContainerEnv(
   env: NodeJS.ProcessEnv | undefined,
   guestHome = "/root",
 ): Record<string, string> | undefined {
@@ -80,7 +81,7 @@ export function sanitizeDockerEnv(
       result[key] = "/tmp";
     } else if (key === "HOME") {
       result[key] = guestHome;
-    } else if (!DOCKER_ENV_DROP.has(key) && !key.startsWith("XDG_")) {
+    } else if (!CONTAINER_ENV_DROP.has(key) && !key.startsWith("XDG_")) {
       result[key] = value;
     }
   }
@@ -88,28 +89,82 @@ export function sanitizeDockerEnv(
 }
 
 /**
- * `docker exec -e` flags for a host env. PATH is intentionally not forwarded:
- * the image's PATH must win (host paths like /opt/homebrew/bin do not exist in
- * the container), so the exec command runs through `sh -lc`, which re-derives
+ * `-e` flags for a host env. PATH is intentionally not forwarded: the image's
+ * PATH must win (host paths like /opt/homebrew/bin do not exist in the
+ * container), so the exec command runs through `sh -lc`, which re-derives
  * PATH from the container profile.
  */
-export function dockerEnvArgs(env: NodeJS.ProcessEnv | undefined, guestHome = "/root"): string[] {
-  const sanitized = sanitizeDockerEnv(env, guestHome);
+export function containerEnvArgs(
+  env: NodeJS.ProcessEnv | undefined,
+  guestHome = "/root",
+): string[] {
+  const sanitized = sanitizeContainerEnv(env, guestHome);
   if (!sanitized) return [];
   return Object.entries(sanitized).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
 }
 
 /**
- * Container image selector: the PI_DOCKER_IMAGE env var wins over the
- * "dockerImage" setting in settings.json; otherwise the default applies.
+ * Container image selector: the PI_CONTAINER_IMAGE env var wins over the
+ * "containerImage" setting in settings.json; otherwise the default applies.
  */
 export function resolveImage(env: NodeJS.ProcessEnv, settings: Record<string, unknown>): string {
-  const fromEnv = env.PI_DOCKER_IMAGE?.trim();
+  const fromEnv = env.PI_CONTAINER_IMAGE?.trim();
   if (fromEnv) return fromEnv;
-  const fromSettings = settings.dockerImage;
+  const fromSettings = settings.containerImage;
   return typeof fromSettings === "string" && fromSettings.trim()
     ? fromSettings.trim()
     : DEFAULT_IMAGE;
+}
+
+export type ContainerRuntime = "container" | "docker";
+
+/**
+ * Runtime selector: the PI_CONTAINER_RUNTIME env var wins over the
+ * "containerRuntime" setting in settings.json; unknown values fall back to
+ * the default.
+ */
+export function resolveRuntime(
+  env: NodeJS.ProcessEnv,
+  settings: Record<string, unknown>,
+): ContainerRuntime {
+  const fromEnv = env.PI_CONTAINER_RUNTIME?.trim().toLowerCase();
+  if (fromEnv === "container" || fromEnv === "docker") return fromEnv;
+  const fromSettings = settings.containerRuntime;
+  if (fromSettings === "container" || fromSettings === "docker") return fromSettings;
+  return DEFAULT_RUNTIME;
+}
+
+type RuntimeProfile = {
+  binary: string;
+  /** Friendly error when the CLI binary itself is missing. */
+  missingBinaryMessage: string;
+  /** CLI args that force-remove a container, running or not. */
+  removeArgs(name: string): string[];
+  /** CLI stderr markers for a container/runtime service that went away mid-session. */
+  isStaleError(stderr: string): boolean;
+};
+
+const RUNTIME_PROFILES: Record<ContainerRuntime, RuntimeProfile> = {
+  container: {
+    binary: "container",
+    missingBinaryMessage:
+      "Apple container CLI not found — install it (macOS 26+ on Apple silicon) and run `container system start`",
+    removeArgs: (name) => ["delete", "--force", name],
+    isStaleError: (stderr) =>
+      /no such container|is not running|service is not running/i.test(stderr),
+  },
+  docker: {
+    binary: "docker",
+    missingBinaryMessage: "docker binary not found — install Docker or start the Docker daemon",
+    removeArgs: (name) => ["rm", "-f", name],
+    isStaleError: (stderr) =>
+      /No such container|is not running|Cannot connect to the Docker daemon/.test(stderr),
+  },
+};
+
+/** Whether `stderr` from the runtime CLI reports a container/service that went away. */
+export function isStaleContainerError(runtime: ContainerRuntime, stderr: string): boolean {
+  return RUNTIME_PROFILES[runtime].isStaleError(stderr);
 }
 
 /** Footer status while the container runs: green lock plus the container name. */
@@ -124,22 +179,17 @@ export function containerStatusText(containerName: string): string {
  */
 export function rewriteSystemPromptForContainer(systemPrompt: string, localCwd: string): string {
   const hostLine = `Current working directory: ${localCwd}`;
-  const containerLine = `Current working directory: ${GUEST_WORKSPACE} (Docker container; host workspace mounted from ${localCwd})`;
+  const containerLine = `Current working directory: ${GUEST_WORKSPACE} (container runtime; host workspace mounted from ${localCwd})`;
   return systemPrompt.includes(hostLine)
     ? systemPrompt.replace(hostLine, containerLine)
     : `${systemPrompt}\n\n${containerLine}`;
 }
 
-/** Docker CLI stderr markers for a container/daemon that went away mid-session. */
-export function isStaleContainerError(stderr: string): boolean {
-  return /No such container|is not running|Cannot connect to the Docker daemon/.test(stderr);
-}
+type CommandResult = { stdout: string; stderr: string; exitCode: number | null };
 
-type DockerResult = { stdout: string; stderr: string; exitCode: number | null };
-
-function runDocker(args: string[]): Promise<DockerResult> {
+function runCommand(binary: string, args: string[]): Promise<CommandResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(DOCKER_BIN, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(binary, args, { stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout?.setEncoding("utf8");
@@ -153,8 +203,8 @@ function runDocker(args: string[]): Promise<DockerResult> {
     child.on("error", (error: NodeJS.ErrnoException) => {
       reject(
         error.code === "ENOENT"
-          ? new Error("docker binary not found — install Docker or start the Docker daemon")
-          : new Error(`failed to launch ${DOCKER_BIN}: ${error.message}`),
+          ? new Error("container CLI not found")
+          : new Error(`failed to launch ${binary}: ${error.message}`),
       );
     });
     child.on("close", (exitCode) => {
@@ -172,21 +222,32 @@ type ExecStreamOptions = {
  * Long-lived container backing one pi session. The workspace is bind-mounted
  * rw at /workspace; everything else in the container is ephemeral.
  */
-export class DockerSandbox {
+export class ContainerSandbox {
   readonly name: string;
   readonly image: string;
   readonly localCwd: string;
+  readonly runtime: ContainerRuntime;
   shellPath = "/bin/sh";
   guestHome = "/root";
   private started = false;
   private starting?: Promise<void>;
   private readonly bootFn: () => Promise<void>;
 
-  constructor(image: string, localCwd: string, bootFn?: () => Promise<void>) {
+  constructor(
+    runtime: ContainerRuntime,
+    image: string,
+    localCwd: string,
+    bootFn?: () => Promise<void>,
+  ) {
+    this.runtime = runtime;
     this.image = image;
     this.localCwd = localCwd;
-    this.name = `pi-docker-${randomUUID().slice(0, 8)}`;
+    this.name = `pi-container-${randomUUID().slice(0, 8)}`;
     this.bootFn = bootFn ?? (() => this.boot());
+  }
+
+  private get profile(): RuntimeProfile {
+    return RUNTIME_PROFILES[this.runtime];
   }
 
   /** Boots the container once; later calls return immediately until restart(). */
@@ -205,17 +266,17 @@ export class DockerSandbox {
   async restart(): Promise<void> {
     this.started = false;
     this.starting = undefined;
-    await runDocker(["rm", "-f", this.name]).catch(() => {});
+    await runCommand(this.profile.binary, this.profile.removeArgs(this.name)).catch(() => {});
     await this.ensure();
   }
 
   async stop(): Promise<void> {
     this.started = false;
-    await runDocker(["rm", "-f", this.name]).catch(() => {});
+    await runCommand(this.profile.binary, this.profile.removeArgs(this.name)).catch(() => {});
   }
 
   private async boot(): Promise<void> {
-    const started = await runDocker([
+    const started = await runCommand(this.profile.binary, [
       "run",
       "-d",
       "--name",
@@ -227,8 +288,8 @@ export class DockerSandbox {
       "-f",
       "/dev/null",
     ]);
-    if (started.exitCode !== 0) throw new Error(started.stderr.trim() || "docker run failed");
-    const probe = await runDocker([
+    if (started.exitCode !== 0) throw new Error(started.stderr.trim() || "container run failed");
+    const probe = await runCommand(this.profile.binary, [
       "exec",
       this.name,
       "/bin/sh",
@@ -246,12 +307,9 @@ export class DockerSandbox {
   async execStream(
     args: string[],
     options: ExecStreamOptions,
-  ): Promise<{
-    exitCode: number;
-    stderr: string;
-  }> {
+  ): Promise<{ exitCode: number; stderr: string }> {
     return new Promise((resolve, reject) => {
-      const child = spawn(DOCKER_BIN, args, { stdio: ["ignore", "pipe", "pipe"] });
+      const child = spawn(this.profile.binary, args, { stdio: ["ignore", "pipe", "pipe"] });
       const stderrChunks: Buffer[] = [];
       const onAbort = () => {
         child.kill("SIGTERM");
@@ -268,8 +326,8 @@ export class DockerSandbox {
         options.abortSignal.removeEventListener("abort", onAbort);
         reject(
           error.code === "ENOENT"
-            ? new Error("docker binary not found — install Docker or start the Docker daemon")
-            : new Error(`failed to launch ${DOCKER_BIN}: ${error.message}`),
+            ? new Error(this.profile.missingBinaryMessage)
+            : new Error(`failed to launch ${this.profile.binary}: ${error.message}`),
         );
       });
       child.on("close", (code, signalName) => {
@@ -283,7 +341,7 @@ export class DockerSandbox {
   }
 }
 
-function createDockerBashOps(sandbox: DockerSandbox, localCwd: string): BashOperations {
+function createContainerBashOps(sandbox: ContainerSandbox, localCwd: string): BashOperations {
   return {
     exec: async (command, cwd, { onData, signal, timeout, env }) => {
       if (signal?.aborted) throw new Error("aborted");
@@ -306,7 +364,7 @@ function createDockerBashOps(sandbox: DockerSandbox, localCwd: string): BashOper
         "exec",
         "-w",
         toGuestPath(localCwd, cwd),
-        ...dockerEnvArgs(env, sandbox.guestHome),
+        ...containerEnvArgs(env, sandbox.guestHome),
         sandbox.name,
         sandbox.shellPath,
         "-lc",
@@ -315,7 +373,7 @@ function createDockerBashOps(sandbox: DockerSandbox, localCwd: string): BashOper
 
       try {
         let result = await sandbox.execStream(args(), { onData, abortSignal: controller.signal });
-        if (result.exitCode !== 0 && isStaleContainerError(result.stderr)) {
+        if (result.exitCode !== 0 && isStaleContainerError(sandbox.runtime, result.stderr)) {
           await sandbox.restart();
           result = await sandbox.execStream(args(), { onData, abortSignal: controller.signal });
         }
@@ -336,24 +394,28 @@ export default function (pi: ExtensionAPI) {
   const localCwd = process.cwd();
   const localBash = createBashTool(localCwd);
 
-  let sandbox: DockerSandbox | undefined;
+  let sandbox: ContainerSandbox | undefined;
 
-  async function ensureSandbox(): Promise<DockerSandbox> {
+  async function ensureSandbox(): Promise<ContainerSandbox> {
     if (!sandbox) {
       const settings = pi.getSettings() as unknown as Record<string, unknown>;
-      sandbox = new DockerSandbox(resolveImage(process.env, settings), localCwd);
+      sandbox = new ContainerSandbox(
+        resolveRuntime(process.env, settings),
+        resolveImage(process.env, settings),
+        localCwd,
+      );
     }
     await sandbox.ensure();
     return sandbox;
   }
 
   pi.on("session_start", async (_event, ctx) => {
-    ctx.ui.setStatus(STATUS_KEY, ctx.ui.theme.fg("muted", "Docker: starting…"));
+    ctx.ui.setStatus(STATUS_KEY, ctx.ui.theme.fg("muted", "Container: starting…"));
     try {
       const active = await ensureSandbox();
       ctx.ui.setStatus(STATUS_KEY, containerStatusText(active.name));
       ctx.ui.notify(
-        `Docker container ready. ${localCwd} is mounted at ${GUEST_WORKSPACE}.`,
+        `Container ready (${active.runtime}). ${localCwd} is mounted at ${GUEST_WORKSPACE}.`,
         "info",
       );
     } catch (error) {
@@ -366,7 +428,7 @@ export default function (pi: ExtensionAPI) {
     const active = sandbox;
     sandbox = undefined;
     if (!active) return;
-    ctx.ui.setStatus(STATUS_KEY, ctx.ui.theme.fg("muted", "Docker: stopping"));
+    ctx.ui.setStatus(STATUS_KEY, ctx.ui.theme.fg("muted", "Container: stopping"));
     try {
       await active.stop();
     } finally {
@@ -379,7 +441,7 @@ export default function (pi: ExtensionAPI) {
     async execute(id, params, signal, onUpdate) {
       const active = await ensureSandbox();
       const tool = createBashTool(GUEST_WORKSPACE, {
-        operations: createDockerBashOps(active, localCwd),
+        operations: createContainerBashOps(active, localCwd),
       });
       return tool.execute(id, params, signal, onUpdate);
     },
@@ -387,7 +449,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("user_bash", async () => {
     const active = await ensureSandbox();
-    return { operations: createDockerBashOps(active, localCwd) };
+    return { operations: createContainerBashOps(active, localCwd) };
   });
 
   pi.on("before_agent_start", async (event) => {
@@ -395,13 +457,14 @@ export default function (pi: ExtensionAPI) {
     return { systemPrompt: rewriteSystemPromptForContainer(event.systemPrompt, localCwd) };
   });
 
-  pi.registerCommand("docker", {
-    description: "Show Docker sandbox status",
+  pi.registerCommand("container", {
+    description: "Show container sandbox status",
     handler: async (_args, ctx) => {
       const active = await ensureSandbox();
       ctx.ui.notify(
         [
-          `Docker container: ${active.name}`,
+          `Runtime: ${active.runtime}`,
+          `Container: ${active.name}`,
           `Image: ${active.image}`,
           `Host workspace: ${localCwd}`,
           `Guest workspace: ${GUEST_WORKSPACE}`,

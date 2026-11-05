@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { dockerEnvArgs, sanitizeDockerEnv } from "../index.ts";
+import { containerEnvArgs, sanitizeContainerEnv } from "../index.ts";
 
-describe("sanitizeDockerEnv", () => {
+describe("sanitizeContainerEnv", () => {
   it("drops non-string values and passes strings through", () => {
-    expect(sanitizeDockerEnv(undefined)).toBeUndefined();
-    expect(sanitizeDockerEnv({ API_KEY: "k", COUNT: 3 as unknown as string })).toEqual({
+    expect(sanitizeContainerEnv(undefined)).toBeUndefined();
+    expect(sanitizeContainerEnv({ API_KEY: "k", COUNT: 3 as unknown as string })).toEqual({
       API_KEY: "k",
     });
   });
 
   it("pins TMPDIR and HOME and drops host shell state and XDG_* overrides", () => {
     expect(
-      sanitizeDockerEnv(
+      sanitizeContainerEnv(
         {
           HOME: "/Users/nicolas",
           PATH: "/opt/homebrew/bin:/usr/bin",
@@ -30,16 +30,16 @@ describe("sanitizeDockerEnv", () => {
   });
 
   it("defaults the guest home to /root", () => {
-    expect(sanitizeDockerEnv({ HOME: "/Users/nicolas" })).toEqual({ HOME: "/root" });
+    expect(sanitizeContainerEnv({ HOME: "/Users/nicolas" })).toEqual({ HOME: "/root" });
   });
 });
 
-describe("dockerEnvArgs", () => {
+describe("containerEnvArgs", () => {
   it("returns no -e flags for an undefined env", () => {
-    expect(dockerEnvArgs(undefined)).toEqual([]);
+    expect(containerEnvArgs(undefined)).toEqual([]);
   });
 
   it("serializes sanitized entries as -e key=value pairs", () => {
-    expect(dockerEnvArgs({ EDITOR: "vim", PATH: "/usr/bin" })).toEqual(["-e", "EDITOR=vim"]);
+    expect(containerEnvArgs({ EDITOR: "vim", PATH: "/usr/bin" })).toEqual(["-e", "EDITOR=vim"]);
   });
 });

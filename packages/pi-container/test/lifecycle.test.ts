@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { DockerSandbox } from "../index.ts";
+import { ContainerSandbox } from "../index.ts";
 
-function makeSandbox(boot: () => Promise<void>): DockerSandbox {
-  return new DockerSandbox("img:latest", "/tmp/project", boot);
+function makeSandbox(boot: () => Promise<void>): ContainerSandbox {
+  return new ContainerSandbox("container", "img:latest", "/tmp/project", boot);
 }
 
-describe("DockerSandbox lifecycle", () => {
+describe("ContainerSandbox lifecycle", () => {
   it("boots once and reuses the container across ensure() calls", async () => {
     const boot = vi.fn(async () => {});
     const sandbox = makeSandbox(boot);
