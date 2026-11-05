@@ -36,7 +36,10 @@ import path from "node:path";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { spawn } from "node:child_process";
-import { getAgentDir, loadSkillsFromDir } from "@earendil-works/pi-coding-agent";
+import {
+  getAgentDir,
+  loadSkillsFromDir,
+} from "@earendil-works/pi-coding-agent";
 import type { Skill } from "@earendil-works/pi-coding-agent";
 import type {
   BashOperations,
@@ -62,7 +65,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 const GUEST_WORKSPACE = "/workspace";
 const GUEST_PACKAGE = "/pi/package";
 const GUEST_SKILLS = "/pi/skills";
-export const DEFAULT_IMAGE = "docker.io/node:lts-alpine";
+export const DEFAULT_IMAGE = "git.karolak.fr/nicolas/pi-packages:latest";
 export const DEFAULT_RUNTIME = "container" as const;
 const STATUS_KEY = "container";
 
@@ -95,7 +98,10 @@ export interface ContainerSandboxEvent {
 /** Parse a runtime -v mount string ("host:guest[:opts]") into guest-side info. */
 export function parseContainerMount(mount: string): ContainerMountInfo {
   const parts = mount.split(":");
-  return { guest: parts[1] ?? mount, readOnly: (parts[2] ?? "").split(",").includes("ro") };
+  return {
+    guest: parts[1] ?? mount,
+    readOnly: (parts[2] ?? "").split(",").includes("ro"),
+  };
 }
 
 // Nerd Font closed lock, green while the container boundary is active — same
@@ -114,20 +120,26 @@ function toPosix(value: string): string {
 
 export function isInsideHostPath(root: string, value: string): boolean {
   const relativePath = path.relative(root, value);
-  return relativePath === "" || (!relativePath.startsWith("..") && !path.isAbsolute(relativePath));
+  return (
+    relativePath === "" ||
+    (!relativePath.startsWith("..") && !path.isAbsolute(relativePath))
+  );
 }
 
 export function hostPathToGuest(localCwd: string, hostPath: string): string {
   const relativePath = path.relative(localCwd, hostPath);
   if (!isInsideHostPath(localCwd, hostPath)) return toPosix(hostPath);
-  return relativePath ? path.posix.join(GUEST_WORKSPACE, toPosix(relativePath)) : GUEST_WORKSPACE;
+  return relativePath
+    ? path.posix.join(GUEST_WORKSPACE, toPosix(relativePath))
+    : GUEST_WORKSPACE;
 }
 
 export function toGuestPath(localCwd: string, inputPath: string): string {
   const trimmed = stripAtPrefix(inputPath.trim());
   if (!trimmed) return GUEST_WORKSPACE;
   if (path.isAbsolute(trimmed)) {
-    if (isInsideHostPath(localCwd, trimmed)) return hostPathToGuest(localCwd, trimmed);
+    if (isInsideHostPath(localCwd, trimmed))
+      return hostPathToGuest(localCwd, trimmed);
     return path.posix.resolve("/", toPosix(trimmed));
   }
   return path.posix.resolve(GUEST_WORKSPACE, toPosix(trimmed));
@@ -182,15 +194,22 @@ export function globToRegExp(pattern: string): RegExp {
  * segment ("*generated*" matches the "generated" directory and, by
  * extension, everything under it), and a "!" prefix inverts the match.
  */
-export function matchesToolGlob(pattern: string, relativePath: string): boolean {
+export function matchesToolGlob(
+  pattern: string,
+  relativePath: string,
+): boolean {
   const negated = pattern.startsWith("!");
   const body = negated ? pattern.slice(1) : pattern;
   const re = globToRegExp(body);
-  const anyDepth = relativePath.includes("/") ? globToRegExp(`**/${body}`) : null;
+  const anyDepth = relativePath.includes("/")
+    ? globToRegExp(`**/${body}`)
+    : null;
   const matched =
     re.test(relativePath) ||
     (anyDepth !== null && anyDepth.test(relativePath)) ||
-    relativePath.split("/").some((segment) => segment.length > 0 && re.test(segment));
+    relativePath
+      .split("/")
+      .some((segment) => segment.length > 0 && re.test(segment));
   return negated ? !matched : matched;
 }
 
@@ -202,7 +221,12 @@ export function matchesToolGlob(pattern: string, relativePath: string): boolean 
  */
 export function parseGrepOutputLine(
   line: string,
-): { filePath: string; lineNumber: number; text: string; isContext: boolean } | null {
+): {
+  filePath: string;
+  lineNumber: number;
+  text: string;
+  isContext: boolean;
+} | null {
   const match = /^(.*?)([:-])(\d+)\2(.*)$/.exec(line);
   if (!match) return null;
   return {
@@ -252,14 +276,20 @@ export function containerEnvArgs(
 ): string[] {
   const sanitized = sanitizeContainerEnv(env, guestHome);
   if (!sanitized) return [];
-  return Object.entries(sanitized).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
+  return Object.entries(sanitized).flatMap(([key, value]) => [
+    "-e",
+    `${key}=${value}`,
+  ]);
 }
 
 /**
  * Container image selector: the PI_CONTAINER_IMAGE env var wins over the
  * "containerImage" setting in settings.json; otherwise the default applies.
  */
-export function resolveImage(env: NodeJS.ProcessEnv, settings: Record<string, unknown>): string {
+export function resolveImage(
+  env: NodeJS.ProcessEnv,
+  settings: Record<string, unknown>,
+): string {
   const fromEnv = env.PI_CONTAINER_IMAGE?.trim();
   if (fromEnv) return fromEnv;
   const fromSettings = settings.containerImage;
@@ -273,7 +303,10 @@ export function resolveImage(env: NodeJS.ProcessEnv, settings: Record<string, un
  * PI_CONTAINER_MOUNTS env var (comma-separated) wins over the
  * "containerMounts" setting (string array); blank entries are dropped.
  */
-export function resolveMounts(env: NodeJS.ProcessEnv, settings: Record<string, unknown>): string[] {
+export function resolveMounts(
+  env: NodeJS.ProcessEnv,
+  settings: Record<string, unknown>,
+): string[] {
   const fromEnv = env.PI_CONTAINER_MOUNTS?.trim();
   const raw = fromEnv
     ? fromEnv.split(",")
@@ -281,7 +314,9 @@ export function resolveMounts(env: NodeJS.ProcessEnv, settings: Record<string, u
       ? settings.containerMounts
       : [];
   return raw
-    .filter((entry): entry is string => typeof entry === "string" && !!entry.trim())
+    .filter(
+      (entry): entry is string => typeof entry === "string" && !!entry.trim(),
+    )
     .map((entry) => entry.trim());
 }
 
@@ -315,9 +350,15 @@ export function resolveNodeModulesShadow(
  * restarts. Lives under the pi agent dir, outside the workspace mount, where
  * the host's pnpm never touches it.
  */
-export function nodeModulesShadowHostPath(workspaceDir: string, agentDir: string): string {
+export function nodeModulesShadowHostPath(
+  workspaceDir: string,
+  agentDir: string,
+): string {
   const workspaceReal = safeRealpath(workspaceDir) ?? workspaceDir;
-  const hash = createHash("sha256").update(workspaceReal).digest("hex").slice(0, 12);
+  const hash = createHash("sha256")
+    .update(workspaceReal)
+    .digest("hex")
+    .slice(0, 12);
   return path.join(agentDir, "container", hash, "node_modules");
 }
 
@@ -353,7 +394,11 @@ function safeRealpath(value: string): string | undefined {
  * Skills charset, falling back to the directory name. A collision with a
  * different directory gets a deterministic suffix from the real path.
  */
-function skillMountName(name: string, rootDir: string, usedNames: Set<string>): string {
+function skillMountName(
+  name: string,
+  rootDir: string,
+  usedNames: Set<string>,
+): string {
   const sanitize = (value: string): string =>
     value
       .toLowerCase()
@@ -392,14 +437,22 @@ export function mergeSkillMounts(
     if (workspaceReal && isInsideHostPath(workspaceReal, real)) {
       state.guestFilePaths.set(
         skill.filePath,
-        path.posix.join(GUEST_WORKSPACE, toPosix(path.relative(workspaceReal, real)), "SKILL.md"),
+        path.posix.join(
+          GUEST_WORKSPACE,
+          toPosix(path.relative(workspaceReal, real)),
+          "SKILL.md",
+        ),
       );
       continue;
     }
     if (packageReal && isInsideHostPath(packageReal, real)) {
       state.guestFilePaths.set(
         skill.filePath,
-        path.posix.join(GUEST_PACKAGE, toPosix(path.relative(packageReal, real)), "SKILL.md"),
+        path.posix.join(
+          GUEST_PACKAGE,
+          toPosix(path.relative(packageReal, real)),
+          "SKILL.md",
+        ),
       );
       continue;
     }
@@ -411,14 +464,19 @@ export function mergeSkillMounts(
       usedNames.add(name);
       grew = true;
     }
-    state.guestFilePaths.set(skill.filePath, path.posix.join(guestDir, "SKILL.md"));
+    state.guestFilePaths.set(
+      skill.filePath,
+      path.posix.join(guestDir, "SKILL.md"),
+    );
   }
   return grew;
 }
 
 /** Runtime `-v` args for the mounted skill dirs: real host dir, read-only. */
 export function skillVolumeArgs(state: SkillMountState): string[] {
-  return [...state.mountedRoots].map(([realDir, guestDir]) => `${realDir}:${guestDir}:ro`);
+  return [...state.mountedRoots].map(
+    ([realDir, guestDir]) => `${realDir}:${guestDir}:ro`,
+  );
 }
 
 /**
@@ -431,7 +489,13 @@ export function scanSkillDirs(dirs: ReadonlyArray<string>): SkillMountInput[] {
   for (const dir of dirs) {
     if (!existsSync(dir)) continue;
     const { skills } = loadSkillsFromDir({ dir, source: "pi-container" });
-    found.push(...skills.map(({ name, filePath, baseDir }) => ({ name, filePath, baseDir })));
+    found.push(
+      ...skills.map(({ name, filePath, baseDir }) => ({
+        name,
+        filePath,
+        baseDir,
+      })),
+    );
   }
   return found;
 }
@@ -450,7 +514,8 @@ export function resolveRuntime(
   const fromEnv = env.PI_CONTAINER_RUNTIME?.trim().toLowerCase();
   if (fromEnv === "container" || fromEnv === "docker") return fromEnv;
   const fromSettings = settings.containerRuntime;
-  if (fromSettings === "container" || fromSettings === "docker") return fromSettings;
+  if (fromSettings === "container" || fromSettings === "docker")
+    return fromSettings;
   return DEFAULT_RUNTIME;
 }
 
@@ -475,15 +540,21 @@ const RUNTIME_PROFILES: Record<ContainerRuntime, RuntimeProfile> = {
   },
   docker: {
     binary: "docker",
-    missingBinaryMessage: "docker binary not found — install Docker or start the Docker daemon",
+    missingBinaryMessage:
+      "docker binary not found — install Docker or start the Docker daemon",
     removeArgs: (name) => ["rm", "-f", name],
     isStaleError: (stderr) =>
-      /No such container|is not running|Cannot connect to the Docker daemon/.test(stderr),
+      /No such container|is not running|Cannot connect to the Docker daemon/.test(
+        stderr,
+      ),
   },
 };
 
 /** Whether `stderr` from the runtime CLI reports a container/service that went away. */
-export function isStaleContainerError(runtime: ContainerRuntime, stderr: string): boolean {
+export function isStaleContainerError(
+  runtime: ContainerRuntime,
+  stderr: string,
+): boolean {
   return RUNTIME_PROFILES[runtime].isStaleError(stderr);
 }
 
@@ -507,8 +578,12 @@ export function containerPathGuidance(
   const packageScope = packageDir
     ? `, ${GUEST_PACKAGE} for pi's README, docs/, and examples/ (read-only)`
     : "";
-  const skillsScope = skillsMount ? `, ${GUEST_SKILLS} for loaded skills (read-only)` : "";
-  const packageMap = packageDir ? `; ${GUEST_PACKAGE}/<path> is ${packageDir}/<path>` : "";
+  const skillsScope = skillsMount
+    ? `, ${GUEST_SKILLS} for loaded skills (read-only)`
+    : "";
+  const packageMap = packageDir
+    ? `; ${GUEST_PACKAGE}/<path> is ${packageDir}/<path>`
+    : "";
   return [
     `Current working directory: ${GUEST_WORKSPACE}`,
     "",
@@ -540,9 +615,15 @@ export function rewriteSystemPromptForContainer(
   }
   if (packageDir) {
     const map: Record<string, string> = {
-      [path.join(packageDir, "README.md")]: path.posix.join(GUEST_PACKAGE, "README.md"),
+      [path.join(packageDir, "README.md")]: path.posix.join(
+        GUEST_PACKAGE,
+        "README.md",
+      ),
       [path.join(packageDir, "docs")]: path.posix.join(GUEST_PACKAGE, "docs"),
-      [path.join(packageDir, "examples")]: path.posix.join(GUEST_PACKAGE, "examples"),
+      [path.join(packageDir, "examples")]: path.posix.join(
+        GUEST_PACKAGE,
+        "examples",
+      ),
     };
     for (const [hostPath, guestPath] of Object.entries(map)) {
       rewritten = rewritten.split(hostPath).join(guestPath);
@@ -551,14 +632,20 @@ export function rewriteSystemPromptForContainer(
   const hostLine = `Current working directory: ${localCwd}`;
   const skillsMount =
     skillGuestFilePaths !== undefined &&
-    [...skillGuestFilePaths.values()].some((guestPath) => guestPath.startsWith(`${GUEST_SKILLS}/`));
+    [...skillGuestFilePaths.values()].some((guestPath) =>
+      guestPath.startsWith(`${GUEST_SKILLS}/`),
+    );
   const guidance = containerPathGuidance(localCwd, packageDir, skillsMount);
   return rewritten.includes(hostLine)
     ? rewritten.replace(hostLine, () => guidance)
     : `${rewritten}\n\n${guidance}`;
 }
 
-type CommandResult = { stdout: string; stderr: string; exitCode: number | null };
+type CommandResult = {
+  stdout: string;
+  stderr: string;
+  exitCode: number | null;
+};
 
 function runCommand(binary: string, args: string[]): Promise<CommandResult> {
   return new Promise((resolve, reject) => {
@@ -651,13 +738,19 @@ export class ContainerSandbox {
   async restart(): Promise<void> {
     this.started = false;
     this.starting = undefined;
-    await runCommand(this.profile.binary, this.profile.removeArgs(this.name)).catch(() => {});
+    await runCommand(
+      this.profile.binary,
+      this.profile.removeArgs(this.name),
+    ).catch(() => {});
     await this.ensure();
   }
 
   async stop(): Promise<void> {
     this.started = false;
-    await runCommand(this.profile.binary, this.profile.removeArgs(this.name)).catch(() => {});
+    await runCommand(
+      this.profile.binary,
+      this.profile.removeArgs(this.name),
+    ).catch(() => {});
   }
 
   private async boot(): Promise<void> {
@@ -675,7 +768,8 @@ export class ContainerSandbox {
       "-f",
       "/dev/null",
     ]);
-    if (started.exitCode !== 0) throw new Error(started.stderr.trim() || "container run failed");
+    if (started.exitCode !== 0)
+      throw new Error(started.stderr.trim() || "container run failed");
     const probe = await runCommand(this.profile.binary, [
       "exec",
       this.name,
@@ -684,7 +778,9 @@ export class ContainerSandbox {
       'printf "%s|%s" "$(command -v bash || true)" "$HOME"',
     ]);
     if (probe.exitCode !== 0) {
-      throw new Error(`failed to probe container shell: ${probe.stderr.trim()}`);
+      throw new Error(
+        `failed to probe container shell: ${probe.stderr.trim()}`,
+      );
     }
     const [bashPath, home] = probe.stdout.trim().split("|");
     if (bashPath) this.shellPath = bashPath;
@@ -696,7 +792,9 @@ export class ContainerSandbox {
     options: ExecStreamOptions,
   ): Promise<{ exitCode: number; stderr: string }> {
     return new Promise((resolve, reject) => {
-      const child = spawn(this.profile.binary, args, { stdio: ["ignore", "pipe", "pipe"] });
+      const child = spawn(this.profile.binary, args, {
+        stdio: ["ignore", "pipe", "pipe"],
+      });
       const stderrChunks: Buffer[] = [];
       const onAbort = () => {
         child.kill("SIGTERM");
@@ -708,13 +806,16 @@ export class ContainerSandbox {
         options.onData(chunk);
       });
       if (options.abortSignal.aborted) onAbort();
-      else options.abortSignal.addEventListener("abort", onAbort, { once: true });
+      else
+        options.abortSignal.addEventListener("abort", onAbort, { once: true });
       child.on("error", (error: NodeJS.ErrnoException) => {
         options.abortSignal.removeEventListener("abort", onAbort);
         reject(
           error.code === "ENOENT"
             ? new Error(this.profile.missingBinaryMessage)
-            : new Error(`failed to launch ${this.profile.binary}: ${error.message}`),
+            : new Error(
+                `failed to launch ${this.profile.binary}: ${error.message}`,
+              ),
         );
       });
       child.on("close", (code, signalName) => {
@@ -733,9 +834,14 @@ export class ContainerSandbox {
    * exec stdin is not plumbed without an interactive flag, so all data
    * goes via arguments, chunked where content is arbitrary).
    */
-  async capture(args: string[], options: CaptureOptions = {}): Promise<CommandResult> {
+  async capture(
+    args: string[],
+    options: CaptureOptions = {},
+  ): Promise<CommandResult> {
     return new Promise((resolve, reject) => {
-      const child = spawn(this.profile.binary, args, { stdio: ["ignore", "pipe", "pipe"] });
+      const child = spawn(this.profile.binary, args, {
+        stdio: ["ignore", "pipe", "pipe"],
+      });
       let stdout = "";
       let stderr = "";
       child.stdout?.setEncoding("utf8");
@@ -752,14 +858,19 @@ export class ContainerSandbox {
       };
       if (options.abortSignal) {
         if (options.abortSignal.aborted) onAbort();
-        else options.abortSignal.addEventListener("abort", onAbort, { once: true });
+        else
+          options.abortSignal.addEventListener("abort", onAbort, {
+            once: true,
+          });
       }
       child.on("error", (error: NodeJS.ErrnoException) => {
         options.abortSignal?.removeEventListener("abort", onAbort);
         reject(
           error.code === "ENOENT"
             ? new Error(this.profile.missingBinaryMessage)
-            : new Error(`failed to launch ${this.profile.binary}: ${error.message}`),
+            : new Error(
+                `failed to launch ${this.profile.binary}: ${error.message}`,
+              ),
         );
       });
       child.on("close", (code) => {
@@ -774,9 +885,15 @@ export class ContainerSandbox {
    * container or runtime service that went away, boot a fresh container and
    * run the same command once more.
    */
-  async captureWithRestart(args: string[], options: CaptureOptions = {}): Promise<CommandResult> {
+  async captureWithRestart(
+    args: string[],
+    options: CaptureOptions = {},
+  ): Promise<CommandResult> {
     const first = await this.capture(args, options);
-    if (first.exitCode !== 0 && isStaleContainerError(this.runtime, first.stderr)) {
+    if (
+      first.exitCode !== 0 &&
+      isStaleContainerError(this.runtime, first.stderr)
+    ) {
       await this.restart();
       return this.capture(args, options);
     }
@@ -786,7 +903,9 @@ export class ContainerSandbox {
 
 function requireSuccess(result: CommandResult, fallback: string): void {
   if (result.exitCode !== 0) {
-    throw new Error(result.stderr.trim() || `${fallback} (exit ${result.exitCode ?? "null"})`);
+    throw new Error(
+      result.stderr.trim() || `${fallback} (exit ${result.exitCode ?? "null"})`,
+    );
   }
 }
 
@@ -798,7 +917,12 @@ async function readFileFromContainer(
   sandbox: ContainerSandbox,
   absolutePath: string,
 ): Promise<Buffer> {
-  const result = await sandbox.captureWithRestart(["exec", sandbox.name, "base64", absolutePath]);
+  const result = await sandbox.captureWithRestart([
+    "exec",
+    sandbox.name,
+    "base64",
+    absolutePath,
+  ]);
   requireSuccess(result, `unable to read ${absolutePath}`);
   return Buffer.from(result.stdout, "base64");
 }
@@ -888,7 +1012,8 @@ async function writeFileThroughContainer(
 
 function createContainerWriteOps(sandbox: ContainerSandbox): WriteOperations {
   return {
-    writeFile: (absolutePath, content) => writeFileThroughContainer(sandbox, absolutePath, content),
+    writeFile: (absolutePath, content) =>
+      writeFileThroughContainer(sandbox, absolutePath, content),
     mkdir: async (dirPath) => {
       const result = await sandbox.captureWithRestart([
         "exec",
@@ -1009,7 +1134,9 @@ function createContainerFindOps(sandbox: ContainerSandbox): FindOperations {
       ]);
       requireSuccess(found, `unable to search ${root}`);
       const patternRe = globToRegExp(pattern);
-      const anyDepthRe = relativePathIncludesSlash(pattern) ? globToRegExp(`**/${pattern}`) : null;
+      const anyDepthRe = relativePathIncludesSlash(pattern)
+        ? globToRegExp(`**/${pattern}`)
+        : null;
       const ignoreRes = ignore.map((entry) => globToRegExp(entry));
       const results: string[] = [];
       for (const entry of found.stdout.split("\n")) {
@@ -1017,7 +1144,11 @@ function createContainerFindOps(sandbox: ContainerSandbox): FindOperations {
         const relative = path.posix.relative(root, entry);
         if (!relative || relative.startsWith("..")) continue;
         if (ignoreRes.some((re) => re.test(relative))) continue;
-        if (!patternRe.test(relative) && !(anyDepthRe && anyDepthRe.test(relative))) continue;
+        if (
+          !patternRe.test(relative) &&
+          !(anyDepthRe && anyDepthRe.test(relative))
+        )
+          continue;
         results.push(entry);
         if (results.length >= limit) break;
       }
@@ -1049,13 +1180,26 @@ async function runContainerGrep(
   await sandbox.ensure();
 
   const search = toGuestPath(GUEST_WORKSPACE, params.path ?? ".");
-  const probe = await sandbox.captureWithRestart(["exec", sandbox.name, "test", "-e", search]);
+  const probe = await sandbox.captureWithRestart([
+    "exec",
+    sandbox.name,
+    "test",
+    "-e",
+    search,
+  ]);
   if (probe.exitCode !== 0) throw new Error(`Path not found: ${search}`);
-  const dirProbe = await sandbox.captureWithRestart(["exec", sandbox.name, "test", "-d", search]);
+  const dirProbe = await sandbox.captureWithRestart([
+    "exec",
+    sandbox.name,
+    "test",
+    "-d",
+    search,
+  ]);
   const searchIsDir = dirProbe.exitCode === 0;
 
   const flags = `-HnI${params.ignoreCase ? "i" : ""}${params.literal ? "F" : ""}`;
-  const contextValue = params.context && params.context > 0 ? params.context : 0;
+  const contextValue =
+    params.context && params.context > 0 ? params.context : 0;
   const contextFlag = contextValue > 0 ? ` -C "$3"` : "";
   // The pattern reaches grep as a positional parameter, so regex or shell
   // metacharacters in it can never be misinterpreted (even leading dashes).
@@ -1128,7 +1272,8 @@ async function runContainerGrep(
     kept.push({ ...match, relative });
   }
 
-  if (kept.length === 0) return { content: [{ type: "text", text: "No matches found" }] };
+  if (kept.length === 0)
+    return { content: [{ type: "text", text: "No matches found" }] };
 
   for (const match of kept) {
     if (contextValue === 0) {
@@ -1139,7 +1284,10 @@ async function runContainerGrep(
     }
     const lines = await getFileLines(match.filePath);
     if (lines.length === 0) {
-      pushLine(`${match.relative}:${match.lineNumber}: (unable to read file)`, false);
+      pushLine(
+        `${match.relative}:${match.lineNumber}: (unable to read file)`,
+        false,
+      );
       continue;
     }
     const start = Math.max(1, match.lineNumber - contextValue);
@@ -1167,7 +1315,9 @@ async function runContainerGrep(
   }
   if (truncation.truncated) notices.push(`50.0KB limit reached`);
   if (linesTruncated) {
-    notices.push(`Some lines truncated to 500 chars. Use read tool to see full lines`);
+    notices.push(
+      `Some lines truncated to 500 chars. Use read tool to see full lines`,
+    );
   }
   let output = truncation.content;
   if (notices.length > 0) output += `\n\n[${notices.join(". ")}]`;
@@ -1185,9 +1335,16 @@ async function runContainerGrep(
 
 const GREP_MAX_LINE_LENGTH = 500;
 
-function truncateGrepLine(line: string): { text: string; wasTruncated: boolean } {
-  if (line.length <= GREP_MAX_LINE_LENGTH) return { text: line, wasTruncated: false };
-  return { text: `${line.slice(0, GREP_MAX_LINE_LENGTH)}... [truncated]`, wasTruncated: true };
+function truncateGrepLine(line: string): {
+  text: string;
+  wasTruncated: boolean;
+} {
+  if (line.length <= GREP_MAX_LINE_LENGTH)
+    return { text: line, wasTruncated: false };
+  return {
+    text: `${line.slice(0, GREP_MAX_LINE_LENGTH)}... [truncated]`,
+    wasTruncated: true,
+  };
 }
 
 /**
@@ -1198,12 +1355,14 @@ function truncateGrepOutput(
   content: string,
   maxBytes: number,
 ): { content: string; truncated: boolean } {
-  if (Buffer.byteLength(content, "utf8") <= maxBytes) return { content, truncated: false };
+  if (Buffer.byteLength(content, "utf8") <= maxBytes)
+    return { content, truncated: false };
   const lines = content.split("\n");
   const kept: string[] = [];
   let bytes = 0;
   for (const line of lines) {
-    const lineBytes = Buffer.byteLength(line, "utf8") + (kept.length > 0 ? 1 : 0);
+    const lineBytes =
+      Buffer.byteLength(line, "utf8") + (kept.length > 0 ? 1 : 0);
     if (bytes + lineBytes > maxBytes) break;
     bytes += lineBytes;
     kept.push(line);
@@ -1211,7 +1370,10 @@ function truncateGrepOutput(
   return { content: kept.join("\n"), truncated: true };
 }
 
-function createContainerBashOps(sandbox: ContainerSandbox, localCwd: string): BashOperations {
+function createContainerBashOps(
+  sandbox: ContainerSandbox,
+  localCwd: string,
+): BashOperations {
   return {
     exec: async (command, cwd, { onData, signal, timeout, env }) => {
       if (signal?.aborted) throw new Error("aborted");
@@ -1242,10 +1404,19 @@ function createContainerBashOps(sandbox: ContainerSandbox, localCwd: string): Ba
       ];
 
       try {
-        let result = await sandbox.execStream(args(), { onData, abortSignal: controller.signal });
-        if (result.exitCode !== 0 && isStaleContainerError(sandbox.runtime, result.stderr)) {
+        let result = await sandbox.execStream(args(), {
+          onData,
+          abortSignal: controller.signal,
+        });
+        if (
+          result.exitCode !== 0 &&
+          isStaleContainerError(sandbox.runtime, result.stderr)
+        ) {
           await sandbox.restart();
-          result = await sandbox.execStream(args(), { onData, abortSignal: controller.signal });
+          result = await sandbox.execStream(args(), {
+            onData,
+            abortSignal: controller.signal,
+          });
         }
         return { exitCode: result.exitCode };
       } catch (error) {
@@ -1288,13 +1459,22 @@ export default function (pi: ExtensionAPI) {
   async function ensureSandbox(): Promise<ContainerSandbox> {
     if (!sandbox) {
       const settings = pi.getSettings() as unknown as Record<string, unknown>;
-      const mounts = [...resolveMounts(process.env, settings), ...skillVolumeArgs(skillMounts)];
+      const mounts = [
+        ...resolveMounts(process.env, settings),
+        ...skillVolumeArgs(skillMounts),
+      ];
       if (resolveNodeModulesShadow(process.env, settings)) {
         // Created before boot: runtimes would otherwise create a missing host
         // path as root, and pnpm must be able to write into it from the guest.
-        nodeModulesShadowHost = nodeModulesShadowHostPath(localCwd, getAgentDir());
+        nodeModulesShadowHost = nodeModulesShadowHostPath(
+          localCwd,
+          getAgentDir(),
+        );
         mkdirSync(nodeModulesShadowHost, { recursive: true });
-        const guestNodeModules = path.posix.join(GUEST_WORKSPACE, "node_modules");
+        const guestNodeModules = path.posix.join(
+          GUEST_WORKSPACE,
+          "node_modules",
+        );
         mounts.unshift(`${nodeModulesShadowHost}:${guestNodeModules}`);
       }
       activeMounts = mounts;
@@ -1312,7 +1492,10 @@ export default function (pi: ExtensionAPI) {
   }
 
   pi.on("session_start", async (_event, ctx) => {
-    ctx.ui.setStatus(STATUS_KEY, ctx.ui.theme.fg("muted", "Container: starting…"));
+    ctx.ui.setStatus(
+      STATUS_KEY,
+      ctx.ui.theme.fg("muted", "Container: starting…"),
+    );
     try {
       // Seed the skill mounts from the default skill locations so the eager
       // boot already carries the common set; the first prompt's authoritative
@@ -1349,9 +1532,14 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_shutdown", async (_event, ctx) => {
     const active = sandbox;
     sandbox = undefined;
-    pi.events.emit(CONTAINER_SANDBOX_EVENT, { active: false } satisfies ContainerSandboxEvent);
+    pi.events.emit(CONTAINER_SANDBOX_EVENT, {
+      active: false,
+    } satisfies ContainerSandboxEvent);
     if (!active) return;
-    ctx.ui.setStatus(STATUS_KEY, ctx.ui.theme.fg("muted", "Container: stopping"));
+    ctx.ui.setStatus(
+      STATUS_KEY,
+      ctx.ui.theme.fg("muted", "Container: stopping"),
+    );
     try {
       await active.stop();
     } finally {
