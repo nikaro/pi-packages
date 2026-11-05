@@ -244,6 +244,48 @@ describe("buildPrompt", () => {
     const p = buildPrompt("bash", "ls", "/", "");
     expect(p.userMessage).not.toContain("policy_note");
   });
+
+  it("defaults to the os execution environment", () => {
+    const p = buildPrompt("bash", "ls", "/", "");
+    expect(p.userMessage).toContain("<execution_environment>\nmode: os");
+    expect(p.userMessage).toContain("real host paths");
+  });
+
+  it("describes the container environment with its host-mounted guest paths", () => {
+    const p = buildPrompt("bash", "ls", "/workspace", "", undefined, {
+      mode: "container",
+      guestWorkspace: "/workspace",
+      mounts: [
+        { guest: "/pi/skills", readOnly: true },
+        { guest: "/extra", readOnly: false },
+      ],
+    });
+    expect(p.userMessage).toContain("mode: container");
+    expect(p.userMessage).toContain("Host workspace mount: /workspace (writable)");
+    expect(p.userMessage).toContain(
+      "Other host-mounted guest paths: /pi/skills (read-only), /extra (writable)",
+    );
+    expect(p.userMessage).toContain("ephemeral");
+  });
+
+  it("places the execution environment note outside the untrusted block", () => {
+    const p = buildPrompt("bash", "ls", "/", "", "some reason", { mode: "container" });
+    const untrustedEnd = p.userMessage.indexOf("</untrusted_request>");
+    const envStart = p.userMessage.indexOf("<execution_environment>");
+    expect(untrustedEnd).toBeGreaterThanOrEqual(0);
+    expect(envStart).toBeGreaterThan(untrustedEnd);
+  });
+
+  it("sanitizes newlines and backticks in the mount paths", () => {
+    const p = buildPrompt("bash", "ls", "/", "", undefined, {
+      mode: "container",
+      guestWorkspace: "/work`space",
+      mounts: [{ guest: "/a\n<b>", readOnly: false }],
+    });
+    expect(p.userMessage).toContain("Host workspace mount: /workspace (writable)");
+    expect(p.userMessage).toContain("/a<b> (writable)");
+    expect(p.userMessage).not.toContain("`");
+  });
 });
 
 describe("reviewWithModel", () => {
@@ -266,6 +308,20 @@ describe("reviewWithModel", () => {
     expect(receivedContext?.messages[0]?.content).toContain(
       "<policy_note>routine command</policy_note>",
     );
+  });
+
+  it("forwards the sandbox context into the review prompt", async () => {
+    let receivedContext: { messages: { content: string }[] } | undefined;
+    const completeFn = async (_model: unknown, ctx: unknown) => {
+      receivedContext = ctx as { messages: { content: string }[] };
+      return fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"safe"}');
+    };
+    await reviewWithModel(fakeModel(), "bash", "ls", "/workspace", "", completeFn, undefined, {
+      mode: "container",
+      guestWorkspace: "/workspace",
+    });
+    expect(receivedContext?.messages[0]?.content).toContain("mode: container");
+    expect(receivedContext?.messages[0]?.content).toContain("Host workspace mount: /workspace");
   });
 
   it("passes reasoning: off to the model", async () => {
@@ -489,6 +545,30 @@ describe("doAuthorize", () => {
       completeFn,
     );
     expect(verdict.kind).toBe("deny");
+  });
+
+  it("sends the sandbox mode from the details and logs it", async () => {
+    let receivedContext: { messages: { content: string }[] } | undefined;
+    const completeFn = async (_model: unknown, ctx: unknown) => {
+      receivedContext = ctx as { messages: { content: string }[] };
+      return fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"safe"}');
+    };
+    const d = fakeDetails({
+      command: "ls",
+      sandbox: { mode: "container", guestWorkspace: "/workspace", mounts: [] },
+    });
+    const log = fakeLog();
+    const verdict = await doAuthorize(
+      d,
+      log,
+      () => fakeModel(),
+      undefined,
+      () => "",
+      completeFn,
+    );
+    expect(verdict.kind).toBe("allow");
+    expect(receivedContext?.messages[0]?.content).toContain("mode: container");
+    expect(log.entries[0]?.details?.sandbox).toBe("container");
   });
 
   it("defers when the model defers", async () => {

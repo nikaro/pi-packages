@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  CONTAINER_SANDBOX_EVENT,
   DEFAULT_IMAGE,
   DEFAULT_RUNTIME,
+  parseContainerMount,
   resolveImage,
   resolveMounts,
   resolveRuntime,
@@ -72,5 +74,33 @@ describe("resolveMounts", () => {
 
   it("defaults to no mounts", () => {
     expect(resolveMounts({}, {})).toEqual([]);
+  });
+});
+
+describe("parseContainerMount", () => {
+  it("parses a plain host:guest mount as writable", () => {
+    expect(parseContainerMount("/host/ws:/workspace")).toEqual({
+      guest: "/workspace",
+      readOnly: false,
+    });
+  });
+
+  it("parses a read-only mount", () => {
+    expect(parseContainerMount("/host/skills:/pi/skills:ro")).toEqual({
+      guest: "/pi/skills",
+      readOnly: true,
+    });
+  });
+
+  it("treats opts without ro as writable", () => {
+    expect(parseContainerMount("/host/a:/a:rw,z")).toEqual({ guest: "/a", readOnly: false });
+  });
+
+  it("falls back to the whole string when there is no guest part", () => {
+    expect(parseContainerMount("/host/only")).toEqual({ guest: "/host/only", readOnly: false });
+  });
+
+  it("exposes the sandbox event name other extensions listen on", () => {
+    expect(CONTAINER_SANDBOX_EVENT).toBe("container:sandbox");
   });
 });

@@ -9,8 +9,16 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 // Logging lives in the gate's log module: one shared file, per-extension tags
 import { createLogger } from "../pi-permission-gate/log.ts";
+// The sandbox event name lives with the extension that emits it
+import { CONTAINER_SANDBOX_EVENT } from "../pi-container/index.ts";
+import type { ContainerSandboxEvent } from "../pi-container/index.ts";
 import { doAuthorize } from "./review.ts";
-import type { AuthorizerLog, AuthorizerVerdict, PromptPermissionDetails } from "./types.ts";
+import type {
+  AuthorizerLog,
+  AuthorizerVerdict,
+  PromptPermissionDetails,
+  SandboxContext,
+} from "./types.ts";
 
 const PERMISSION_GATE_READY = "permission-gate:ready";
 const logger = createLogger("auto-review");
@@ -20,6 +28,9 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
   let extensionCtx: ExtensionContext | undefined;
   let latestUserMessage = "";
   let dispose: (() => void) | undefined;
+  // Where tool calls run: pi-container announces its boundary on
+  // "container:sandbox"; without it, calls run directly on the host OS
+  let sandbox: SandboxContext = { mode: "os" };
 
   pi.on("session_start", (_event, ctx) => {
     logger.debug("session_start");
@@ -28,6 +39,7 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
     model = ctx.model;
     extensionCtx = ctx;
     latestUserMessage = "";
+    sandbox = { mode: "os" };
   });
 
   pi.on("model_select", (event) => {
@@ -46,6 +58,23 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
     model = undefined;
     extensionCtx = undefined;
     latestUserMessage = "";
+    sandbox = { mode: "os" };
+  });
+
+  // pi-container announces its boundary here; the reviewer needs it to judge
+  // whether a path in the reviewed call can reach the host
+  pi.events.on(CONTAINER_SANDBOX_EVENT, (data) => {
+    const event = data as ContainerSandboxEvent | undefined;
+    if (!event?.active) {
+      sandbox = { mode: "os" };
+      return;
+    }
+    sandbox = {
+      mode: "container",
+      guestWorkspace: event.guestWorkspace,
+      mounts: event.mounts,
+    };
+    logger.debug("container sandbox active, guest workspace:", event.guestWorkspace);
   });
 
   // The gate announces itself at session start; register our authorizer once
@@ -72,7 +101,7 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
     const authorize = (details: PromptPermissionDetails, log: AuthorizerLog) => {
       logger.debug("authorize called:", details.surface, details.value);
       return doAuthorize(
-        details,
+        { ...details, sandbox },
         log,
         () => model,
         extensionCtx,

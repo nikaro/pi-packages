@@ -75,6 +75,15 @@ FROM docker.io/node:lts-alpine
 RUN apk add --no-cache git bash ripgrep
 ```
 
+## Sandbox event
+
+The extension emits a `container:sandbox` event when the container boundary
+starts (payload `{ active: true, runtime, guestWorkspace, mounts }`, with
+`mounts` listing each host bind mount as `{ guest, readOnly }`) and
+`{ active: false }` when it stops, so other extensions can judge tool calls
+against where they actually run — pi-permission-auto-review uses it to rate
+blast radius.
+
 ## Install
 
 Point the `@nka` scope at the Forgejo package registry (see the

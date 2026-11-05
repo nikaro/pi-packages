@@ -18,6 +18,13 @@ command or path to the current model, which rates the risk and answers `allow`,
 - **defer** — anything unclear or needing a human judgment. Every error and
   every timeout defers too: the extension never approves on failure, it always
   steps aside so you decide
+- **sandbox-aware** — when [`pi-container`](../pi-container) is loaded, its
+  `container:sandbox` event tells the reviewer that commands run inside the
+  container: only the host-mounted guest paths (the `/workspace` mount and any
+  extra mounts) can reach the host, while the container's own `/`, `$HOME`, and
+  system directories are ephemeral. Without the container, every path is treated
+  as a real host path. The mode rides along in each ask's log entry as
+  `sandbox: container|os`
 - No config file
 - No model choice — it uses whatever model Pi is running
 - Logging lives with the gate: both write `~/.pi/agent/logs/permission.log`

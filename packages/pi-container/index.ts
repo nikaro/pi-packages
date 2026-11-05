@@ -66,6 +66,38 @@ export const DEFAULT_IMAGE = "docker.io/node:lts-alpine";
 export const DEFAULT_RUNTIME = "container" as const;
 const STATUS_KEY = "container";
 
+/**
+ * Emitted as "container:sandbox" when the container boundary starts (payload
+ * active: true, with the guest mounts) and when it stops (active: false), so
+ * other extensions — e.g. pi-permission-auto-review — can judge a tool call's
+ * blast radius against where it actually runs.
+ */
+export const CONTAINER_SANDBOX_EVENT = "container:sandbox";
+
+/** One bind mount as the container sees it. */
+export interface ContainerMountInfo {
+  /** Guest path inside the container, e.g. /workspace. */
+  guest: string;
+  /** True when the mount is read-only and writes do not reach the host. */
+  readOnly: boolean;
+}
+
+/** The payload of the "container:sandbox" event. */
+export interface ContainerSandboxEvent {
+  active: boolean;
+  runtime?: ContainerRuntime;
+  /** Guest path the host working directory is bind-mounted at. */
+  guestWorkspace?: string;
+  /** All guest paths bind-mounted from the host, workspace included. */
+  mounts?: ContainerMountInfo[];
+}
+
+/** Parse a runtime -v mount string ("host:guest[:opts]") into guest-side info. */
+export function parseContainerMount(mount: string): ContainerMountInfo {
+  const parts = mount.split(":");
+  return { guest: parts[1] ?? mount, readOnly: (parts[2] ?? "").split(",").includes("ro") };
+}
+
 // Nerd Font closed lock, green while the container boundary is active — same
 // glyph the previous Gondolin VM indicator used.
 const ICON_LOCK = "\uf023";
@@ -1250,6 +1282,7 @@ export default function (pi: ExtensionAPI) {
   const localGrep = createGrepToolDefinition(localCwd);
 
   let sandbox: ContainerSandbox | undefined;
+  let activeMounts: string[] = [];
   const skillMounts = emptySkillMountState();
 
   async function ensureSandbox(): Promise<ContainerSandbox> {
@@ -1264,6 +1297,7 @@ export default function (pi: ExtensionAPI) {
         const guestNodeModules = path.posix.join(GUEST_WORKSPACE, "node_modules");
         mounts.unshift(`${nodeModulesShadowHost}:${guestNodeModules}`);
       }
+      activeMounts = mounts;
       sandbox = new ContainerSandbox(
         resolveRuntime(process.env, settings),
         resolveImage(process.env, settings),
@@ -1300,6 +1334,12 @@ export default function (pi: ExtensionAPI) {
         `Container ready (${active.runtime}). ${localCwd} is mounted at ${GUEST_WORKSPACE}.`,
         "info",
       );
+      pi.events.emit(CONTAINER_SANDBOX_EVENT, {
+        active: true,
+        runtime: active.runtime,
+        guestWorkspace: GUEST_WORKSPACE,
+        mounts: activeMounts.map(parseContainerMount),
+      } satisfies ContainerSandboxEvent);
     } catch (error) {
       ctx.ui.setStatus(STATUS_KEY, undefined);
       throw error;
@@ -1309,6 +1349,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_shutdown", async (_event, ctx) => {
     const active = sandbox;
     sandbox = undefined;
+    pi.events.emit(CONTAINER_SANDBOX_EVENT, { active: false } satisfies ContainerSandboxEvent);
     if (!active) return;
     ctx.ui.setStatus(STATUS_KEY, ctx.ui.theme.fg("muted", "Container: stopping"));
     try {
