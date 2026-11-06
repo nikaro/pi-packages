@@ -29,7 +29,13 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
   let latestUserMessage = "";
   let dispose: (() => void) | undefined;
   // Where tool calls run: pi-container announces its boundary on
-  // "container:sandbox"; without it, calls run directly on the host OS
+  // "container:sandbox"; without it, calls run directly on the host OS.
+  // Never reset this on session_start/session_shutdown: pi awaits
+  // session_start handlers sequentially in load order, so pi-container's
+  // handler (and the sandbox event it emits) runs before this extension's
+  // session_start when pi-container loads first — a reset here would clobber
+  // container mode back to os for the whole session. pi-container re-emits
+  // on every session_start, so the listener keeps this current.
   let sandbox: SandboxContext = { mode: "os" };
 
   pi.on("session_start", (_event, ctx) => {
@@ -39,7 +45,6 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
     model = ctx.model;
     extensionCtx = ctx;
     latestUserMessage = "";
-    sandbox = { mode: "os" };
   });
 
   pi.on("model_select", (event) => {
@@ -58,7 +63,6 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
     model = undefined;
     extensionCtx = undefined;
     latestUserMessage = "";
-    sandbox = { mode: "os" };
   });
 
   // pi-container announces its boundary here; the reviewer needs it to judge

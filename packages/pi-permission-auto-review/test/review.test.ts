@@ -299,12 +299,30 @@ describe("buildPrompt", () => {
     expect(p.userMessage.split("</untrusted_request>").length - 1).toBe(1);
   });
 
-  it("scopes remote code execution by execution environment in the policy", () => {
+  it("carries the fresh-code and deletion rules in the note, per environment", () => {
+    const os = buildPrompt("bash", "ls", "/", "");
+    expect(os.userMessage).toContain(
+      "pipe-to-shell such as curl|sh, npx -y, pnpm dlx, npm exec, install-time lifecycle scripts) is critical",
+    );
+    expect(os.userMessage).toContain("other users' homes");
+    expect(os.userMessage).not.toContain("mode: container");
+
+    const container = buildPrompt("bash", "ls", "/workspace", "", undefined, {
+      mode: "container",
+      guestWorkspace: "/workspace",
+      mounts: [],
+    });
+    expect(container.userMessage).toContain("is medium, not critical");
+    expect(container.userMessage).toContain("sends mounted data or credentials to the network");
+    expect(container.userMessage).not.toContain("mode: os");
+  });
+
+  it("names the execution environment note the sole authority and keeps the policy free of environment conditionals", () => {
     const p = buildPrompt("bash", "ls", "/", "");
-    expect(p.systemPrompt).toContain("npx -y");
-    expect(p.systemPrompt).toContain("pipe-to-shell");
-    expect(p.systemPrompt).toContain("critical on the host OS");
-    expect(p.systemPrompt).toContain("inside a container the filesystem is ephemeral");
+    expect(p.systemPrompt).toContain("sole authority on where this call runs");
+    expect(p.systemPrompt).not.toContain("inside a container");
+    expect(p.systemPrompt).not.toContain("host OS");
+    expect(p.systemPrompt).not.toContain("npx");
   });
 });
 
