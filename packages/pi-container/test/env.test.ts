@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { containerEnvArgs, resolveNodeModulesShadow, sanitizeContainerEnv } from "../index.ts";
+import { containerEnvArgs, resolveNodeModulesShadow, sanitizeContainerEnv } from "../src/env.ts";
 
 describe("sanitizeContainerEnv", () => {
   it("drops non-string values and passes strings through", () => {

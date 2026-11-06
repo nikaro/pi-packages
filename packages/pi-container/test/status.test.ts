@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { containerStatusText, isStaleContainerError } from "../index.ts";
+import { containerStatusText, isStaleContainerError } from "../src/runtime.ts";
 
 describe("containerStatusText", () => {
   it("shows a green closed lock with the container name", () => {

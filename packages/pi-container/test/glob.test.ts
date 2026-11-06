@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { globToRegExp, matchesToolGlob, parseGrepOutputLine } from "../index.ts";
+import { globToRegExp, matchesToolGlob, parseGrepOutputLine } from "../src/paths.ts";
 
 describe("globToRegExp", () => {
   it("matches a literal path", () => {

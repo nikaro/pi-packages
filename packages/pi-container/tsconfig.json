@@ -12,5 +12,5 @@
     "allowImportingTsExtensions": true,
     "lib": ["ES2022"]
   },
-  "include": ["*.ts", "test/**/*.ts"]
+  "include": ["*.ts", "src/**/*.ts", "test/**/*.ts"]
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ContainerSandbox } from "../index.ts";
+import { ContainerSandbox } from "../src/runtime.ts";
 
 function makeSandbox(boot: () => Promise<void>): ContainerSandbox {
   return new ContainerSandbox("container", "img:latest", "/tmp/project", boot);

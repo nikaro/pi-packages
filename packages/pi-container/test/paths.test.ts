@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  hostPathToGuest,
-  isInsideHostPath,
-  nodeModulesShadowHostPath,
-  toGuestPath,
-} from "../index.ts";
+import { nodeModulesShadowHostPath } from "../src/env.ts";
+import { hostPathToGuest, isInsideHostPath, toGuestPath } from "../src/paths.ts";
 
 const CWD = "/home/user/project";
 

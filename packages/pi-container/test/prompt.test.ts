@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { containerPathGuidance, rewriteSystemPromptForContainer } from "../index.ts";
+import { containerPathGuidance, rewriteSystemPromptForContainer } from "../src/prompt.ts";
 
 const HOST_CWD = "/Users/me/project";
 const PACKAGE_DIR = "/Users/me/.pi/agent/packages/pi";

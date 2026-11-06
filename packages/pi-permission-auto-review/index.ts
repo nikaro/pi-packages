@@ -9,9 +9,9 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 // Logging lives in the gate's log module: one shared file, per-extension tags
 import { createLogger } from "../pi-permission-gate/log.ts";
-// The sandbox event name lives with the extension that emits it
-import { CONTAINER_SANDBOX_EVENT } from "../pi-container/index.ts";
-import type { ContainerSandboxEvent } from "../pi-container/index.ts";
+// The sandbox event contract lives with the runtime that emits it
+import { CONTAINER_SANDBOX_EVENT } from "../pi-container/src/runtime.ts";
+import type { ContainerSandboxEvent } from "../pi-container/src/runtime.ts";
 import { doAuthorize } from "./review.ts";
 import type {
   AuthorizerLog,

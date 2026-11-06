@@ -12,6 +12,7 @@
   "license": "MIT",
   "files": [
     "*.ts",
+    "src",
     "test/*.ts",
     "README.md",
     "LICENSE"

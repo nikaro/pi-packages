@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitBase64Chunks } from "../index.ts";
+import { splitBase64Chunks } from "../src/ops.ts";
 
 describe("splitBase64Chunks", () => {
   it("splits into aligned, rejoinable pieces", () => {

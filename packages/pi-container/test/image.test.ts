@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  CONTAINER_SANDBOX_EVENT,
-  DEFAULT_IMAGE,
-  DEFAULT_RUNTIME,
-  parseContainerMount,
-  resolveImage,
-  resolveMounts,
-  resolveRuntime,
-} from "../index.ts";
+import { DEFAULT_IMAGE, DEFAULT_RUNTIME, resolveImage, resolveMounts } from "../src/env.ts";
+import { CONTAINER_SANDBOX_EVENT, parseContainerMount, resolveRuntime } from "../src/runtime.ts";
 
 describe("resolveImage", () => {
   it("prefers PI_CONTAINER_IMAGE over the setting", () => {
