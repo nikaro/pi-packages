@@ -32,43 +32,15 @@ hooks = [
 ]
 
 [[repos]]
-repo = "https://github.com/astral-sh/ruff-pre-commit"
-rev = "v0.16.9"
+repo = "https://github.com/oxc-project/mirrors-oxlint"
+rev = "v1.89.0"
 hooks = [
-  { id = "ruff", types = ["python"] },
-  { id = "ruff-format", types = ["python"] },
+  { id = "oxlint", args = ["--deny-warnings", "--type-check"] },
 ]
 
 [[repos]]
-repo = "local"
+repo = "https://github.com/oxc-project/mirrors-oxfmt"
+rev = "v0.74.0"
 hooks = [
-  {
-    id = "typecheck",
-    name = "typecheck",
-    language = "system",
-    entry = "pnpm -r check",
-    pass_filenames = false,
-  },
-  {
-    id = "zuban",
-    name = "zuban typecheck",
-    language = "system",
-    entry = "zuban check",
-    types = ["python"],
-    pass_filenames = false,
-  },
-  {
-    id = "format",
-    name = "format",
-    language = "system",
-    entry = "pnpm run format",
-    pass_filenames = false,
-  },
-  {
-    id = "lint",
-    name = "lint",
-    language = "system",
-    entry = "pnpm run lint",
-    pass_filenames = false,
-  },
+  { id = "oxfmt" },
 ]
