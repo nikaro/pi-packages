@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createLogger } from "../log.ts";
@@ -38,6 +38,25 @@ describe("Logger.debug", () => {
     process.env.PI_PERMISSION_DEBUG = "1";
     log.debug("loud");
     expect(lastLine(logFile)).toContain("[debug] loud");
+  });
+});
+
+describe("log rotation", () => {
+  it("renames a file past 1 MiB to permission.log.1 and appends to a fresh file", () => {
+    mkdirSync(logDir, { recursive: true });
+    writeFileSync(logFile, `${"x".repeat(1024 * 1024 + 1)}\n`);
+    createLogger("permission-gate").info("after rotation");
+    expect(existsSync(`${logFile}.1`)).toBe(true);
+    expect(readFileSync(`${logFile}.1`, "utf8").startsWith("xxx")).toBe(true);
+    expect(lastLine(logFile)).toContain("after rotation");
+  });
+
+  it("appends without rotating while the file is small", () => {
+    createLogger("permission-gate").info("first");
+    createLogger("permission-gate").info("second");
+    expect(existsSync(`${logFile}.1`)).toBe(false);
+    const lines = readFileSync(logFile, "utf8").trimEnd().split("\n");
+    expect(lines).toHaveLength(2);
   });
 });
 

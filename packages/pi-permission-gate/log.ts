@@ -1,6 +1,9 @@
-import { appendFileSync, chmodSync, mkdirSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+
+/** Rotate past 1 MiB, keeping one previous generation as permission.log.1. */
+const MAX_LOG_BYTES = 1024 * 1024;
 
 type LogLevel = "info" | "debug";
 
@@ -29,6 +32,11 @@ function appendLog(
     const dir = join(getAgentDir(), "logs");
     mkdirSync(dir, { recursive: true });
     const file = join(dir, "permission.log");
+    // renameSync replaces the previous generation; a missing file or a
+    // failed rotation just means the line is appended to the current file
+    try {
+      if (statSync(file).size > MAX_LOG_BYTES) renameSync(file, `${file}.1`);
+    } catch {}
     appendFileSync(file, line);
     chmodSync(file, 0o600);
   } catch {

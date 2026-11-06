@@ -142,7 +142,9 @@ with `[<source>]` and `[<level>]` tags. Companion extensions
   Set `PI_PERMISSION_DEBUG=1` to enable
 
 Calls that rules allow are left out of `[info]` on purpose, so the file stays
-small; they appear under `[debug]`.
+small; they appear under `[debug]`. The file also rotates on its own: past 1 MiB
+the current file is renamed to `permission.log.1` (the previous generation is
+replaced), so it never grows unbounded.
 
 ## Authorizer chain
 
