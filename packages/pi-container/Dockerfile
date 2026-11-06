@@ -1,3 +1,5 @@
+FROM ghcr.io/j178/prek:0.5.10 AS prek
+
 FROM docker.io/alpine:3.24.4
 
 RUN apk add --no-cache \
@@ -34,3 +36,5 @@ RUN apk add --no-cache \
     go \
     golangci-lint \
     && :
+
+COPY --from=prek /prek /usr/local/bin/prek
