@@ -80,11 +80,12 @@ export function globToRegExp(pattern: string): RegExp {
  * semantics: a pattern also matches at any depth ("*.ts" matches
  * "src/x.ts"), a pattern whose glob has no slash matches any single path
  * segment ("*generated*" matches the "generated" directory and, by
- * extension, everything under it), and a "!" prefix inverts the match.
+ * extension, everything under it), a "!" prefix inverts the match, and a
+ * leading "./" is ignored ("./src/*.ts" matches "src/x.ts").
  */
 export function matchesToolGlob(pattern: string, relativePath: string): boolean {
   const negated = pattern.startsWith("!");
-  const body = negated ? pattern.slice(1) : pattern;
+  const body = (negated ? pattern.slice(1) : pattern).replace(/^\.\//, "");
   const re = globToRegExp(body);
   const anyDepth = relativePath.includes("/") ? globToRegExp(`**/${body}`) : null;
   const matched =

@@ -66,7 +66,13 @@ describe("matchesToolGlob", () => {
     expect(matchesToolGlob("**/.git/**", ".git/config")).toBe(true);
   });
 
+  it("ignores a leading ./ in the pattern", () => {
+    expect(matchesToolGlob("./src/*.ts", "src/index.ts")).toBe(true);
+    expect(matchesToolGlob("./src/**/*.ts", "src/a/b.ts")).toBe(true);
+  });
+
   it("supports ! negation", () => {
+    expect(matchesToolGlob("!./src/generated/*.ts", "src/generated/x.ts")).toBe(false);
     expect(matchesToolGlob("!*generated*", "src/generated/x.ts")).toBe(false);
     expect(matchesToolGlob("!*generated*", "src/handwritten/x.ts")).toBe(true);
   });
