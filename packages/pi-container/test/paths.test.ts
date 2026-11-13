@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nodeModulesShadowHostPath } from "../src/env.ts";
-import { hostPathToGuest, isInsideHostPath, toGuestPath } from "../src/paths.ts";
+import { hostPathToGuest, isInsideHostPath, toGuestPath, toolPathToGuest } from "../src/paths.ts";
 
 const CWD = "/home/user/project";
 
@@ -33,6 +33,26 @@ describe("toGuestPath", () => {
   it("maps paths outside the workspace to the isolated guest root", () => {
     expect(toGuestPath(CWD, "/etc/passwd")).toBe("/etc/passwd");
     expect(toGuestPath(CWD, "../other/file")).toBe("/other/file");
+  });
+});
+
+describe("toolPathToGuest", () => {
+  it("rewrites host spellings of workspace files, with or without the @ prefix", () => {
+    expect(toolPathToGuest(CWD, `${CWD}/src/index.ts`)).toBe("/workspace/src/index.ts");
+    expect(toolPathToGuest(CWD, `@${CWD}/src/index.ts`)).toBe("/workspace/src/index.ts");
+    expect(toolPathToGuest(CWD, CWD)).toBe("/workspace");
+  });
+
+  it("leaves spellings that already resolve inside the container untouched", () => {
+    expect(toolPathToGuest(CWD, "src/index.ts")).toBe("src/index.ts");
+    expect(toolPathToGuest(CWD, "@src/index.ts")).toBe("@src/index.ts");
+    expect(toolPathToGuest(CWD, "/workspace/src/index.ts")).toBe("/workspace/src/index.ts");
+    expect(toolPathToGuest(CWD, "/pi/package/README.md")).toBe("/pi/package/README.md");
+  });
+
+  it("leaves paths outside the workspace untouched", () => {
+    expect(toolPathToGuest(CWD, "/etc/passwd")).toBe("/etc/passwd");
+    expect(toolPathToGuest(CWD, "../other/file")).toBe("../other/file");
   });
 });
 

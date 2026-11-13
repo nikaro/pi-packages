@@ -34,6 +34,23 @@ export function toGuestPath(localCwd: string, inputPath: string): string {
 }
 
 /**
+ * Rewrite a tool path argument spelled as a host path into its guest spelling.
+ * Mounted files have two spellings, and the host one (from MCP results, the
+ * prompt's translation guidance, or absolute `@` completions) only exists on
+ * the host — without this rewrite the container tools fail on the first
+ * attempt and the model retries with the /workspace spelling. Spellings that
+ * already resolve inside the container (relative, /workspace-absolute,
+ * /pi/package, ...) pass through unchanged.
+ */
+export function toolPathToGuest(localCwd: string, inputPath: string): string {
+  const trimmed = stripAtPrefix(inputPath.trim());
+  if (path.isAbsolute(trimmed) && isInsideHostPath(localCwd, trimmed)) {
+    return hostPathToGuest(localCwd, trimmed);
+  }
+  return inputPath;
+}
+
+/**
  * Glob matcher for tool inputs (`find`'s pattern, `grep`'s glob filter),
  * matching container paths relative to the search root. `**` spans zero or
  * more directory segments, `*` and `?` stay within one segment, `[...]`

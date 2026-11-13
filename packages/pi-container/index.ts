@@ -61,7 +61,7 @@ import {
   createContainerWriteOps,
   runContainerGrep,
 } from "./src/ops.ts";
-import { GUEST_PACKAGE, GUEST_WORKSPACE } from "./src/paths.ts";
+import { GUEST_PACKAGE, GUEST_WORKSPACE, toolPathToGuest } from "./src/paths.ts";
 import { rewriteSystemPromptForContainer } from "./src/prompt.ts";
 import {
   ContainerSandbox,
@@ -92,6 +92,14 @@ function packageVolume(): string | undefined {
 
 export default function (pi: ExtensionAPI) {
   const localCwd = process.cwd();
+  // Mounted files have a host and a guest spelling; the container tools only
+  // see the guest one. Tool `path` arguments spelled as host paths are
+  // rewritten here, at the single boundary where model-supplied arguments
+  // reach the container-backed tools.
+  const toGuestParams = <T extends { path?: string }>(params: T): T =>
+    params.path === undefined
+      ? params
+      : { ...params, path: toolPathToGuest(localCwd, params.path) };
   let nodeModulesShadowHost: string | undefined;
   const localBash = createBashTool(localCwd);
   const localRead = createReadTool(localCwd);
@@ -199,7 +207,7 @@ export default function (pi: ExtensionAPI) {
       const tool = createReadTool(GUEST_WORKSPACE, {
         operations: createContainerReadOps(active),
       });
-      return tool.execute(id, params, signal, onUpdate);
+      return tool.execute(id, toGuestParams(params), signal, onUpdate);
     },
   });
 
@@ -210,7 +218,7 @@ export default function (pi: ExtensionAPI) {
       const tool = createWriteTool(GUEST_WORKSPACE, {
         operations: createContainerWriteOps(active),
       });
-      return tool.execute(id, params, signal, onUpdate);
+      return tool.execute(id, toGuestParams(params), signal, onUpdate);
     },
   });
 
@@ -221,7 +229,7 @@ export default function (pi: ExtensionAPI) {
       const tool = createEditTool(GUEST_WORKSPACE, {
         operations: createContainerEditOps(active),
       });
-      return tool.execute(id, params, signal, onUpdate);
+      return tool.execute(id, toGuestParams(params), signal, onUpdate);
     },
   });
 
@@ -237,7 +245,7 @@ export default function (pi: ExtensionAPI) {
       const tool = createLsTool(GUEST_WORKSPACE, {
         operations: createContainerLsOps(active),
       });
-      return tool.execute(id, params, signal, onUpdate);
+      return tool.execute(id, toGuestParams(params), signal, onUpdate);
     },
   });
 
@@ -249,7 +257,7 @@ export default function (pi: ExtensionAPI) {
       const tool = createFindTool(GUEST_WORKSPACE, {
         operations: createContainerFindOps(active),
       });
-      return tool.execute(id, params, signal, onUpdate);
+      return tool.execute(id, toGuestParams(params), signal, onUpdate);
     },
   });
 
@@ -258,7 +266,7 @@ export default function (pi: ExtensionAPI) {
     defaultActive: false,
     async execute(id, params, signal) {
       const active = await ensureSandbox();
-      const result = await runContainerGrep(active, params, signal);
+      const result = await runContainerGrep(active, toGuestParams(params), signal);
       return { content: result.content, details: result.details } as Awaited<
         ReturnType<typeof localGrep.execute>
       >;
