@@ -13,6 +13,7 @@ Personal [Pi](https://pi.dev) packages monorepo.
 | [`pi-permission-auto-review`](packages/pi-permission-auto-review) | Lets a model answer permission questions            |
 | [`pi-caffeinate`](packages/pi-caffeinate)                         | Keeps the computer awake while the agent is running |
 | [`pi-auto-name`](packages/pi-auto-name)                           | Names the session after the first submitted prompt  |
+| [`pi-mcp-trees`](packages/pi-mcp-trees)                           | Registers MCP servers per directory tree            |
 
 The repository root is itself a pi package: one install loads the extensions of
 every package under `packages/`.
