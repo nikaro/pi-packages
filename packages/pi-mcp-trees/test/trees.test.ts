@@ -48,7 +48,7 @@ describe("selectTreeServers", () => {
     expect(errors).toEqual([]);
   });
 
-  it("rejects overrides without a shallower definition or with other fields", () => {
+  it("rejects overrides without a definition and with other fields", () => {
     const raw = {
       "~/work": { mcp1: full },
       "~/work/g": { mcp2: { enabled: false }, mcp1: { description: "d" } },
@@ -56,12 +56,54 @@ describe("selectTreeServers", () => {
     const { servers, errors } = selectTreeServers(raw, "/home/user/work/g", HOME);
     expect(servers.get("mcp1")).toEqual(full);
     expect(errors).toEqual([
-      'server "mcp2" needs "command" or "url", or a shallower directory defining it',
+      'server "mcp2" needs "command" or "url", or a definition in "$servers" or a shallower directory',
       'server "mcp1": an override can only set enabled, exposure, toolExposure',
     ]);
   });
 
-  it("reports malformed files and groups, and skips $-prefixed keys", () => {
+  it('applies "*" everywhere and references $servers definitions', () => {
+    const raw = {
+      $servers: { git: full, mcp5: { url: "https://x" } },
+      "*": { git: {} },
+      "~/work": { mcp5: { exposure: "direct" } },
+      "~/other": { mcp5: {} },
+    };
+    const everywhere = selectTreeServers(raw, "/somewhere/else", HOME);
+    expect([...everywhere.servers.keys()]).toEqual(["git"]);
+    expect(everywhere.servers.get("git")).toEqual(full);
+    expect(everywhere.errors).toEqual([]);
+
+    const inWork = selectTreeServers(raw, "/home/user/work/g", HOME);
+    expect(inWork.servers.get("mcp5")).toEqual({ url: "https://x", exposure: "direct" });
+    expect(inWork.errors).toEqual([]);
+  });
+
+  it('lets deeper locations override "*" and $servers references', () => {
+    const raw = {
+      $servers: { git: full },
+      "*": { git: {} },
+      "~/work": { git: { enabled: false } },
+    };
+    const { servers, errors } = selectTreeServers(raw, "/home/user/work/g", HOME);
+    expect(servers.get("git")).toEqual({ ...full, enabled: false });
+    expect(errors).toEqual([]);
+  });
+
+  it("rejects $servers entries and references without a definition", () => {
+    const raw = {
+      $servers: { git: { enabled: false }, bad: "text" },
+      "*": { nope: {} },
+    };
+    const { servers, errors } = selectTreeServers(raw, "/anywhere", HOME);
+    expect(servers.size).toBe(0);
+    expect(errors).toEqual([
+      '"$servers" entry "git" needs "command" or "url"',
+      '"$servers" entry "bad" needs "command" or "url"',
+      'server "nope" needs "command" or "url", or a definition in "$servers" or a shallower directory',
+    ]);
+  });
+
+  it("reports malformed files and groups, and skips unknown $-prefixed keys", () => {
     const { servers, errors } = selectTreeServers(
       { $schema: "https://x", "/nope": "text" },
       "/home/user",
