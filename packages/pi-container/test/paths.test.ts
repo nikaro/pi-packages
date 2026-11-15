@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { nodeModulesShadowHostPath } from "../src/env.ts";
 import { hostPathToGuest, isInsideHostPath, toGuestPath, toolPathToGuest } from "../src/paths.ts";
 
 const CWD = "/home/user/project";
@@ -59,20 +58,5 @@ describe("toolPathToGuest", () => {
 describe("hostPathToGuest", () => {
   it("returns the host path unchanged when outside the workspace", () => {
     expect(hostPathToGuest(CWD, "/etc/passwd")).toBe("/etc/passwd");
-  });
-});
-
-describe("nodeModulesShadowHostPath", () => {
-  it("is deterministic per workspace and scoped under the agent dir", () => {
-    const first = nodeModulesShadowHostPath(CWD, "/home/user/.pi/agent");
-    expect(nodeModulesShadowHostPath(CWD, "/home/user/.pi/agent")).toBe(first);
-    expect(first.startsWith("/home/user/.pi/agent/container/")).toBe(true);
-    expect(first.endsWith("/node_modules")).toBe(true);
-  });
-
-  it("separates distinct workspaces", () => {
-    expect(nodeModulesShadowHostPath("/home/user/project", "/home/user/.pi/agent")).not.toBe(
-      nodeModulesShadowHostPath("/home/user/other", "/home/user/.pi/agent"),
-    );
   });
 });

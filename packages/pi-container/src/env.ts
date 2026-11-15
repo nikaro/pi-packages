@@ -1,7 +1,4 @@
-import { createHash } from "node:crypto";
-import path from "node:path";
 import type { ContainerFileConfig } from "./config.ts";
-import { safeRealpath } from "./paths.ts";
 
 export const DEFAULT_IMAGE = "git.karolak.fr/nicolas/pi-packages:latest";
 export const DEFAULT_RUNTIME = "container" as const;
@@ -95,16 +92,4 @@ export function resolveNodeModulesShadow(
     return !OFF_VALUES.has(fromConfig.trim().toLowerCase());
   }
   return false;
-}
-
-/**
- * Host directory backing the container's private node_modules, hashed per
- * workspace so each project keeps its own install and it survives container
- * restarts. Lives under the pi agent dir, outside the workspace mount, where
- * the host's pnpm never touches it.
- */
-export function nodeModulesShadowHostPath(workspaceDir: string, agentDir: string): string {
-  const workspaceReal = safeRealpath(workspaceDir) ?? workspaceDir;
-  const hash = createHash("sha256").update(workspaceReal).digest("hex").slice(0, 12);
-  return path.join(agentDir, "container", hash, "node_modules");
 }

@@ -152,6 +152,8 @@ export class ContainerSandbox {
   readonly runtime: ContainerRuntime;
   readonly extraVolume?: string;
   readonly mounts: string[];
+  /** Guest paths mounted as tmpfs: memory-backed, gone when the container stops. */
+  readonly tmpfsMounts: string[];
   shellPath = "/bin/sh";
   guestHome = "/root";
   private started = false;
@@ -165,12 +167,14 @@ export class ContainerSandbox {
     bootFn?: () => Promise<void>,
     extraVolume?: string,
     mounts: string[] = [],
+    tmpfsMounts: string[] = [],
   ) {
     this.runtime = runtime;
     this.image = image;
     this.localCwd = localCwd;
     this.extraVolume = extraVolume;
     this.mounts = mounts;
+    this.tmpfsMounts = tmpfsMounts;
     this.name = `pi-container-${randomUUID().slice(0, 8)}`;
     this.bootFn = bootFn ?? (() => this.boot());
   }
@@ -214,6 +218,7 @@ export class ContainerSandbox {
       `${this.localCwd}:${GUEST_WORKSPACE}`,
       ...(this.extraVolume ? ["-v", this.extraVolume] : []),
       ...this.mounts.flatMap((mount) => ["-v", mount]),
+      ...this.tmpfsMounts.flatMap((tmpfs) => ["--tmpfs", tmpfs]),
       this.image,
       "tail",
       "-f",

@@ -69,13 +69,13 @@ the env var carries a comma-separated list.
 By default the container shares the workspace's `node_modules` with the host,
 which is fine as long as both sides run on the same platform. Set
 `"nodeModules": true` in `container.json` (env `PI_CONTAINER_NODE_MODULES=true`)
-to instead shadow it with a private per-workspace directory under the pi agent
-dir, hashed from the workspace path so an in-container install survives
-container restarts. A single `node_modules` tree can only hold one platform's
-native binaries, so with shadowing enabled, host and container `pnpm install`
-runs never share state — each side keeps its own platform's binaries from the
-same lockfile. Run `pnpm install` once inside the container per workspace before
-running the repo tooling there.
+to instead shadow it with a tmpfs mounted at `/workspace/node_modules` — the
+container-local equivalent of a Kubernetes `emptyDir`: no host directory is
+created, but the mount is memory-backed and vanishes when the container stops,
+so run `pnpm install` inside the container again after each container restart. A
+single `node_modules` tree can only hold one platform's native binaries, so with
+shadowing enabled, host and container `pnpm install` runs never share state —
+each side keeps its own platform's binaries from the same lockfile.
 
 The default image is built from the package's [Dockerfile](Dockerfile)
 (`docker.io/alpine:3.24.4` plus git, bash, node, pnpm, python, uv, go, and

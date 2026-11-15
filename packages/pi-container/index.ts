@@ -12,11 +12,11 @@
  * changes write through to the host, so /workspace is the only workspace view
  * the model ever sees — the same path spelling works in every tool. The
  * workspace's node_modules is shared with the host by default; opt in to a
- * private per-workspace shadow directory under the pi agent dir with
- * "nodeModules": true in container.json, keeping the host's and the
- * container's pnpm installs (and their platform-specific native binaries)
- * apart. The pi package itself is mounted read-only at
- * /pi/package and the system prompt's documentation paths are rewritten to it.
+ * tmpfs shadow at /workspace/node_modules with "nodeModules": true in
+ * container.json, keeping the host's and the container's pnpm installs (and
+ * their platform-specific native binaries) apart. The pi package itself is
+ * mounted read-only at /pi/package and the system prompt's documentation
+ * paths are rewritten to it.
  * Loaded skills are made available the same way: their host directories are
  * mounted read-only under /pi/skills/<name> (symlinked skill directories are
  * resolved on the host before mounting, so advertised paths keep working) and
@@ -33,7 +33,6 @@
  */
 
 import path from "node:path";
-import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import {
   createBashTool,
@@ -48,12 +47,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { loadContainerConfig, type ContainerFileConfig } from "./src/config.ts";
-import {
-  nodeModulesShadowHostPath,
-  resolveImage,
-  resolveMounts,
-  resolveNodeModulesShadow,
-} from "./src/env.ts";
+import { resolveImage, resolveMounts, resolveNodeModulesShadow } from "./src/env.ts";
 import {
   createContainerBashOps,
   createContainerEditOps,
@@ -102,7 +96,6 @@ export default function (pi: ExtensionAPI) {
     params.path === undefined
       ? params
       : { ...params, path: toolPathToGuest(localCwd, params.path) };
-  let nodeModulesShadowHost: string | undefined;
   const localBash = createBashTool(localCwd);
   const localRead = createReadTool(localCwd);
   const localWrite = createWriteTool(localCwd);
@@ -113,20 +106,19 @@ export default function (pi: ExtensionAPI) {
 
   let sandbox: ContainerSandbox | undefined;
   let activeMounts: string[] = [];
+  let nodeModulesTmpfs = false;
   let fileConfig: ContainerFileConfig = {};
   const skillMounts = emptySkillMountState();
 
   async function ensureSandbox(): Promise<ContainerSandbox> {
     if (!sandbox) {
       const mounts = [...resolveMounts(process.env, fileConfig), ...skillVolumeArgs(skillMounts)];
-      if (resolveNodeModulesShadow(process.env, fileConfig)) {
-        // Created before boot: runtimes would otherwise create a missing host
-        // path as root, and pnpm must be able to write into it from the guest.
-        nodeModulesShadowHost = nodeModulesShadowHostPath(localCwd, getAgentDir());
-        mkdirSync(nodeModulesShadowHost, { recursive: true });
-        const guestNodeModules = path.posix.join(GUEST_WORKSPACE, "node_modules");
-        mounts.unshift(`${nodeModulesShadowHost}:${guestNodeModules}`);
-      }
+      // The workspace bind mount is rw, so /workspace/node_modules would write
+      // through to the host. Shadowing mounts a tmpfs there instead: the
+      // container gets its own install without touching the host, at the cost
+      // of being memory-backed and lost when the container stops.
+      nodeModulesTmpfs = resolveNodeModulesShadow(process.env, fileConfig);
+      const tmpfs = nodeModulesTmpfs ? [path.posix.join(GUEST_WORKSPACE, "node_modules")] : [];
       activeMounts = mounts;
       sandbox = new ContainerSandbox(
         resolveRuntime(process.env, fileConfig),
@@ -135,6 +127,7 @@ export default function (pi: ExtensionAPI) {
         undefined,
         packageVolume(),
         mounts,
+        tmpfs,
       );
     }
     await sandbox.ensure();
@@ -319,7 +312,7 @@ export default function (pi: ExtensionAPI) {
           `Host workspace: ${localCwd}`,
           `Guest workspace: ${GUEST_WORKSPACE}`,
           `Package mount: ${active.extraVolume ? GUEST_PACKAGE : "unavailable"}`,
-          `Node modules: ${nodeModulesShadowHost ?? "shared with the host"}`,
+          `Node modules: ${nodeModulesTmpfs ? "tmpfs (ephemeral, per-container)" : "shared with the host"}`,
           `Shell: ${active.shellPath}`,
         ].join("\n"),
         "info",
