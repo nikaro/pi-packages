@@ -38,12 +38,12 @@ Alternative runtime — Docker:
 
 ## Configuration
 
-| Setting                | Env var                     | Default                     |
-| ---------------------- | --------------------------- | --------------------------- |
-| `containerRuntime`     | `PI_CONTAINER_RUNTIME`      | `container`                 |
-| `containerImage`       | `PI_CONTAINER_IMAGE`        | `docker.io/node:lts-alpine` |
-| `containerMounts`      | `PI_CONTAINER_MOUNTS`       | —                           |
-| `containerNodeModules` | `PI_CONTAINER_NODE_MODULES` | enabled                     |
+| Setting                | Env var                     | Default                                     |
+| ---------------------- | --------------------------- | ------------------------------------------- |
+| `containerRuntime`     | `PI_CONTAINER_RUNTIME`      | `container`                                 |
+| `containerImage`       | `PI_CONTAINER_IMAGE`        | `git.karolak.fr/nicolas/pi-packages:latest` |
+| `containerMounts`      | `PI_CONTAINER_MOUNTS`       | —                                           |
+| `containerNodeModules` | `PI_CONTAINER_NODE_MODULES` | enabled                                     |
 
 Environment variables win over settings. Runtimes: `container` (Apple container,
 default) or `docker`.
@@ -68,12 +68,9 @@ tooling there. Set `containerNodeModules: false` (env
 `PI_CONTAINER_NODE_MODULES=false`) to have host and container share one install
 instead.
 
-For an image with common build tools:
-
-```dockerfile
-FROM docker.io/node:lts-alpine
-RUN apk add --no-cache git bash ripgrep
-```
+The default image is built from the package's [Dockerfile](Dockerfile)
+(`docker.io/alpine:3.24.4` plus git, bash, node, pnpm, python, uv, go, and
+common CLI tools); build and push your own if you need a different toolset.
 
 ## Sandbox event
 
