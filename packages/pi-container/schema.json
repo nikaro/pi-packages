@@ -20,7 +20,7 @@
     },
     "nodeModules": {
       "type": ["boolean", "string"],
-      "description": "Shadow the workspace node_modules with a per-workspace container install (default true); false/0/off shares one install"
+      "description": "Shadow the workspace node_modules with a private per-workspace container install (default false, shares one install with the host); true/1/on enables the shadow"
     }
   }
 }

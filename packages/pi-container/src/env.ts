@@ -75,12 +75,13 @@ export function resolveMounts(env: NodeJS.ProcessEnv, config: ContainerFileConfi
 const OFF_VALUES = new Set(["false", "0", "off"]);
 
 /**
- * Whether the container shadows the workspace's node_modules. On by default:
- * a single node_modules tree can only hold one platform's native binaries, so
- * host and container pnpm installs must never write the same tree — whichever
- * installed last would leave the other side with unusable binaries. Set the
- * "nodeModules" key in container.json or PI_CONTAINER_NODE_MODULES to
- * false/0/off to share one install instead.
+ * Whether the container shadows the workspace's node_modules. Off by default
+ * so starting pi in a workspace leaves no stray directory behind; when
+ * enabled, a single node_modules tree can only hold one platform's native
+ * binaries, so host and container pnpm installs must never write the same
+ * tree — whichever installed last would leave the other side with unusable
+ * binaries. Enable with the "nodeModules" key in container.json or the
+ * PI_CONTAINER_NODE_MODULES env var (true/1/on).
  */
 export function resolveNodeModulesShadow(
   env: NodeJS.ProcessEnv,
@@ -93,7 +94,7 @@ export function resolveNodeModulesShadow(
   if (typeof fromConfig === "string" && fromConfig.trim()) {
     return !OFF_VALUES.has(fromConfig.trim().toLowerCase());
   }
-  return true;
+  return false;
 }
 
 /**

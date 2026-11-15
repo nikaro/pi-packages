@@ -47,8 +47,7 @@ every key it sets, and is only read when the project is trusted:
 {
   "runtime": "container",
   "image": "git.karolak.fr/nicolas/pi-packages:latest",
-  "mounts": ["/home/me/.gitconfig:/root/.gitconfig:ro"],
-  "nodeModules": true
+  "mounts": ["/home/me/.gitconfig:/root/.gitconfig:ro"]
 }
 ```
 
@@ -57,7 +56,7 @@ every key it sets, and is only read when the project is trusted:
 | `runtime`     | `PI_CONTAINER_RUNTIME`      | `container`                                 |
 | `image`       | `PI_CONTAINER_IMAGE`        | `git.karolak.fr/nicolas/pi-packages:latest` |
 | `mounts`      | `PI_CONTAINER_MOUNTS`       | —                                           |
-| `nodeModules` | `PI_CONTAINER_NODE_MODULES` | enabled                                     |
+| `nodeModules` | `PI_CONTAINER_NODE_MODULES` | disabled                                    |
 
 Env vars win over both files. `runtime` is `container` (Apple container,
 default) or `docker`.
@@ -67,16 +66,16 @@ the env var carries a comma-separated list.
 
 ### Node modules
 
-A single `node_modules` tree can only hold one platform's native binaries, so
-the container shadows the workspace's `node_modules` with its own directory: a
-per-workspace folder under the pi agent dir, hashed from the workspace path so
-an in-container install survives container restarts. Host and container
-`pnpm install` runs therefore never share state — each side keeps its own
-platform's binaries from the same lockfile, and neither can break the other. Run
-`pnpm install` once inside the container per workspace before running the repo
-tooling there. Set `"nodeModules": false` in `container.json` (env
-`PI_CONTAINER_NODE_MODULES=false`) to have host and container share one install
-instead.
+By default the container shares the workspace's `node_modules` with the host,
+which is fine as long as both sides run on the same platform. Set
+`"nodeModules": true` in `container.json` (env `PI_CONTAINER_NODE_MODULES=true`)
+to instead shadow it with a private per-workspace directory under the pi agent
+dir, hashed from the workspace path so an in-container install survives
+container restarts. A single `node_modules` tree can only hold one platform's
+native binaries, so with shadowing enabled, host and container `pnpm install`
+runs never share state — each side keeps its own platform's binaries from the
+same lockfile. Run `pnpm install` once inside the container per workspace before
+running the repo tooling there.
 
 The default image is built from the package's [Dockerfile](Dockerfile)
 (`docker.io/alpine:3.24.4` plus git, bash, node, pnpm, python, uv, go, and

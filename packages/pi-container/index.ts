@@ -11,10 +11,11 @@
  * The host working directory is bind-mounted rw at /workspace and file
  * changes write through to the host, so /workspace is the only workspace view
  * the model ever sees — the same path spelling works in every tool. The
- * workspace's node_modules is shadowed by a private per-workspace directory
- * under the pi agent dir, keeping the host's and the container's pnpm
- * installs (and their platform-specific native binaries) apart; opt out with
- * "nodeModules": false in container.json. The pi package itself is mounted read-only at
+ * workspace's node_modules is shared with the host by default; opt in to a
+ * private per-workspace shadow directory under the pi agent dir with
+ * "nodeModules": true in container.json, keeping the host's and the
+ * container's pnpm installs (and their platform-specific native binaries)
+ * apart. The pi package itself is mounted read-only at
  * /pi/package and the system prompt's documentation paths are rewritten to it.
  * Loaded skills are made available the same way: their host directories are
  * mounted read-only under /pi/skills/<name> (symlinked skill directories are

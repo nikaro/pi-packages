@@ -45,8 +45,16 @@ describe("containerEnvArgs", () => {
 });
 
 describe("resolveNodeModulesShadow", () => {
-  it("defaults to enabled", () => {
-    expect(resolveNodeModulesShadow({}, {})).toBe(true);
+  it("defaults to disabled", () => {
+    expect(resolveNodeModulesShadow({}, {})).toBe(false);
+  });
+
+  it("treats true, 1, and on as enabled", () => {
+    for (const value of ["true", "1", "on", "ON", " True "]) {
+      expect(resolveNodeModulesShadow({ PI_CONTAINER_NODE_MODULES: value }, {})).toBe(true);
+    }
+    expect(resolveNodeModulesShadow({}, { nodeModules: true })).toBe(true);
+    expect(resolveNodeModulesShadow({}, { nodeModules: "on" })).toBe(true);
   });
 
   it("treats false, 0, and off as disabled", () => {
@@ -70,6 +78,9 @@ describe("resolveNodeModulesShadow", () => {
   });
 
   it("falls through an empty env value to the config file", () => {
-    expect(resolveNodeModulesShadow({ PI_CONTAINER_NODE_MODULES: "  " }, {})).toBe(true);
+    expect(resolveNodeModulesShadow({ PI_CONTAINER_NODE_MODULES: "  " }, {})).toBe(false);
+    expect(
+      resolveNodeModulesShadow({ PI_CONTAINER_NODE_MODULES: "  " }, { nodeModules: true }),
+    ).toBe(true);
   });
 });
