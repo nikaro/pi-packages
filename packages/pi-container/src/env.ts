@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
+import type { ContainerFileConfig } from "./config.ts";
 import { safeRealpath } from "./paths.ts";
 
 export const DEFAULT_IMAGE = "git.karolak.fr/nicolas/pi-packages:latest";
@@ -49,29 +50,23 @@ export function containerEnvArgs(
 
 /**
  * Container image selector: the PI_CONTAINER_IMAGE env var wins over the
- * "containerImage" setting in settings.json; otherwise the default applies.
+ * "image" key in container.json (project over global); otherwise the
+ * default applies.
  */
-export function resolveImage(env: NodeJS.ProcessEnv, settings: Record<string, unknown>): string {
+export function resolveImage(env: NodeJS.ProcessEnv, config: ContainerFileConfig): string {
   const fromEnv = env.PI_CONTAINER_IMAGE?.trim();
   if (fromEnv) return fromEnv;
-  const fromSettings = settings.containerImage;
-  return typeof fromSettings === "string" && fromSettings.trim()
-    ? fromSettings.trim()
-    : DEFAULT_IMAGE;
+  return config.image?.trim() ? config.image.trim() : DEFAULT_IMAGE;
 }
 
 /**
  * Extra bind mounts in runtime `-v` syntax (host:guest[:opts]). The
- * PI_CONTAINER_MOUNTS env var (comma-separated) wins over the
- * "containerMounts" setting (string array); blank entries are dropped.
+ * PI_CONTAINER_MOUNTS env var (comma-separated) wins over the "mounts"
+ * array in container.json; blank entries are dropped.
  */
-export function resolveMounts(env: NodeJS.ProcessEnv, settings: Record<string, unknown>): string[] {
+export function resolveMounts(env: NodeJS.ProcessEnv, config: ContainerFileConfig): string[] {
   const fromEnv = env.PI_CONTAINER_MOUNTS?.trim();
-  const raw = fromEnv
-    ? fromEnv.split(",")
-    : Array.isArray(settings.containerMounts)
-      ? settings.containerMounts
-      : [];
+  const raw = fromEnv ? fromEnv.split(",") : (config.mounts ?? []);
   return raw
     .filter((entry): entry is string => typeof entry === "string" && !!entry.trim())
     .map((entry) => entry.trim());
@@ -84,19 +79,19 @@ const OFF_VALUES = new Set(["false", "0", "off"]);
  * a single node_modules tree can only hold one platform's native binaries, so
  * host and container pnpm installs must never write the same tree — whichever
  * installed last would leave the other side with unusable binaries. Set the
- * "containerNodeModules" setting or PI_CONTAINER_NODE_MODULES to false/0/off
- * to share one install instead.
+ * "nodeModules" key in container.json or PI_CONTAINER_NODE_MODULES to
+ * false/0/off to share one install instead.
  */
 export function resolveNodeModulesShadow(
   env: NodeJS.ProcessEnv,
-  settings: Record<string, unknown>,
+  config: ContainerFileConfig,
 ): boolean {
   const fromEnv = env.PI_CONTAINER_NODE_MODULES?.trim().toLowerCase();
   if (fromEnv) return !OFF_VALUES.has(fromEnv);
-  const fromSettings = settings.containerNodeModules;
-  if (typeof fromSettings === "boolean") return fromSettings;
-  if (typeof fromSettings === "string" && fromSettings.trim()) {
-    return !OFF_VALUES.has(fromSettings.trim().toLowerCase());
+  const fromConfig = config.nodeModules;
+  if (typeof fromConfig === "boolean") return fromConfig;
+  if (typeof fromConfig === "string" && fromConfig.trim()) {
+    return !OFF_VALUES.has(fromConfig.trim().toLowerCase());
   }
   return true;
 }

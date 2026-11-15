@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://git.karolak.fr/nicolas/pi-packages/raw/branch/main/packages/pi-container/schema.json",
+  "title": "Pi Container Config",
+  "type": "object",
+  "properties": {
+    "runtime": {
+      "type": "string",
+      "enum": ["container", "docker"],
+      "description": "Container runtime: Apple container (default) or docker"
+    },
+    "image": {
+      "type": "string",
+      "description": "Container image to run, defaults to git.karolak.fr/nicolas/pi-packages:latest"
+    },
+    "mounts": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Extra bind mounts in runtime -v syntax (host:guest[:opts])"
+    },
+    "nodeModules": {
+      "type": ["boolean", "string"],
+      "description": "Shadow the workspace node_modules with a per-workspace container install (default true); false/0/off shares one install"
+    }
+  }
+}

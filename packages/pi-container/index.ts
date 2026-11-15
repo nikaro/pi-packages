@@ -14,7 +14,7 @@
  * workspace's node_modules is shadowed by a private per-workspace directory
  * under the pi agent dir, keeping the host's and the container's pnpm
  * installs (and their platform-specific native binaries) apart; opt out with
- * containerNodeModules: false. The pi package itself is mounted read-only at
+ * "nodeModules": false in container.json. The pi package itself is mounted read-only at
  * /pi/package and the system prompt's documentation paths are rewritten to it.
  * Loaded skills are made available the same way: their host directories are
  * mounted read-only under /pi/skills/<name> (symlinked skill directories are
@@ -46,6 +46,7 @@ import {
   getPackageDir,
 } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { loadContainerConfig, type ContainerFileConfig } from "./src/config.ts";
 import {
   nodeModulesShadowHostPath,
   resolveImage,
@@ -111,13 +112,13 @@ export default function (pi: ExtensionAPI) {
 
   let sandbox: ContainerSandbox | undefined;
   let activeMounts: string[] = [];
+  let fileConfig: ContainerFileConfig = {};
   const skillMounts = emptySkillMountState();
 
   async function ensureSandbox(): Promise<ContainerSandbox> {
     if (!sandbox) {
-      const settings = pi.getSettings() as unknown as Record<string, unknown>;
-      const mounts = [...resolveMounts(process.env, settings), ...skillVolumeArgs(skillMounts)];
-      if (resolveNodeModulesShadow(process.env, settings)) {
+      const mounts = [...resolveMounts(process.env, fileConfig), ...skillVolumeArgs(skillMounts)];
+      if (resolveNodeModulesShadow(process.env, fileConfig)) {
         // Created before boot: runtimes would otherwise create a missing host
         // path as root, and pnpm must be able to write into it from the guest.
         nodeModulesShadowHost = nodeModulesShadowHostPath(localCwd, getAgentDir());
@@ -127,8 +128,8 @@ export default function (pi: ExtensionAPI) {
       }
       activeMounts = mounts;
       sandbox = new ContainerSandbox(
-        resolveRuntime(process.env, settings),
-        resolveImage(process.env, settings),
+        resolveRuntime(process.env, fileConfig),
+        resolveImage(process.env, fileConfig),
         localCwd,
         undefined,
         packageVolume(),
@@ -142,6 +143,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_start", async (_event, ctx) => {
     ctx.ui.setStatus(STATUS_KEY, ctx.ui.theme.fg("muted", "Container: starting…"));
     try {
+      fileConfig = loadContainerConfig(ctx.cwd, ctx.isProjectTrusted());
       // Seed the skill mounts from the default skill locations so the eager
       // boot already carries the common set; the first prompt's authoritative
       // skill list grows it when pi loaded skills from other locations too.

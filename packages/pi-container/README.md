@@ -38,22 +38,32 @@ Alternative runtime — Docker:
 
 ## Configuration
 
-| Setting                | Env var                     | Default                                     |
-| ---------------------- | --------------------------- | ------------------------------------------- |
-| `containerRuntime`     | `PI_CONTAINER_RUNTIME`      | `container`                                 |
-| `containerImage`       | `PI_CONTAINER_IMAGE`        | `git.karolak.fr/nicolas/pi-packages:latest` |
-| `containerMounts`      | `PI_CONTAINER_MOUNTS`       | —                                           |
-| `containerNodeModules` | `PI_CONTAINER_NODE_MODULES` | enabled                                     |
-
-Environment variables win over settings. Runtimes: `container` (Apple container,
-default) or `docker`.
-
-`containerMounts` takes extra bind mounts in runtime `-v` syntax
-(`host:guest[:opts]`); the env var carries a comma-separated list:
+Configuration lives in JSON files, not `settings.json`. A global
+`container.json` in the pi agent directory (`~/.pi/agent/container.json`) is
+merged with a project-level `.pi/container.json` — the project file wins on
+every key it sets, and is only read when the project is trusted:
 
 ```json
-{ "containerMounts": ["/home/me/.gitconfig:/root/.gitconfig:ro"] }
+{
+  "runtime": "container",
+  "image": "git.karolak.fr/nicolas/pi-packages:latest",
+  "mounts": ["/home/me/.gitconfig:/root/.gitconfig:ro"],
+  "nodeModules": true
+}
 ```
+
+| Key           | Env var                     | Default                                     |
+| ------------- | --------------------------- | ------------------------------------------- |
+| `runtime`     | `PI_CONTAINER_RUNTIME`      | `container`                                 |
+| `image`       | `PI_CONTAINER_IMAGE`        | `git.karolak.fr/nicolas/pi-packages:latest` |
+| `mounts`      | `PI_CONTAINER_MOUNTS`       | —                                           |
+| `nodeModules` | `PI_CONTAINER_NODE_MODULES` | enabled                                     |
+
+Env vars win over both files. `runtime` is `container` (Apple container,
+default) or `docker`.
+
+`mounts` takes extra bind mounts in runtime `-v` syntax (`host:guest[:opts]`);
+the env var carries a comma-separated list.
 
 ### Node modules
 
@@ -64,7 +74,7 @@ an in-container install survives container restarts. Host and container
 `pnpm install` runs therefore never share state — each side keeps its own
 platform's binaries from the same lockfile, and neither can break the other. Run
 `pnpm install` once inside the container per workspace before running the repo
-tooling there. Set `containerNodeModules: false` (env
+tooling there. Set `"nodeModules": false` in `container.json` (env
 `PI_CONTAINER_NODE_MODULES=false`) to have host and container share one install
 instead.
 

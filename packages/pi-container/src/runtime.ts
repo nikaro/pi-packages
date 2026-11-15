@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { GUEST_WORKSPACE } from "./paths.ts";
 import { DEFAULT_RUNTIME } from "./env.ts";
+import type { ContainerFileConfig } from "./config.ts";
 
 /**
  * Emitted as "container:sandbox" when the container boundary starts (payload
@@ -48,17 +49,17 @@ export type ContainerRuntime = "container" | "docker";
 
 /**
  * Runtime selector: the PI_CONTAINER_RUNTIME env var wins over the
- * "containerRuntime" setting in settings.json; unknown values fall back to
- * the default.
+ * "runtime" key in container.json (project over global); unknown values
+ * fall back to the default.
  */
 export function resolveRuntime(
   env: NodeJS.ProcessEnv,
-  settings: Record<string, unknown>,
+  config: ContainerFileConfig,
 ): ContainerRuntime {
   const fromEnv = env.PI_CONTAINER_RUNTIME?.trim().toLowerCase();
   if (fromEnv === "container" || fromEnv === "docker") return fromEnv;
-  const fromSettings = settings.containerRuntime;
-  if (fromSettings === "container" || fromSettings === "docker") return fromSettings;
+  const fromConfig = config.runtime?.trim().toLowerCase();
+  if (fromConfig === "container" || fromConfig === "docker") return fromConfig;
   return DEFAULT_RUNTIME;
 }
 
