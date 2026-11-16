@@ -1,4 +1,4 @@
-FROM ghcr.io/j178/prek:0.5.10 AS prek
+FROM ghcr.io/j178/prek:0.5.11 AS prek
 
 FROM docker.io/alpine:3.24.4
 
