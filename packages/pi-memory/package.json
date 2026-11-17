@@ -1,0 +1,43 @@
+{
+  "name": "@nka/pi-memory",
+  "version": "0.0.0",
+  "description": "Project memory for pi: background observation of sessions into an in-repo staging store, with a promote flow into AGENTS.md",
+  "keywords": [
+    "agents-md",
+    "memory",
+    "pi-extension",
+    "pi-package",
+    "project-memory"
+  ],
+  "license": "MIT",
+  "files": [
+    "*.ts",
+    "src/*.ts",
+    "src/**/*.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-agent-core": "^1.5.0",
+    "@earendil-works/pi-ai": "^1.5.0",
+    "@earendil-works/pi-coding-agent": "^1.5.0",
+    "typebox": "^1.3.27"
+  },
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}
