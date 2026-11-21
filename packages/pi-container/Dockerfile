@@ -8,11 +8,13 @@ RUN apk add --no-cache \
     git \
     openssh-client \
     # system-tools
+    fd \
     file \
     findutils \
     grep \
     jq \
     procps-ng \
+    ripgrep \
     tmux \
     tree \
     yq \

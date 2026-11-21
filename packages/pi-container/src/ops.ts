@@ -1,21 +1,22 @@
 import path from "node:path";
+import {
+  DEFAULT_MAX_BYTES,
+  formatSize,
+  truncateHead,
+  truncateLine,
+} from "@earendil-works/pi-coding-agent";
 import type {
   BashOperations,
   EditOperations,
   FindOperations,
+  GrepToolDetails,
   GrepToolInput,
   LsOperations,
   ReadOperations,
   WriteOperations,
 } from "@earendil-works/pi-coding-agent";
 import { containerEnvArgs } from "./env.ts";
-import {
-  GUEST_WORKSPACE,
-  globToRegExp,
-  matchesToolGlob,
-  parseGrepOutputLine,
-  toGuestPath,
-} from "./paths.ts";
+import { GUEST_WORKSPACE, compileToolGlob, toGuestPath } from "./paths.ts";
 import type { CommandResult } from "./runtime.ts";
 import { ContainerSandbox, isStaleContainerError } from "./runtime.ts";
 
@@ -199,10 +200,15 @@ export function createContainerLsOps(sandbox: ContainerSandbox): LsOperations {
 }
 
 /**
- * Find operations backed by the container's `find` plus in-process glob
- * matching. NOTE: node_modules/.git are pruned at the find level for
- * performance, mirroring pi's default ignore list (which filters them from
- * results anyway); a model explicitly globbing into them gets no results.
+ * Find operations delegated to fd inside the container, mirroring pi's
+ * fd-backed find: relative path patterns anchor to the search directory,
+ * patterns without "/" match file names at any depth, a leading "./" is
+ * dropped, and smart case, dotfiles and .gitignore handling come from fd
+ * itself. NOTE: pi's custom-operations contract passes ignore entries
+ * (node_modules, .git) that fd applies only via .gitignore inside git
+ * repos, so they are filtered after fd — when fd counts pruned files first
+ * outside a repo, the filtered result can fall below the limit with more
+ * matches remaining.
  */
 export function createContainerFindOps(sandbox: ContainerSandbox): FindOperations {
   return {
@@ -218,36 +224,37 @@ export function createContainerFindOps(sandbox: ContainerSandbox): FindOperation
     },
     glob: async (pattern, cwd, { ignore, limit }) => {
       const root = path.posix.resolve(cwd);
-      const found = await sandbox.execWithRestart([
-        "exec",
-        sandbox.name,
-        "find",
-        root,
-        "(",
-        "-name",
-        "node_modules",
-        "-o",
-        "-name",
-        ".git",
-        ")",
-        "-prune",
-        "-o",
-        "-type",
-        "f",
-        "-print",
-      ]);
-      requireSuccess(found, `unable to search ${root}`);
-      const patternRe = globToRegExp(pattern);
-      const anyDepthRe = relativePathIncludesSlash(pattern) ? globToRegExp(`**/${pattern}`) : null;
-      const ignoreRes = ignore.map((entry) => globToRegExp(entry));
+      const args = ["--color=never", "--hidden"];
+      if (!(await isInsideGitRepo(sandbox, root))) args.push("--no-require-git");
+      // fd's full paths never contain "/./", so "./src/*.ts" would find nothing.
+      let effectivePattern = pattern.replace(/^(?:\.\/)+/, "");
+      const isPathPattern = effectivePattern.includes("/");
+      const isRelativePathPattern = isPathPattern && !path.posix.isAbsolute(effectivePattern);
+      args.push("--glob", "--max-results", String(limit));
+      if (isPathPattern) args.push("--full-path");
+      if (isRelativePathPattern) {
+        // fd matches --full-path globs against the absolute candidate path, so
+        // a relative path pattern is prefixed with the glob-escaped search path.
+        // Smart case follows the user's pattern, not the search path's letters.
+        const ignoreCase = effectivePattern === effectivePattern.toLowerCase();
+        const escapedRoot = root.replace(/\/+$/, "").replace(/[\\*?[\]{}]/g, "\\$&");
+        effectivePattern = `${escapedRoot}/${effectivePattern}`;
+        if (ignoreCase) args.push("--ignore-case");
+      }
+      args.push("--", effectivePattern, root);
+      const result = await sandbox.execWithRestart(["exec", sandbox.name, "fd", ...args]);
+      if (result.exitCode !== null && result.exitCode !== 0) {
+        throw new Error(result.stderr.trim() || `fd exited with code ${result.exitCode}`);
+      }
+      const ignoreMatchers = ignore.map((entry) => compileToolGlob(entry));
       const results: string[] = [];
-      for (const entry of found.stdout.split("\n")) {
-        if (!entry) continue;
-        const relative = path.posix.relative(root, entry);
+      for (const raw of result.stdout.split("\n")) {
+        const line = raw.replace(/\r$/, "").trim();
+        if (!line) continue;
+        const relative = path.posix.relative(root, line);
         if (!relative || relative.startsWith("..")) continue;
-        if (ignoreRes.some((re) => re.test(relative))) continue;
-        if (!patternRe.test(relative) && !(anyDepthRe && anyDepthRe.test(relative))) continue;
-        results.push(entry);
+        if (ignoreMatchers.some((matches) => matches(relative))) continue;
+        results.push(line);
         if (results.length >= limit) break;
       }
       return results;
@@ -255,24 +262,46 @@ export function createContainerFindOps(sandbox: ContainerSandbox): FindOperation
   };
 }
 
-function relativePathIncludesSlash(pattern: string): boolean {
-  return pattern.includes("/");
+/**
+ * Walk guest paths up the tree probing for .git through the container,
+ * mirroring pi's host-side pathExists walk: fd applies .gitignore rules
+ * only when a repo root exists at or above the search path.
+ */
+async function isInsideGitRepo(sandbox: ContainerSandbox, root: string): Promise<boolean> {
+  for (let current = root; ;) {
+    const probe = await sandbox.execWithRestart([
+      "exec",
+      sandbox.name,
+      "test",
+      "-e",
+      path.posix.join(current, ".git"),
+    ]);
+    if (probe.exitCode === 0) return true;
+    const parent = path.posix.dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
 }
 
 /**
- * Container-backed grep. pi's grep tool delegates only isDirectory/readFile
- * to operations and always spawns host ripgrep for the search itself, which
- * cannot see the container filesystem — so this reimplements its output
- * contract on top of busybox grep (matches with -n, context via -C, binary
- * files skipped with -I).
+ * Container-backed grep. pi's grep tool only delegates isDirectory to
+ * operations and always spawns the host ripgrep, which cannot see the
+ * container filesystem — so rg runs inside the container with pi's exact
+ * arguments, and its JSON event stream is replayed into pi's output
+ * contract. NOTE: pi kills its rg child once a match past the limit proves
+ * the cut; container exec is buffered, so rg always scans everything —
+ * same results, slower on huge trees.
  */
+/** Mirrors pi's unexported GREP_MAX_LINE_LENGTH: truncateLine() defaults to it. */
+const GREP_MAX_LINE_LENGTH = 500;
+
 export async function runContainerGrep(
   sandbox: ContainerSandbox,
   params: GrepToolInput,
   signal?: AbortSignal,
 ): Promise<{
   content: Array<{ type: "text"; text: string }>;
-  details?: { matchLimitReached?: number; linesTruncated?: boolean };
+  details?: GrepToolDetails;
 }> {
   if (signal?.aborted) throw new Error("Operation aborted");
   await sandbox.ensure();
@@ -281,169 +310,147 @@ export async function runContainerGrep(
   const probe = await sandbox.execWithRestart(["exec", sandbox.name, "test", "-e", search]);
   if (probe.exitCode !== 0) throw new Error(`Path not found: ${search}`);
   const dirProbe = await sandbox.execWithRestart(["exec", sandbox.name, "test", "-d", search]);
-  const searchIsDir = dirProbe.exitCode === 0;
+  const isDirectory = dirProbe.exitCode === 0;
 
-  const flags = `-HnI${params.ignoreCase ? "i" : ""}${params.literal ? "F" : ""}`;
-  const contextValue = params.context && params.context > 0 ? params.context : 0;
-  const contextFlag = contextValue > 0 ? ` -C "$3"` : "";
-  // The pattern reaches grep as a positional parameter, so regex or shell
-  // metacharacters in it can never be misinterpreted (even leading dashes).
-  const script = `find "$2" \\( -name node_modules -o -name .git \\) -prune -o -type f -print0 | xargs -0 grep ${flags}${contextFlag} -e "$1"`;
-  const result = await sandbox.execWithRestart([
-    "exec",
-    sandbox.name,
-    "sh",
-    "-c",
-    script,
-    "sh",
-    params.pattern,
-    search,
-    String(contextValue),
-  ]);
+  // Clamp so String() never yields exponent notation, which rg rejects.
+  const contextValue =
+    params.context && params.context > 0
+      ? Math.min(Math.floor(params.context), Number.MAX_SAFE_INTEGER)
+      : 0;
+  const effectiveLimit = Math.max(1, Math.floor(params.limit ?? 100));
 
-  type ParsedGrepLine = NonNullable<ReturnType<typeof parseGrepOutputLine>>;
-  const matches: ParsedGrepLine[] = [];
-  for (const line of result.stdout.split("\n")) {
-    if (!line) continue;
-    const parsed = parseGrepOutputLine(line);
-    if (parsed && !parsed.isContext) matches.push(parsed);
-  }
-  if (matches.length === 0 && result.stderr.trim()) {
-    throw new Error(result.stderr.trim());
+  // --no-config: the tool contract (literal, glob, limit, ...) must not depend
+  // on ambient user config like RIPGREP_CONFIG_PATH.
+  const args = ["--no-config", "--json", "--line-number", "--color=never", "--hidden"];
+  if (params.ignoreCase) args.push("--ignore-case");
+  if (params.literal) args.push("--fixed-strings");
+  // rg never matches a leading "./" ("./src/*.ts" finds nothing), so drop it; "!" negates.
+  if (params.glob) args.push("--glob", params.glob.replace(/^(!?)(?:\.\/)+/, "$1"));
+  if (contextValue > 0) args.push("--context", String(contextValue));
+  // rg roots --glob at its own cwd, so a directory search runs inside searchPath.
+  args.push("--", params.pattern, isDirectory ? "." : search);
+  const execPrefix = isDirectory ? ["exec", "-w", search, sandbox.name] : ["exec", sandbox.name];
+  const result = await sandbox.execWithRestart([...execPrefix, "rg", ...args]);
+  if (signal?.aborted) throw new Error("Operation aborted");
+  if (result.exitCode !== null && result.exitCode !== 0 && result.exitCode !== 1) {
+    throw new Error(result.stderr.trim() || `ripgrep exited with code ${result.exitCode}`);
   }
 
-  const effectiveLimit = Math.max(1, params.limit ?? 100);
-  const displayPath = (filePath: string): string => {
-    if (searchIsDir) {
-      const relative = path.posix.relative(search, filePath);
+  const formatPath = (filePath: string): string => {
+    if (isDirectory) {
+      const relative = path.posix.relative(search, path.posix.resolve(search, filePath));
       if (relative && !relative.startsWith("..")) return relative;
     }
     return path.posix.basename(filePath);
   };
-  const globFilter = params.glob
-    ? (relative: string) => matchesToolGlob(params.glob as string, relative)
-    : () => true;
 
   const outputLines: string[] = [];
   let linesTruncated = false;
-  const fileCache = new Map<string, string[]>();
-  const getFileLines = async (filePath: string): Promise<string[]> => {
-    const cached = fileCache.get(filePath);
-    if (cached) return cached;
-    let lines: string[] = [];
-    try {
-      const content = await readFileFromContainer(sandbox, filePath);
-      lines = content.toString("utf8").replace(/\r\n/g, "\n").split("\n");
-    } catch {
-      lines = [];
-    }
-    fileCache.set(filePath, lines);
-    return lines;
-  };
-  const pushLine = (line: string, wasTruncated: boolean) => {
+  let matchCount = 0;
+  let matchLimitReached = false;
+  // Byte size of all output, including lines past the byte cap that are counted but not stored.
+  let outputBytes = 0;
+  let outputLineCount = 0;
+  let lastFile: string | undefined;
+  // Set at the last allowed match: rg still emits that match's trailing
+  // context, kept up to trailingContextEnd, while the limit notice fires
+  // only on proof of one more match.
+  let limitHit = false;
+  let trailingContextEnd = 0;
+  const pushLine = (filePath: string, lineNumber: number, lineText: string, isMatch: boolean) => {
+    lastFile = filePath;
+    const relativePath = formatPath(filePath);
+    // Strip only the line terminator: a lone CR inside a line is content, as in the read tool.
+    const sanitized = lineText.replace(/\r?\n?$/, "");
+    const { text: truncatedText, wasTruncated } = truncateLine(sanitized);
     if (wasTruncated) linesTruncated = true;
-    outputLines.push(line);
+    const line = isMatch
+      ? `${relativePath}:${lineNumber}: ${truncatedText}`
+      : `${relativePath}-${lineNumber}- ${truncatedText}`;
+    // Byte truncation drops everything past the cap, so keep counting but stop storing.
+    if (outputBytes - 1 <= DEFAULT_MAX_BYTES) outputLines.push(line);
+    outputBytes += Buffer.byteLength(line, "utf8") + 1;
+    outputLineCount++;
   };
 
-  const kept: Array<ParsedGrepLine & { relative: string }> = [];
-  let matchLimitReached = false;
-  for (const match of matches) {
-    const relative = displayPath(match.filePath);
-    if (!globFilter(relative)) continue;
-    if (kept.length >= effectiveLimit) {
-      matchLimitReached = true;
-      break;
+  for (const raw of result.stdout.split("\n")) {
+    if (!raw.trim()) continue;
+    let event: {
+      type?: string;
+      data?: {
+        path?: { text?: string; bytes?: string };
+        lines?: { text?: string; bytes?: string };
+        line_number?: number;
+      };
+    };
+    try {
+      event = JSON.parse(raw);
+    } catch {
+      continue;
     }
-    kept.push({ ...match, relative });
+    const isMatch = event.type === "match";
+    if (!isMatch && event.type !== "context") continue;
+    const filePath = decodeRgText(event.data?.path);
+    const lineNumber = event.data?.line_number;
+    if (!filePath || typeof lineNumber !== "number") continue;
+    const lineText = decodeRgText(event.data?.lines);
+    if (!limitHit) {
+      pushLine(filePath, lineNumber, lineText, isMatch);
+      if (!isMatch) continue;
+      matchCount++;
+      if (matchCount >= effectiveLimit) {
+        limitHit = true;
+        trailingContextEnd = lineNumber + contextValue;
+      }
+      continue;
+    }
+    const inWindow = filePath === lastFile && lineNumber <= trailingContextEnd;
+    // A match inside the last match's trailing context is shown as context.
+    if (inWindow) pushLine(filePath, lineNumber, lineText, false);
+    // Only another match proves that the limit cut results off.
+    if (isMatch) matchLimitReached = true;
   }
 
-  if (kept.length === 0) return { content: [{ type: "text", text: "No matches found" }] };
-
-  for (const match of kept) {
-    if (contextValue === 0) {
-      const sanitized = match.text.replace(/\r/g, "");
-      const { text, wasTruncated } = truncateGrepLine(sanitized);
-      pushLine(`${match.relative}:${match.lineNumber}: ${text}`, wasTruncated);
-      continue;
-    }
-    const lines = await getFileLines(match.filePath);
-    if (lines.length === 0) {
-      pushLine(`${match.relative}:${match.lineNumber}: (unable to read file)`, false);
-      continue;
-    }
-    const start = Math.max(1, match.lineNumber - contextValue);
-    const end = Math.min(lines.length, match.lineNumber + contextValue);
-    for (let current = start; current <= end; current++) {
-      const { text, wasTruncated } = truncateGrepLine(
-        (lines[current - 1] ?? "").replace(/\r/g, ""),
-      );
-      pushLine(
-        current === match.lineNumber
-          ? `${match.relative}:${current}: ${text}`
-          : `${match.relative}-${current}- ${text}`,
-        wasTruncated,
-      );
-    }
+  if (matchCount === 0) {
+    return { content: [{ type: "text", text: "No matches found" }] };
   }
 
   const rawOutput = outputLines.join("\n");
-  const truncation = truncateGrepOutput(rawOutput, 50 * 1024);
+  // Apply byte truncation; the match limit already capped rows.
+  const truncation = truncateHead(rawOutput, { maxLines: Number.MAX_SAFE_INTEGER });
+  truncation.totalLines = outputLineCount;
+  truncation.totalBytes = outputBytes - 1;
+  let output = truncation.content;
+  const details: GrepToolDetails = {};
   const notices: string[] = [];
   if (matchLimitReached) {
     notices.push(
       `${effectiveLimit} matches limit reached. Use limit=${effectiveLimit * 2} for more, or refine pattern`,
     );
+    details.matchLimitReached = effectiveLimit;
   }
-  if (truncation.truncated) notices.push(`50.0KB limit reached`);
+  if (truncation.truncated) {
+    notices.push(`${formatSize(DEFAULT_MAX_BYTES)} limit reached`);
+    details.truncation = truncation;
+  }
   if (linesTruncated) {
-    notices.push(`Some lines truncated to 500 chars. Use read tool to see full lines`);
+    notices.push(
+      `Some lines truncated to ${GREP_MAX_LINE_LENGTH} chars. Use read tool to see full lines`,
+    );
+    details.linesTruncated = true;
   }
-  let output = truncation.content;
   if (notices.length > 0) output += `\n\n[${notices.join(". ")}]`;
   return {
     content: [{ type: "text", text: output }],
-    details:
-      notices.length > 0
-        ? {
-            ...(matchLimitReached ? { matchLimitReached: effectiveLimit } : {}),
-            ...(linesTruncated ? { linesTruncated: true } : {}),
-          }
-        : undefined,
+    details: Object.keys(details).length > 0 ? details : undefined,
   };
 }
 
-const GREP_MAX_LINE_LENGTH = 500;
-
-function truncateGrepLine(line: string): {
-  text: string;
-  wasTruncated: boolean;
-} {
-  if (line.length <= GREP_MAX_LINE_LENGTH) return { text: line, wasTruncated: false };
-  return {
-    text: `${line.slice(0, GREP_MAX_LINE_LENGTH)}... [truncated]`,
-    wasTruncated: true,
-  };
-}
-
-/**
- * Byte-capped head truncation that never splits a line (mirrors pi's
- * truncateHead, which is not part of the package's public exports).
- */
-function truncateGrepOutput(
-  content: string,
-  maxBytes: number,
-): { content: string; truncated: boolean } {
-  if (Buffer.byteLength(content, "utf8") <= maxBytes) return { content, truncated: false };
-  const lines = content.split("\n");
-  const kept: string[] = [];
-  let bytes = 0;
-  for (const line of lines) {
-    const lineBytes = Buffer.byteLength(line, "utf8") + (kept.length > 0 ? 1 : 0);
-    if (bytes + lineBytes > maxBytes) break;
-    bytes += lineBytes;
-    kept.push(line);
-  }
-  return { content: kept.join("\n"), truncated: true };
+/** Decode a ripgrep JSON text field (path or line). Non-UTF-8 data arrives base64-encoded in `bytes`. */
+function decodeRgText(data: { text?: string; bytes?: string } | undefined): string {
+  if (typeof data?.text === "string") return data.text;
+  if (typeof data?.bytes === "string") return Buffer.from(data.bytes, "base64").toString("utf8");
+  return "";
 }
 
 export function createContainerBashOps(

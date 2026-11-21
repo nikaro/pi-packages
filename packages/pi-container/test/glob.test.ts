@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { globToRegExp, matchesToolGlob, parseGrepOutputLine } from "../src/paths.ts";
+import { compileToolGlob, globToRegExp } from "../src/paths.ts";
 
 describe("globToRegExp", () => {
   it("matches a literal path", () => {
@@ -49,71 +49,39 @@ describe("globToRegExp", () => {
   });
 });
 
-describe("matchesToolGlob", () => {
-  it("matches basename patterns at any depth", () => {
-    expect(matchesToolGlob("*.ts", "index.ts")).toBe(true);
-    expect(matchesToolGlob("*.ts", "src/index.ts")).toBe(true);
-    expect(matchesToolGlob("*.ts", "src/index.js")).toBe(false);
+describe("compileToolGlob", () => {
+  it("matches name patterns without / at any depth", () => {
+    expect(compileToolGlob("*.ts")("index.ts")).toBe(true);
+    expect(compileToolGlob("*.ts")("src/index.ts")).toBe(true);
+    expect(compileToolGlob("*.ts")("src/index.js")).toBe(false);
+  });
+
+  it("anchors slash-containing patterns to the search root, like fd --full-path and rg --glob", () => {
+    expect(compileToolGlob("src/*.ts")("src/index.ts")).toBe(true);
+    expect(compileToolGlob("src/*.ts")("pkg/src/index.ts")).toBe(false);
+    expect(compileToolGlob("**/src/*.ts")("pkg/src/index.ts")).toBe(true);
   });
 
   it("matches directory patterns", () => {
-    expect(matchesToolGlob("src/**/*.ts", "src/index.ts")).toBe(true);
-    expect(matchesToolGlob("src/**", "src/a/b.ts")).toBe(true);
+    expect(compileToolGlob("src/**/*.ts")("src/index.ts")).toBe(true);
+    expect(compileToolGlob("src/**")("src/a/b.ts")).toBe(true);
   });
 
   it("applies the default ignore list", () => {
-    expect(matchesToolGlob("**/node_modules/**", "node_modules/lib/index.js")).toBe(true);
-    expect(matchesToolGlob("**/.git/**", ".git/config")).toBe(true);
+    expect(compileToolGlob("**/node_modules/**")("node_modules/lib/index.js")).toBe(true);
+    expect(compileToolGlob("**/.git/**")(".git/config")).toBe(true);
   });
 
   it("ignores a leading ./ in the pattern", () => {
-    expect(matchesToolGlob("./src/*.ts", "src/index.ts")).toBe(true);
-    expect(matchesToolGlob("./src/**/*.ts", "src/a/b.ts")).toBe(true);
+    expect(compileToolGlob("./src/*.ts")("src/index.ts")).toBe(true);
+    expect(compileToolGlob("././src/**/*.ts")("src/a/b.ts")).toBe(true);
   });
 
-  it("supports ! negation", () => {
-    expect(matchesToolGlob("!./src/generated/*.ts", "src/generated/x.ts")).toBe(false);
-    expect(matchesToolGlob("!*generated*", "src/generated/x.ts")).toBe(false);
-    expect(matchesToolGlob("!*generated*", "src/handwritten/x.ts")).toBe(true);
-  });
-});
-
-describe("parseGrepOutputLine", () => {
-  it("parses match lines", () => {
-    expect(parseGrepOutputLine("src/index.ts:12:const x = 1;")).toEqual({
-      filePath: "src/index.ts",
-      lineNumber: 12,
-      text: "const x = 1;",
-      isContext: false,
-    });
-  });
-
-  it("parses context lines", () => {
-    expect(parseGrepOutputLine("src/index.ts-13-let y = 2;")).toEqual({
-      filePath: "src/index.ts",
-      lineNumber: 13,
-      text: "let y = 2;",
-      isContext: true,
-    });
-  });
-
-  it("keeps colons and digits in the text", () => {
-    expect(parseGrepOutputLine("a.txt:1:see https://x.io:443/path")).toEqual({
-      filePath: "a.txt",
-      lineNumber: 1,
-      text: "see https://x.io:443/path",
-      isContext: false,
-    });
-  });
-
-  it("returns null for non-grep lines", () => {
-    expect(parseGrepOutputLine("--")).toBeNull();
-    expect(parseGrepOutputLine("")).toBeNull();
-  });
-
-  it("parses an empty match text", () => {
-    const parsed = parseGrepOutputLine("empty.txt:3:");
-    expect(parsed).not.toBeNull();
-    expect(parsed?.text).toBe("");
+  it("supports ! negation in the ripgrep dialect only", () => {
+    expect(compileToolGlob("!./src/generated/*.ts", true)("src/generated/x.ts")).toBe(false);
+    expect(compileToolGlob("!*generated*", true)("src/generated/x.ts")).toBe(false);
+    expect(compileToolGlob("!*generated*", true)("src/handwritten/x.ts")).toBe(true);
+    // fd has no negated patterns: "!" stays a literal character.
+    expect(compileToolGlob("!*generated*")("src/generated/x.ts")).toBe(false);
   });
 });

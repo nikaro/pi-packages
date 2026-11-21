@@ -93,45 +93,29 @@ export function globToRegExp(pattern: string): RegExp {
 }
 
 /**
- * Apply one glob to a relative path. Mirrors fd/ripgrep (gitignore-style)
- * semantics: a pattern also matches at any depth ("*.ts" matches
- * "src/x.ts"), a pattern whose glob has no slash matches any single path
- * segment ("*generated*" matches the "generated" directory and, by
- * extension, everything under it), a "!" prefix inverts the match, and a
- * leading "./" is ignored ("./src/*.ts" matches "src/x.ts").
+ * Compile one glob into a predicate over paths relative to the search root,
+ * mirroring pi's upstream find (fd) and grep (ripgrep --glob): a pattern
+ * containing "/" is anchored to the search root — "src/*.ts" matches
+ * "src/a.ts" but not "pkg/src/a.ts"; a "**" prefix followed by "/" opts
+ * into any depth — a
+ * pattern without "/" matches a single path segment ("*.ts" matches file
+ * names at any depth, "*generated*" the "generated" directory and everything
+ * under it), and a leading "./" is ignored. "!" negation belongs to the
+ * ripgrep dialect only (fd has no negated patterns), so it is opt-in.
  */
-export function matchesToolGlob(pattern: string, relativePath: string): boolean {
-  const negated = pattern.startsWith("!");
-  const body = (negated ? pattern.slice(1) : pattern).replace(/^\.\//, "");
+export function compileToolGlob(
+  pattern: string,
+  allowNegation = false,
+): (relativePath: string) => boolean {
+  const negated = allowNegation && pattern.startsWith("!");
+  const body = (negated ? pattern.slice(1) : pattern).replace(/^(?:\.\/)+/, "");
   const re = globToRegExp(body);
-  const anyDepth = relativePath.includes("/") ? globToRegExp(`**/${body}`) : null;
-  const matched =
+  const anchored = body.includes("/");
+  const match = (relativePath: string) =>
     re.test(relativePath) ||
-    (anyDepth !== null && anyDepth.test(relativePath)) ||
-    relativePath.split("/").some((segment) => segment.length > 0 && re.test(segment));
-  return negated ? !matched : matched;
-}
-
-/**
- * Parse one line of `grep -HnI [-C]` output: `path:line:text` for matches,
- * `path-line-text` for context lines. The separator character doubles as the
- * match/context marker. Ambiguities (paths or content containing
- * `:<digits>:`) resolve to the first separator, which favors real paths.
- */
-export function parseGrepOutputLine(line: string): {
-  filePath: string;
-  lineNumber: number;
-  text: string;
-  isContext: boolean;
-} | null {
-  const match = /^(.*?)([:-])(\d+)\2(.*)$/.exec(line);
-  if (!match) return null;
-  return {
-    filePath: match[1],
-    lineNumber: Number(match[3]),
-    text: match[4],
-    isContext: match[2] === "-",
-  };
+    (!anchored &&
+      relativePath.split("/").some((segment) => segment.length > 0 && re.test(segment)));
+  return negated ? (relativePath: string) => !match(relativePath) : match;
 }
 
 export function safeRealpath(value: string): string | undefined {

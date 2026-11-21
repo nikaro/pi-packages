@@ -109,9 +109,12 @@ The repository root installs all extensions in the monorepo; see the
 - A symlink inside a skill directory pointing elsewhere on the host is not
   followed; only the skill directory's own path is resolved through symlinks.
 - `PATH` inside the container comes from the image, not from the host.
-- `grep` runs with busybox grep (no ripgrep), `find` prunes `node_modules` and
-  `.git` at the search level, and the glob matcher covers fd/ripgrep's common
-  subset — exotic glob features such as brace expansion are not supported.
+- `find` and `grep` run the image's own `fd` and `rg` with pi's host-tool
+  arguments, so their glob and gitignore semantics match the host tools. Two
+  ceilings remain: pi's custom-operations contract filters `node_modules`/`.git`
+  after fd's result limit, so a search outside a git repo can under-fill that
+  limit, and rg always scans everything (the host run kills rg once the match
+  limit is proven exceeded).
 - Writes inside the container outside `/workspace` or `/pi/package` are
   ephemeral and vanish with the container.
 - If pi is killed hard, the container leaks; remove leftovers with
