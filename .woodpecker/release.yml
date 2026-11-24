@@ -25,7 +25,7 @@ steps:
   # alpine image's default user (uid 10001) could not write to it. The distroless
   # variant is unusable here: no shell, broken git.
   release:
-    image: ghcr.io/semrels/semrel:0.28.3-alpine
+    image: ghcr.io/semrels/semrel:0.29.0-alpine
     backend_options:
       docker:
         user: root
