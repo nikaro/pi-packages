@@ -71,6 +71,9 @@ override the global ones.
   also matches `"git status --short"`)
 - **Rule values**: the strings `"allow"`, `"deny"`, `"ask"`, or an object like
   `{ "action": "deny", "reason": "…" }`
+- **Wildcard-leading allow rules on `bash`**: a pattern like `"*git*"` matches
+  any command containing that text, so as an allow rule it asks instead of
+  allowing. Only the plain catch-all `"*"` allows outright.
 - **Surface shorthand**: a surface set to a bare value stands for one catch-all
   rule — `"*": "allow"` at the top of `permission` is the default answer for
   every other tool

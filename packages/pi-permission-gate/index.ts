@@ -110,9 +110,10 @@ function resolveValue(
 
 /**
  * True when a bash rule starts with a plain command word before any
- * wildcard, like "ls *". Rules like "* foo" or "*foo" can match any
- * command, so an allow rule without a leading command word is not trusted
- * to allow on its own (see the bash handling below).
+ * wildcard, like "ls *". Rules like "* foo" or "*git*" can match any
+ * command containing their text, so an allow rule without a leading command
+ * word is not trusted to allow on its own. The plain catch-all "*" is
+ * exempt: it states allow-everything outright (see the bash handling below).
  */
 function isRulePrefixLiteral(patternRaw: string): boolean {
   const firstSpecial = patternRaw.search(/[*?]/);
@@ -461,10 +462,13 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
         } else if (
           result.state === "allow" &&
           result.matchedPattern &&
+          result.matchedPattern !== "*" &&
           !isRulePrefixLiteral(result.matchedPattern)
         ) {
-          // An allow rule that starts with a wildcard could match any
-          // command: ask instead of silently allowing
+          // An allow rule that starts with a wildcard but is not the
+          // catch-all matches any command containing its text, so a model
+          // could hide execution in the command word: ask instead of
+          // silently allowing
           hasAsk = true;
           askReason ??= `Bash rule "${result.matchedPattern}" does not start with a command word`;
         }
