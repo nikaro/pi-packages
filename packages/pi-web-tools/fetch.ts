@@ -1,10 +1,9 @@
 /**
  * Plain HTTP fetch path: honest user-agent, 30 s timeout, 5 MB body cap.
- * Rewrites GitHub and GitLab blob URLs to raw. Returns markdown, and an
- * escalation signal when the page looks like a bot challenge or JS shell.
+ * Rewrites GitHub and GitLab blob URLs to raw. Returns the raw body with an
+ * escalation signal when the page looks like a bot challenge or empty JS shell.
  */
 import { formatSize } from "@earendil-works/pi-coding-agent";
-import { pageToMarkdown, type ExtractOptions } from "./extract.ts";
 import { isBotChallenge, looksLikeJsShell, type Challenge } from "./challenge.ts";
 
 const FETCH_TIMEOUT_MS = 30_000;
@@ -12,19 +11,12 @@ const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
 export const DEFAULT_USER_AGENT = "pi-web-tools/0.1";
 
-export interface FetchPlainOptions extends ExtractOptions {
+export interface FetchRawOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
   userAgent?: string;
   /** Injected fetch for testing. */
   fetch?: typeof globalThis.fetch;
-}
-
-export interface FetchPlainResult {
-  markdown: string;
-  title?: string;
-  url: string;
-  escalate?: Challenge | "shell";
 }
 
 export interface RawFetchResult {
@@ -127,7 +119,7 @@ export function textToMarkdown(contentType: string, body: string, url?: string):
 /** Fetch a URL and return the raw response body with escalation detection. */
 export async function fetchRaw(
   url: string,
-  options: FetchPlainOptions = {},
+  options: FetchRawOptions = {},
 ): Promise<RawFetchResult> {
   const rewritten = rewriteUrl(url);
   const signal = timeoutSignal(options.signal, options.timeoutMs ?? FETCH_TIMEOUT_MS);
@@ -168,30 +160,4 @@ export async function fetchRaw(
   throw new Error(
     `Response is not text (Content-Type: ${contentType || "unknown"}). Binary content is not supported.`,
   );
-}
-
-/**
- * Fetch a URL and convert the response to Markdown.
- * Returns an escalation signal when the page is a bot challenge or empty JS shell.
- */
-export async function fetchPlain(
-  url: string,
-  options: FetchPlainOptions = {},
-): Promise<FetchPlainResult> {
-  const raw = await fetchRaw(url, options);
-
-  if (raw.contentType.includes("text/html") || raw.contentType.includes("application/xhtml")) {
-    const page = pageToMarkdown(raw.body, options);
-    return {
-      markdown: page.markdown,
-      title: page.title,
-      url: raw.url,
-      escalate: raw.escalate,
-    };
-  }
-
-  return {
-    markdown: textToMarkdown(raw.contentType, raw.body, raw.url),
-    url: raw.url,
-  };
 }

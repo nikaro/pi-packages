@@ -5,10 +5,9 @@ JavaScript and bot challenges.
 
 ## Tools
 
-- **`web_fetch`** — fetch a URL and return its content as Markdown. When the
-  page is blocked by bot protection (Anubis, Cloudflare) or is a JavaScript
-  shell, the tool re-fetches it in a headless Firefox so the challenge can
-  complete.
+- **`web_fetch`** — fetch a URL in a headless Firefox and return its content as
+  Markdown. The browser passes bot challenges (Anubis, Cloudflare) and renders
+  JavaScript-heavy pages automatically.
 - **`web_search`** — search DuckDuckGo and return a numbered Markdown list of
   results (title, URL, snippet).
 - **`session_shutdown`** — close the Firefox browser and free its resources.
