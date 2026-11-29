@@ -27,16 +27,22 @@ async function isPidAlive(pid: number): Promise<boolean> {
   }
 }
 
-/** Whether the profile lock file is held by a live process. */
+/** Whether the profile directory is locked by a live Firefox process. */
 async function profileLocked(profilePath: string): Promise<boolean> {
-  const lockPath = join(profilePath, "lock");
-  try {
+  async function readPidLock(name: string): Promise<boolean> {
     const { readFile } = await import("node:fs/promises");
-    const pid = Number.parseInt((await readFile(lockPath, "utf8")).trim(), 10);
+    const pid = Number.parseInt((await readFile(join(profilePath, name), "utf8")).trim(), 10);
     return Number.isFinite(pid) && (await isPidAlive(pid));
-  } catch {
-    return false;
   }
+
+  for (const lockName of ["lock", "parent.lock", ".parentlock"]) {
+    try {
+      if (await readPidLock(lockName)) return true;
+    } catch {
+      // try next
+    }
+  }
+  return false;
 }
 
 function envFlag(name: string): boolean {
@@ -63,6 +69,7 @@ export class WebBrowser {
   private page?: Page;
   private idleTimer?: ReturnType<typeof setTimeout>;
   private warnedEphemeral = false;
+  private launching?: Promise<BrowserContext>;
 
   private resetIdleTimer(): void {
     if (this.idleTimer) clearTimeout(this.idleTimer);
@@ -76,10 +83,7 @@ export class WebBrowser {
     }
   }
 
-  /** Launch Firefox lazily. */
-  async launch(): Promise<BrowserContext> {
-    if (this.context) return this.context;
-
+  private async doLaunch(): Promise<BrowserContext> {
     const profilePath = getProfilePath();
     const headed = envFlag("PI_WEB_TOOLS_HEADED");
     const channel = process.env.PI_WEB_TOOLS_CHANNEL || undefined;
@@ -106,6 +110,19 @@ export class WebBrowser {
     return this.context;
   }
 
+  /** Launch Firefox lazily. */
+  async launch(): Promise<BrowserContext> {
+    if (this.context) return this.context;
+    if (!this.launching) {
+      this.launching = this.doLaunch();
+    }
+    try {
+      return await this.launching;
+    } finally {
+      this.launching = undefined;
+    }
+  }
+
   /** Close the browser and clear resources. */
   async close(): Promise<void> {
     this.clearIdleTimer();
@@ -116,6 +133,7 @@ export class WebBrowser {
     }
     this.context = undefined;
     this.page = undefined;
+    this.launching = undefined;
   }
 
   /**
