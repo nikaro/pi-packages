@@ -7,7 +7,7 @@ import { access, mkdtemp, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { firefox, type BrowserContext, type Page } from "playwright-core";
+import { firefox, type BrowserContext } from "playwright-core";
 import { isBotChallenge } from "./challenge.ts";
 
 const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
@@ -132,7 +132,6 @@ export interface RenderResult {
 
 export class WebBrowser {
   private context?: BrowserContext;
-  private page?: Page;
   private idleTimer?: ReturnType<typeof setTimeout>;
   private warnedEphemeral = false;
   private launching?: Promise<BrowserContext>;
@@ -173,7 +172,6 @@ export class WebBrowser {
       });
     }
 
-    this.page = await this.context.newPage();
     this.resetIdleTimer();
     return this.context;
   }
@@ -200,7 +198,6 @@ export class WebBrowser {
       // ignore
     }
     this.context = undefined;
-    this.page = undefined;
     this.launching = undefined;
   }
 
@@ -210,7 +207,7 @@ export class WebBrowser {
    */
   async render(url: string, options: RenderOptions = {}): Promise<RenderResult> {
     await this.launch();
-    const page = this.page!;
+    const page = await this.context!.newPage();
     this.clearIdleTimer();
 
     const timeout = options.timeoutMs ?? DEFAULT_RENDER_TIMEOUT_MS;
