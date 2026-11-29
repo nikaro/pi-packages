@@ -88,10 +88,9 @@ function packageVolume(): string | undefined {
 
 export default function (pi: ExtensionAPI) {
   const localCwd = process.cwd();
-  // Mounted files have a host and a guest spelling; the container tools only
-  // see the guest one. Tool `path` arguments spelled as host paths are
-  // rewritten here, at the single boundary where model-supplied arguments
-  // reach the container-backed tools.
+  // Normalize tool path arguments at the boundary where model-supplied
+  // arguments reach the container-backed tools: strip @ prefixes and convert
+  // absolute workspace paths to POSIX spelling; everything else passes through.
   const toGuestParams = <T extends { path?: string }>(params: T): T =>
     params.path === undefined
       ? params
