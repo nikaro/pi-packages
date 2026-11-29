@@ -28,7 +28,85 @@ describe("loadConfig", () => {
     const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
     expect(config.authorizerChain).toEqual([]);
     expect(config.surfaces.size).toBe(0);
+    expect(config.timeoutMs).toBe(300_000);
     expect(warns).toHaveLength(0);
+  });
+
+  it("loads timeoutMs from global config", () => {
+    rmSync(TMP_DIR, { recursive: true, force: true });
+    mkdirSync(TMP_DIR, { recursive: true });
+    writeFileSync(
+      GLOBAL_CONFIG,
+      JSON.stringify({
+        timeoutMs: 60_000,
+        permission: {},
+      }),
+    );
+
+    const config = loadConfig(TMP_DIR, false, TMP_DIR);
+    expect(config.timeoutMs).toBe(60_000);
+
+    rmSync(TMP_DIR, { recursive: true, force: true });
+  });
+
+  it("lets project timeoutMs override global timeoutMs", () => {
+    rmSync(TMP_DIR, { recursive: true, force: true });
+    mkdirSync(TMP_DIR, { recursive: true });
+    writeFileSync(
+      GLOBAL_CONFIG,
+      JSON.stringify({
+        timeoutMs: 60_000,
+        permission: {},
+      }),
+    );
+    mkdirSync(PROJECT_DIR, { recursive: true });
+    writeFileSync(
+      PROJECT_CONFIG,
+      JSON.stringify({
+        timeoutMs: 30_000,
+        permission: {},
+      }),
+    );
+
+    const config = loadConfig(TMP_DIR, true, TMP_DIR);
+    expect(config.timeoutMs).toBe(30_000);
+
+    rmSync(TMP_DIR, { recursive: true, force: true });
+  });
+
+  it("warns and uses default when timeoutMs is invalid", () => {
+    rmSync(TMP_DIR, { recursive: true, force: true });
+    mkdirSync(TMP_DIR, { recursive: true });
+    writeFileSync(
+      GLOBAL_CONFIG,
+      JSON.stringify({
+        timeoutMs: -100,
+        permission: {},
+      }),
+    );
+
+    const { result: config, warns } = captureWarns(() => loadConfig(TMP_DIR, false, TMP_DIR));
+    expect(config.timeoutMs).toBe(300_000);
+    expect(warns.some((w) => w.includes("timeoutMs") && w.includes("default"))).toBe(true);
+
+    rmSync(TMP_DIR, { recursive: true, force: true });
+  });
+
+  it("treats timeoutMs: 0 as disabled (infinite wait)", () => {
+    rmSync(TMP_DIR, { recursive: true, force: true });
+    mkdirSync(TMP_DIR, { recursive: true });
+    writeFileSync(
+      GLOBAL_CONFIG,
+      JSON.stringify({
+        timeoutMs: 0,
+        permission: {},
+      }),
+    );
+
+    const config = loadConfig(TMP_DIR, false, TMP_DIR);
+    expect(config.timeoutMs).toBe(0);
+
+    rmSync(TMP_DIR, { recursive: true, force: true });
   });
 
   it("merges global and project config with last-match-wins", () => {

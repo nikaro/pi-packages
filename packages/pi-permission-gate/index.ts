@@ -144,7 +144,7 @@ function resolveWithCatchAll(
  * tool call against them.
  */
 export default function permissionGateExtension(pi: ExtensionAPI): void {
-  let config: ResolvedConfig = { authorizerChain: [], surfaces: new Map() };
+  let config: ResolvedConfig = { authorizerChain: [], surfaces: new Map(), timeoutMs: 300_000 };
   let authorizers = new Map<string, Authorizer>();
   let _sessionCtx: ExtensionContext | undefined;
   let _readyEvent: PermissionGateReadyEvent | undefined;
@@ -275,7 +275,7 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     } catch {
       // best effort only
     }
-    config = { authorizerChain: [], surfaces: new Map() };
+    config = { authorizerChain: [], surfaces: new Map(), timeoutMs: 300_000 };
     authorizers.clear();
     _sessionCtx = undefined;
     _readyEvent = undefined;
@@ -341,9 +341,10 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     if (!ctx.hasUI) return { ok: false, reason: "non-interactive session" };
     try {
       let choice: string | undefined;
+      const timeoutMs = config.timeoutMs;
       if (ctx.mode === "tui") {
         // Own dialog: pi's selector renders its whole title bold
-        choice = await ctx.ui.custom<AskChoice | undefined>(
+        const dialog = ctx.ui.custom<AskChoice | undefined>(
           (tui, theme, _keybindings, done) =>
             new AskDialog(theme, { surface, value, reason }, done, () => tui.requestRender()),
           {
@@ -351,13 +352,23 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
             blocked: { kind: "permission", message: `Permission gate: ${surface}` },
           },
         );
+        if (timeoutMs > 0) {
+          choice = await Promise.race([
+            dialog,
+            new Promise<AskChoice | undefined>((resolve) => {
+              setTimeout(() => resolve(undefined), timeoutMs);
+            }),
+          ]);
+        } else {
+          choice = await dialog;
+        }
       } else {
         const message = `${value}${reason ? `\n\n${reason}` : ""}\n\nAllow this ${surface} action?`;
-        choice = await ctx.ui.select(`Permission gate: ${surface}\n${message}`, [
-          "Allow",
-          "Deny",
-          "Deny with reason…",
-        ]);
+        choice = await ctx.ui.select(
+          `Permission gate: ${surface}\n${message}`,
+          ["Allow", "Deny", "Deny with reason…"],
+          timeoutMs > 0 ? { timeout: timeoutMs } : undefined,
+        );
       }
       const wantsReason = choice === "deny-reason" || choice?.includes("…");
       if (choice?.toLowerCase() === "allow") return { ok: true };

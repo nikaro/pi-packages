@@ -43,6 +43,7 @@ Create `~/.pi/agent/permissions.json`:
 {
   "$schema": "~/.pi/agent/npm/node_modules/@nka/pi-packages/packages/pi-permission-gate/schema.json",
   "authorizerChain": ["auto-review"],
+  "timeoutMs": 300000,
   "permission": {
     "*": "allow",
     "bash": {
@@ -71,6 +72,9 @@ override the global ones.
   also matches `"git status --short"`)
 - **Rule values**: the strings `"allow"`, `"deny"`, `"ask"`, or an object like
   `{ "action": "deny", "reason": "…" }`
+- **`timeoutMs`**: how long to wait for a user answer on an ask prompt, in
+  milliseconds. Defaults to 300000 (5 minutes). Set to 0 to disable the timeout
+  and wait indefinitely
 - **Wildcard-leading allow rules on `bash`**: a pattern like `"*git*"` matches
   any command containing that text, so as an allow rule it asks instead of
   allowing. Only the plain catch-all `"*"` allows outright.

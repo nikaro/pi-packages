@@ -30,6 +30,11 @@
       "description": "Ordered list of authorizer names to run on 'ask' rules",
       "items": { "type": "string" }
     },
+    "timeoutMs": {
+      "type": "integer",
+      "description": "How long to wait for a user answer on an ask prompt, in milliseconds. Zero disables the timeout.",
+      "minimum": 0
+    },
     "permission": {
       "type": "object",
       "description": "Permission rules per surface",

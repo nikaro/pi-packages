@@ -168,9 +168,13 @@ function flattenSurface(surface: string, rules: SurfaceConfig, source: string): 
   return { surface, rules: flattened };
 }
 
+/** Default ask-dialog timeout: 5 minutes. */
+const DEFAULT_TIMEOUT_MS = 300_000;
+
 export interface ResolvedConfig {
   authorizerChain: string[];
   surfaces: Map<string, SurfaceRules>;
+  timeoutMs: number;
 }
 
 function mergeSurfaces(
@@ -214,6 +218,19 @@ function sanitizeChain(raw: unknown, source: string): string[] {
   });
 }
 
+/** Validate timeoutMs, warn and fall back to DEFAULT_TIMEOUT_MS on bad input. */
+function sanitizeTimeoutMs(raw: unknown, source: string): number {
+  if (raw === undefined) return DEFAULT_TIMEOUT_MS;
+  if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0 && Number.isInteger(raw)) {
+    return raw;
+  }
+  warnConfig(
+    source,
+    `timeoutMs must be a non-negative integer; using default ${DEFAULT_TIMEOUT_MS}`,
+  );
+  return DEFAULT_TIMEOUT_MS;
+}
+
 /**
  * Load the gate's config: the user's global permissions.json, plus the
  * project's .pi/permissions.json when the project is trusted.
@@ -238,6 +255,7 @@ export function loadConfig(
     );
     return {
       authorizerChain: [],
+      timeoutMs: DEFAULT_TIMEOUT_MS,
       surfaces: mergeSurfaces(ASK_ALL_FLOOR, {}, globalPath, globalPath),
     };
   }
@@ -261,8 +279,14 @@ export function loadConfig(
       ? sanitizeChain(project.authorizerChain, projectPath)
       : sanitizeChain(global?.authorizerChain, globalPath);
 
+  const timeoutMs =
+    project !== undefined && project !== BROKEN && project.timeoutMs !== undefined
+      ? sanitizeTimeoutMs(project.timeoutMs, projectPath)
+      : sanitizeTimeoutMs(global?.timeoutMs, globalPath);
+
   return {
     authorizerChain,
+    timeoutMs,
     surfaces: mergeSurfaces(global?.permission ?? {}, projectPermission, globalPath, projectPath),
   };
 }

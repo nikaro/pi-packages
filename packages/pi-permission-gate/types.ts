@@ -27,6 +27,11 @@ export type SurfaceConfig = PermissionValue | Record<string, PermissionValue>;
 export interface PermissionConfig {
   /** Names of authorizers to consult, in order, when a rule says ask. */
   authorizerChain?: string[];
+  /**
+   * How long to wait for a user answer on an ask prompt, in milliseconds.
+   * Zero disables the timeout. Defaults to 300000 (5 minutes).
+   */
+  timeoutMs?: number;
   /** Rules per surface: "bash", "path", "*", ... */
   permission: Record<string, SurfaceConfig>;
 }
