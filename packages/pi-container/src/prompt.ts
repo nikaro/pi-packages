@@ -2,11 +2,12 @@ import path from "node:path";
 import { GUEST_PACKAGE, GUEST_SKILLS, toPosix } from "./paths.ts";
 
 /**
- * The prompt block that states the container's path scope. Built-in tools are
- * re-registered against the container and only see its mounts, while MCP
- * servers and other extensions' tools run outside it and only see host paths —
- * the same file has two spellings, and passing the wrong one is the common
- * failure. The package mount line only applies when the package dir is known.
+ * The prompt block that states the container's path scope. Built-in tools run
+ * inside the container and only see its mounts; MCP servers and other
+ * extensions' tools run on the host and only see host paths. Project paths are
+ * identical in both places (the working directory is mounted at the same
+ * absolute path), so the only translated paths are /pi/package and /pi/skills.
+ * The package scope line only appears when the package dir is known.
  */
 export function containerPathGuidance(
   localCwd: string,
