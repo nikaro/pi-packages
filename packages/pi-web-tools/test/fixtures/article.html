@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Proof-of-work challenges explained — Example Blog</title>
+    <meta name="author" content="Ada Lovelace" />
+    <style>
+      .ad {
+        color: red;
+      }
+    </style>
+    <script>
+      window.tracking = "should not appear";
+    </script>
+  </head>
+  <body>
+    <nav>
+      <a href="/">Home</a>
+      <a href="/posts">Posts</a>
+      <a href="/about">About</a>
+      <a href="/rss">RSS</a>
+      <a href="/x">X</a>
+      <a href="/gh">GitHub</a>
+      <a href="/tag/a">a</a>
+      <a href="/tag/b">b</a>
+      <a href="/tag/c">c</a>
+      <a href="/tag/d">d</a>
+    </nav>
+    <article>
+      <h1>Proof-of-work challenges explained</h1>
+      <p>
+        Many free-software sites now sit behind a proof-of-work challenge: the browser is asked to
+        hash a value until the result has a given number of leading zeros. The work is cheap for a
+        visitor and expensive for a crawler that wants to fetch thousands of pages.
+      </p>
+      <p>
+        The check runs entirely in JavaScript, usually with the Web Crypto API and sometimes with
+        WebAssembly, so a plain HTTP client only ever sees the challenge page. A real browser engine
+        solves it in a second or two and receives a cookie that lets later requests through.
+      </p>
+      <h2>Why it works</h2>
+      <p>
+        The difficulty is tuned so that a laptop solves the puzzle almost instantly while a bot has
+        to spend real CPU time on every page it wants. Nothing about the scheme is secret; the cost
+        is the point.
+      </p>
+      <pre><code>const hash = await crypto.subtle.digest("SHA-256", data);</code></pre>
+      <p>
+        Sites such as gitlab.freedesktop.org use it to keep scrapers away without locking human
+        visitors out.
+      </p>
+    </article>
+    <aside class="ad"><a href="/buy">Buy our stuff</a></aside>
+    <div class="ad"><a href="/sponsor">Sponsor</a></div>
+    <footer>
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+      <a href="/contact">Contact</a>
+    </footer>
+  </body>
+</html>

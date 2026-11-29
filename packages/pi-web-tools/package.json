@@ -1,0 +1,46 @@
+{
+  "name": "@nka/pi-web-tools",
+  "version": "0.0.0",
+  "description": "Fetch web pages and search the web as Pi tools, with a Firefox fallback for JavaScript and bot challenges",
+  "keywords": [
+    "fetch",
+    "pi-extension",
+    "pi-package",
+    "search",
+    "web"
+  ],
+  "license": "MIT",
+  "files": [
+    "*.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "linkedom": "^0.18.15",
+    "playwright-core": "^1.65.1",
+    "turndown": "^7.2.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.10",
+    "@types/turndown": "^5.0.6",
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "^1.5.0",
+    "typebox": "^1.3.27"
+  },
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}
