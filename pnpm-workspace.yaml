@@ -4,6 +4,7 @@ packages:
 # Suppress ERR_PNPM_IGNORED_BUILDS for optional native deps we don't need
 allowBuilds:
   '@google/genai': true
+  '@playwright/browser-firefox': true
   cpu-features: true
   esbuild: true
   protobufjs: true

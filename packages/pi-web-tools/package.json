@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
+    "@playwright/browser-firefox": "^1.65.1",
     "linkedom": "^0.18.15",
     "playwright-core": "^1.65.1",
     "turndown": "^7.2.5"
