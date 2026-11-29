@@ -173,6 +173,9 @@ importers:
       '@mozilla/readability':
         specifier: ^0.6.0
         version: 0.6.0
+      '@playwright/browser-firefox':
+        specifier: ^1.65.1
+        version: 1.65.1
       linkedom:
         specifier: ^0.18.15
         version: 0.18.15
@@ -646,6 +649,10 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [win32]
+
+  '@playwright/browser-firefox@1.65.1':
+    resolution: {integrity: sha512-2tuS/ELVZoQEz1EhfjkWuCUD9blPB4O9hSdGc0uKTBPAApm7gSKh2o4HvJDEQxUEL8jbA9AeHJXdNt56Vre8mA==}
+    engines: {node: '>=20'}
 
   '@protobufjs/aspromise@1.1.2':
     resolution: {integrity: sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ==}
@@ -2431,6 +2438,10 @@ snapshots:
 
   '@oxlint/binding-win32-x64-msvc@1.95.0':
     optional: true
+
+  '@playwright/browser-firefox@1.65.1':
+    dependencies:
+      playwright-core: 1.65.1
 
   '@protobufjs/aspromise@1.1.2': {}
 
