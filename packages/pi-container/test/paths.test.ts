@@ -17,35 +17,35 @@ describe("isInsideHostPath", () => {
 });
 
 describe("toGuestPath", () => {
-  it("maps the working directory to the guest workspace root", () => {
-    expect(toGuestPath(CWD, CWD)).toBe("/workspace");
-    expect(toGuestPath(CWD, ".")).toBe("/workspace");
-    expect(toGuestPath(CWD, "")).toBe("/workspace");
+  it("maps the working directory to itself", () => {
+    expect(toGuestPath(CWD, CWD)).toBe(CWD);
+    expect(toGuestPath(CWD, ".")).toBe(CWD);
+    expect(toGuestPath(CWD, "")).toBe(CWD);
   });
 
-  it("maps relative and in-workspace absolute paths under /workspace", () => {
-    expect(toGuestPath(CWD, "src/index.ts")).toBe("/workspace/src/index.ts");
-    expect(toGuestPath(CWD, "@src/index.ts")).toBe("/workspace/src/index.ts");
-    expect(toGuestPath(CWD, `${CWD}/src/index.ts`)).toBe("/workspace/src/index.ts");
+  it("maps relative paths under the working directory and keeps absolute paths as-is", () => {
+    expect(toGuestPath(CWD, "src/index.ts")).toBe(`${CWD}/src/index.ts`);
+    expect(toGuestPath(CWD, "@src/index.ts")).toBe(`${CWD}/src/index.ts`);
+    expect(toGuestPath(CWD, `${CWD}/src/index.ts`)).toBe(`${CWD}/src/index.ts`);
   });
 
   it("maps paths outside the workspace to the isolated guest root", () => {
     expect(toGuestPath(CWD, "/etc/passwd")).toBe("/etc/passwd");
-    expect(toGuestPath(CWD, "../other/file")).toBe("/other/file");
+    expect(toGuestPath(CWD, "../other/file")).toBe("/home/user/other/file");
   });
 });
 
 describe("toolPathToGuest", () => {
-  it("rewrites host spellings of workspace files, with or without the @ prefix", () => {
-    expect(toolPathToGuest(CWD, `${CWD}/src/index.ts`)).toBe("/workspace/src/index.ts");
-    expect(toolPathToGuest(CWD, `@${CWD}/src/index.ts`)).toBe("/workspace/src/index.ts");
-    expect(toolPathToGuest(CWD, CWD)).toBe("/workspace");
+  it("normalizes host spellings of workspace files to POSIX, with or without the @ prefix", () => {
+    expect(toolPathToGuest(CWD, `${CWD}/src/index.ts`)).toBe(`${CWD}/src/index.ts`);
+    expect(toolPathToGuest(CWD, `@${CWD}/src/index.ts`)).toBe(`${CWD}/src/index.ts`);
+    expect(toolPathToGuest(CWD, CWD)).toBe(CWD);
   });
 
   it("leaves spellings that already resolve inside the container untouched", () => {
     expect(toolPathToGuest(CWD, "src/index.ts")).toBe("src/index.ts");
     expect(toolPathToGuest(CWD, "@src/index.ts")).toBe("@src/index.ts");
-    expect(toolPathToGuest(CWD, "/workspace/src/index.ts")).toBe("/workspace/src/index.ts");
+    expect(toolPathToGuest(CWD, "/etc/passwd")).toBe("/etc/passwd");
     expect(toolPathToGuest(CWD, "/pi/package/README.md")).toBe("/pi/package/README.md");
   });
 
@@ -56,7 +56,8 @@ describe("toolPathToGuest", () => {
 });
 
 describe("hostPathToGuest", () => {
-  it("returns the host path unchanged when outside the workspace", () => {
+  it("returns the host path unchanged as a POSIX path", () => {
     expect(hostPathToGuest(CWD, "/etc/passwd")).toBe("/etc/passwd");
+    expect(hostPathToGuest(CWD, `${CWD}/src/index.ts`)).toBe(`${CWD}/src/index.ts`);
   });
 });

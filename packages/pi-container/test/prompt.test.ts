@@ -7,20 +7,20 @@ const PACKAGE_DIR = "/Users/me/.pi/agent/packages/pi";
 describe("containerPathGuidance", () => {
   it("scopes built-in tools to container paths and MCP/extension tools to host paths", () => {
     const guidance = containerPathGuidance(HOST_CWD, PACKAGE_DIR);
-    expect(guidance).toContain("Current working directory: /workspace");
+    expect(guidance).toContain(`Current working directory: ${HOST_CWD}`);
     expect(guidance).toContain(
       "- Built-in tools (bash, read, write, edit, ls, find, grep) run inside the container: use container paths",
     );
-    expect(guidance).toContain("/workspace for the project (read-write)");
+    expect(guidance).toContain(`${HOST_CWD} for the project (read-write)`);
     expect(guidance).toContain("/pi/package for pi's README, docs/, and examples/ (read-only)");
     expect(guidance).toContain("- MCP tools and other extensions' tools run on the host:");
-    expect(guidance).toContain(`${HOST_CWD} for the project; container paths like /workspace`);
+    expect(guidance).toContain(`${HOST_CWD} for the project.`);
   });
 
-  it("maps the two views for paths that cross the boundary", () => {
+  it("notes that project paths are identical in both places", () => {
     const guidance = containerPathGuidance(HOST_CWD, PACKAGE_DIR);
-    expect(guidance).toContain(`/workspace/<path> is ${HOST_CWD}/<path> on the host`);
-    expect(guidance).toContain(`/pi/package/<path> is ${PACKAGE_DIR}/<path>`);
+    expect(guidance).toContain("project paths are identical in both places");
+    expect(guidance).toContain("/pi/package/<path> is /Users/me/.pi/agent/packages/pi/<path>");
   });
 
   it("omits the package mount when the package dir is unknown", () => {
@@ -28,21 +28,26 @@ describe("containerPathGuidance", () => {
     expect(guidance).not.toContain("/pi/package");
     expect(guidance).not.toContain(PACKAGE_DIR);
   });
+
+  it("omits the skills mount when no skills are loaded", () => {
+    const guidance = containerPathGuidance(HOST_CWD, PACKAGE_DIR, false);
+    expect(guidance).not.toContain("/pi/skills");
+  });
 });
 
 describe("rewriteSystemPromptForContainer", () => {
-  it("replaces the host cwd line with the path guidance", () => {
+  it("replaces the host cwd line with the container path guidance", () => {
     const prompt = `Intro\n\nCurrent working directory: ${HOST_CWD}\n\nMore text`;
     const out = rewriteSystemPromptForContainer(prompt, HOST_CWD, PACKAGE_DIR);
-    expect(out).not.toContain(`Current working directory: ${HOST_CWD}`);
-    expect(out).toContain("Current working directory: /workspace");
+    expect(out).toContain(`Current working directory: ${HOST_CWD}`);
+    expect(out).toContain("Tools run in two places");
     expect(out).toContain("More text");
   });
 
   it("appends the guidance when the prompt has no cwd line", () => {
     const out = rewriteSystemPromptForContainer("Prompt without cwd line", HOST_CWD);
     expect(out).toContain("Prompt without cwd line");
-    expect(out).toContain("Current working directory: /workspace");
+    expect(out).toContain(`Current working directory: ${HOST_CWD}`);
     expect(out).toContain(`${HOST_CWD} for the project`);
   });
 
@@ -67,6 +72,6 @@ describe("rewriteSystemPromptForContainer", () => {
   it("keeps $ sequences in host paths literal when replacing", () => {
     const cwd = "/Users/me/a$&b";
     const out = rewriteSystemPromptForContainer(`Current working directory: ${cwd}`, cwd);
-    expect(out).toContain(`/workspace/<path> is ${cwd}/<path>`);
+    expect(out).toContain(`${cwd} for the project`);
   });
 });

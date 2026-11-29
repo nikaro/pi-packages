@@ -8,22 +8,22 @@
  * false and only reach the model when the tool selection enables them; bash,
  * read, write, and edit stay always-on, matching pi's defaults.
  *
- * The host working directory is bind-mounted rw at /workspace and file
- * changes write through to the host, so /workspace is the only workspace view
- * the model ever sees — the same path spelling works in every tool. The
- * workspace's node_modules is shared with the host by default; opt in to a
- * tmpfs shadow at /workspace/node_modules with "nodeModules": true in
- * container.json, keeping the host's and the container's pnpm installs (and
- * their platform-specific native binaries) apart. The pi package itself is
- * mounted read-only at /pi/package and the system prompt's documentation
- * paths are rewritten to it.
+ * The host working directory is bind-mounted rw at the same absolute path
+ * inside the container, so file changes write through to the host and the
+ * same path spelling works in every tool. The workspace's node_modules is
+ * shared with the host by default; opt in to a tmpfs shadow at
+ * <cwd>/node_modules with "nodeModules": true in container.json, keeping the
+ * host's and the container's pnpm installs (and their platform-specific native
+ * binaries) apart. The pi package itself is mounted read-only at /pi/package
+ * and the system prompt's documentation paths are rewritten to it.
  * Loaded skills are made available the same way: their host directories are
  * mounted read-only under /pi/skills/<name> (symlinked skill directories are
  * resolved on the host before mounting, so advertised paths keep working) and
  * the prompt's skill locations are rewritten to those guest paths. The prompt
- * also states the path scope: container paths for the built-in tools, host
- * paths for MCP and other extensions' tools (they run outside the container),
- * and the /workspace <-> host cwd mapping between the two views.
+ * also states the path scope: built-in tools run in the container, MCP tools
+ * and other extensions' tools run on the host, and project paths are
+ * identical in both places since the working directory is mounted at the same
+ * path. Only /pi/package and /pi/skills paths need translation.
  * The container uses its default network — no TLS interception, no injected
  * certificate authorities, no proxy environment variables.
  *
@@ -57,7 +57,7 @@ import {
   createContainerWriteOps,
   runContainerGrep,
 } from "./src/ops.ts";
-import { GUEST_PACKAGE, GUEST_WORKSPACE, toolPathToGuest } from "./src/paths.ts";
+import { GUEST_PACKAGE, toPosix, toolPathToGuest } from "./src/paths.ts";
 import { rewriteSystemPromptForContainer } from "./src/prompt.ts";
 import {
   ContainerSandbox,
@@ -113,12 +113,12 @@ export default function (pi: ExtensionAPI) {
   async function ensureSandbox(): Promise<ContainerSandbox> {
     if (!sandbox) {
       const mounts = [...resolveMounts(process.env, fileConfig), ...skillVolumeArgs(skillMounts)];
-      // The workspace bind mount is rw, so /workspace/node_modules would write
-      // through to the host. Shadowing mounts a tmpfs there instead: the
-      // container gets its own install without touching the host, at the cost
-      // of being memory-backed and lost when the container stops.
+      // The workspace bind mount is rw, so node_modules would write through to
+      // the host. Shadowing mounts a tmpfs there instead: the container gets
+      // its own install without touching the host, at the cost of being
+      // memory-backed and lost when the container stops.
       nodeModulesTmpfs = resolveNodeModulesShadow(process.env, fileConfig);
-      const tmpfs = nodeModulesTmpfs ? [path.posix.join(GUEST_WORKSPACE, "node_modules")] : [];
+      const tmpfs = nodeModulesTmpfs ? [path.posix.join(toPosix(localCwd), "node_modules")] : [];
       activeMounts = mounts;
       sandbox = new ContainerSandbox(
         resolveRuntime(process.env, fileConfig),
@@ -155,13 +155,13 @@ export default function (pi: ExtensionAPI) {
       const active = await ensureSandbox();
       ctx.ui.setStatus(STATUS_KEY, containerStatusText(active.name));
       ctx.ui.notify(
-        `Container ready (${active.runtime}). ${localCwd} is mounted at ${GUEST_WORKSPACE}.`,
+        `Container ready (${active.runtime}). ${localCwd} is mounted at the same path.`,
         "info",
       );
       pi.events.emit(CONTAINER_SANDBOX_EVENT, {
         active: true,
         runtime: active.runtime,
-        guestWorkspace: GUEST_WORKSPACE,
+        guestWorkspace: toPosix(localCwd),
         mounts: activeMounts.map(parseContainerMount),
       } satisfies ContainerSandboxEvent);
     } catch (error) {
@@ -189,7 +189,7 @@ export default function (pi: ExtensionAPI) {
     ...localBash,
     async execute(id, params, signal, onUpdate) {
       const active = await ensureSandbox();
-      const tool = createBashTool(GUEST_WORKSPACE, {
+      const tool = createBashTool(toPosix(localCwd), {
         operations: createContainerBashOps(active, localCwd),
       });
       return tool.execute(id, params, signal, onUpdate);
@@ -200,7 +200,7 @@ export default function (pi: ExtensionAPI) {
     ...localRead,
     async execute(id, params, signal, onUpdate) {
       const active = await ensureSandbox();
-      const tool = createReadTool(GUEST_WORKSPACE, {
+      const tool = createReadTool(toPosix(localCwd), {
         operations: createContainerReadOps(active),
       });
       return tool.execute(id, toGuestParams(params), signal, onUpdate);
@@ -211,7 +211,7 @@ export default function (pi: ExtensionAPI) {
     ...localWrite,
     async execute(id, params, signal, onUpdate) {
       const active = await ensureSandbox();
-      const tool = createWriteTool(GUEST_WORKSPACE, {
+      const tool = createWriteTool(toPosix(localCwd), {
         operations: createContainerWriteOps(active),
       });
       return tool.execute(id, toGuestParams(params), signal, onUpdate);
@@ -222,7 +222,7 @@ export default function (pi: ExtensionAPI) {
     ...localEdit,
     async execute(id, params, signal, onUpdate) {
       const active = await ensureSandbox();
-      const tool = createEditTool(GUEST_WORKSPACE, {
+      const tool = createEditTool(toPosix(localCwd), {
         operations: createContainerEditOps(active),
       });
       return tool.execute(id, toGuestParams(params), signal, onUpdate);
@@ -238,7 +238,7 @@ export default function (pi: ExtensionAPI) {
     defaultActive: false,
     async execute(id, params, signal, onUpdate) {
       const active = await ensureSandbox();
-      const tool = createLsTool(GUEST_WORKSPACE, {
+      const tool = createLsTool(toPosix(localCwd), {
         operations: createContainerLsOps(active),
       });
       return tool.execute(id, toGuestParams(params), signal, onUpdate);
@@ -250,7 +250,7 @@ export default function (pi: ExtensionAPI) {
     defaultActive: false,
     async execute(id, params, signal, onUpdate) {
       const active = await ensureSandbox();
-      const tool = createFindTool(GUEST_WORKSPACE, {
+      const tool = createFindTool(toPosix(localCwd), {
         operations: createContainerFindOps(active),
       });
       return tool.execute(id, toGuestParams(params), signal, onUpdate);
@@ -309,8 +309,7 @@ export default function (pi: ExtensionAPI) {
           `Runtime: ${active.runtime}`,
           `Container: ${active.name}`,
           `Image: ${active.image}`,
-          `Host workspace: ${localCwd}`,
-          `Guest workspace: ${GUEST_WORKSPACE}`,
+          `Workspace: ${localCwd} (mounted at the same path in the container)`,
           `Package mount: ${active.extraVolume ? GUEST_PACKAGE : "unavailable"}`,
           `Node modules: ${nodeModulesTmpfs ? "tmpfs (ephemeral, per-container)" : "shared with the host"}`,
           `Shell: ${active.shellPath}`,

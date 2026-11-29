@@ -3,14 +3,7 @@ import path from "node:path";
 import { existsSync } from "node:fs";
 import { loadSkillsFromDir } from "@earendil-works/pi-coding-agent";
 import type { Skill } from "@earendil-works/pi-coding-agent";
-import {
-  GUEST_PACKAGE,
-  GUEST_SKILLS,
-  GUEST_WORKSPACE,
-  isInsideHostPath,
-  safeRealpath,
-  toPosix,
-} from "./paths.ts";
+import { GUEST_PACKAGE, GUEST_SKILLS, isInsideHostPath, safeRealpath, toPosix } from "./paths.ts";
 
 /** Everything needed to mount one loaded skill. */
 export type SkillMountInput = Pick<Skill, "name" | "filePath" | "baseDir">;
@@ -75,7 +68,11 @@ export function mergeSkillMounts(
     if (workspaceReal && isInsideHostPath(workspaceReal, real)) {
       state.guestFilePaths.set(
         skill.filePath,
-        path.posix.join(GUEST_WORKSPACE, toPosix(path.relative(workspaceReal, real)), "SKILL.md"),
+        path.posix.join(
+          toPosix(workspaceDir),
+          toPosix(path.relative(workspaceReal, real)),
+          "SKILL.md",
+        ),
       );
       continue;
     }

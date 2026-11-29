@@ -16,7 +16,7 @@ import type {
   WriteOperations,
 } from "@earendil-works/pi-coding-agent";
 import { containerEnvArgs } from "./env.ts";
-import { GUEST_WORKSPACE, compileToolGlob, toGuestPath } from "./paths.ts";
+import { compileToolGlob, toGuestPath } from "./paths.ts";
 import type { CommandResult } from "./runtime.ts";
 import { ContainerSandbox, isStaleContainerError } from "./runtime.ts";
 
@@ -306,7 +306,7 @@ export async function runContainerGrep(
   if (signal?.aborted) throw new Error("Operation aborted");
   await sandbox.ensure();
 
-  const search = toGuestPath(GUEST_WORKSPACE, params.path ?? ".");
+  const search = toGuestPath(sandbox.localCwd, params.path ?? ".");
   const probe = await sandbox.execWithRestart(["exec", sandbox.name, "test", "-e", search]);
   if (probe.exitCode !== 0) throw new Error(`Path not found: ${search}`);
   const dirProbe = await sandbox.execWithRestart(["exec", sandbox.name, "test", "-d", search]);

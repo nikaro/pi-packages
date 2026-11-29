@@ -20,7 +20,7 @@
     },
     "nodeModules": {
       "type": ["boolean", "string"],
-      "description": "Shadow /workspace/node_modules with an ephemeral tmpfs mount (default false, shares one install with the host); true/1/on enables the tmpfs"
+      "description": "Shadow <cwd>/node_modules with an ephemeral tmpfs mount (default false, shares one install with the host); true/1/on enables the tmpfs"
     }
   }
 }

@@ -1,7 +1,6 @@
 import path from "node:path";
 import { realpathSync } from "node:fs";
 
-export const GUEST_WORKSPACE = "/workspace";
 export const GUEST_PACKAGE = "/pi/package";
 export const GUEST_SKILLS = "/pi/skills";
 function stripAtPrefix(value: string): string {
@@ -17,35 +16,31 @@ export function isInsideHostPath(root: string, value: string): boolean {
   return relativePath === "" || (!relativePath.startsWith("..") && !path.isAbsolute(relativePath));
 }
 
-export function hostPathToGuest(localCwd: string, hostPath: string): string {
-  const relativePath = path.relative(localCwd, hostPath);
-  if (!isInsideHostPath(localCwd, hostPath)) return toPosix(hostPath);
-  return relativePath ? path.posix.join(GUEST_WORKSPACE, toPosix(relativePath)) : GUEST_WORKSPACE;
+export function hostPathToGuest(_localCwd: string, hostPath: string): string {
+  return toPosix(hostPath);
 }
 
 export function toGuestPath(localCwd: string, inputPath: string): string {
   const trimmed = stripAtPrefix(inputPath.trim());
-  if (!trimmed) return GUEST_WORKSPACE;
+  if (!trimmed) return toPosix(localCwd);
   if (path.isAbsolute(trimmed)) {
-    if (isInsideHostPath(localCwd, trimmed)) return hostPathToGuest(localCwd, trimmed);
-    return path.posix.resolve("/", toPosix(trimmed));
+    return toPosix(trimmed);
   }
-  return path.posix.resolve(GUEST_WORKSPACE, toPosix(trimmed));
+  return path.posix.resolve(toPosix(localCwd), toPosix(trimmed));
 }
 
 /**
- * Rewrite a tool path argument spelled as a host path into its guest spelling.
- * Mounted files have two spellings, and the host one (from MCP results, the
- * prompt's translation guidance, or absolute `@` completions) only exists on
- * the host — without this rewrite the container tools fail on the first
- * attempt and the model retries with the /workspace spelling. Spellings that
- * already resolve inside the container (relative, /workspace-absolute,
- * /pi/package, ...) pass through unchanged.
+ * Normalizes a tool path argument for the container.
+ *
+ * The working directory is bind-mounted at the same absolute path inside the
+ * container, so host paths and guest paths are identical. This only needs to
+ * strip the leading `@` completion prefix and convert absolute workspace paths
+ * to POSIX spelling; everything else passes through unchanged.
  */
 export function toolPathToGuest(localCwd: string, inputPath: string): string {
   const trimmed = stripAtPrefix(inputPath.trim());
   if (path.isAbsolute(trimmed) && isInsideHostPath(localCwd, trimmed)) {
-    return hostPathToGuest(localCwd, trimmed);
+    return toPosix(trimmed);
   }
   return inputPath;
 }

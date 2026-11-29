@@ -71,8 +71,8 @@ describe("resolveMounts", () => {
 
 describe("parseContainerMount", () => {
   it("parses a plain host:guest mount as writable", () => {
-    expect(parseContainerMount("/host/ws:/workspace")).toEqual({
-      guest: "/workspace",
+    expect(parseContainerMount("/host/ws:/guest/ws")).toEqual({
+      guest: "/guest/ws",
       readOnly: false,
     });
   });

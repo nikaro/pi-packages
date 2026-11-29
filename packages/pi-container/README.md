@@ -2,21 +2,21 @@
 
 Runs [Pi](https://pi.dev)'s tools inside a container, instead of on the host.
 
-The host working directory is bind-mounted at `/workspace` and file changes
-write through to the host. Every model-facing filesystem tool — `bash`, `!`
-commands, `read`, `write`, `edit`, `ls`, `find`, and `grep` — executes inside
-the container, so `/workspace` is the only workspace path spelling the model
-ever sees. The pi package itself is mounted read-only at `/pi/package` and the
+The host working directory is bind-mounted at the same absolute path inside the
+container, so file changes write through to the host and the same path spelling
+works in every tool. Every model-facing filesystem tool — `bash`, `!` commands,
+`read`, `write`, `edit`, `ls`, `find`, and `grep` — executes inside the
+container. The pi package itself is mounted read-only at `/pi/package` and the
 system prompt's documentation paths are rewritten to it. Loaded skills get the
 same treatment: their directories are mounted read-only under
 `/pi/skills/<skill-name>` and the prompt's skill locations are rewritten to
 those paths, so a skill stays loadable even when its directory on the host is
 reached through a symlink (resolved before mounting). Skills that already live
 inside the workspace or the pi package reuse those mounts instead. The prompt
-also states the path scope: built-in tools take container paths (`/workspace`,
-`/pi/package`, `/pi/skills`), while MCP tools and other extensions' tools run on
-the host and take host paths — with the `/workspace` ↔ host cwd mapping between
-the two views. The container uses its default network with no TLS interception —
+also states the path scope: built-in tools run in the container, MCP tools and
+other extensions' tools run on the host, and project paths are identical in both
+places. Only `/pi/package` and `/pi/skills` paths need translation when crossing
+the boundary. The container uses its default network with no TLS interception —
 no proxy environment variables or certificate authorities are injected.
 
 `ls`, `find`, and `grep` are not part of pi's default tool selection, so they
@@ -71,13 +71,14 @@ the env var carries a comma-separated list.
 By default the container shares the workspace's `node_modules` with the host,
 which is fine as long as both sides run on the same platform. Set
 `"nodeModules": true` in `container.json` (env `PI_CONTAINER_NODE_MODULES=true`)
-to instead shadow it with a tmpfs mounted at `/workspace/node_modules` — the
-container-local equivalent of a Kubernetes `emptyDir`: no host directory is
-created, but the mount is memory-backed and vanishes when the container stops,
-so run `pnpm install` inside the container again after each container restart. A
-single `node_modules` tree can only hold one platform's native binaries, so with
-shadowing enabled, host and container `pnpm install` runs never share state —
-each side keeps its own platform's binaries from the same lockfile.
+to instead shadow it with a tmpfs mounted at `<cwd>/node_modules` in the
+container — the container-local equivalent of a Kubernetes `emptyDir`: no host
+directory is created, but the mount is memory-backed and vanishes when the
+container stops, so run `pnpm install` inside the container again after each
+container restart. A single `node_modules` tree can only hold one platform's
+native binaries, so with shadowing enabled, host and container `pnpm install`
+runs never share state — each side keeps its own platform's binaries from the
+same lockfile.
 
 The default image is built from the package's [Dockerfile](Dockerfile)
 (`docker.io/alpine:3.24.4` plus git, bash, node, pnpm, python, uv, go, and
@@ -117,7 +118,7 @@ The repository root installs all extensions in the monorepo; see the
   after fd's result limit, so a search outside a git repo can under-fill that
   limit, and rg always scans everything (the host run kills rg once the match
   limit is proven exceeded).
-- Writes inside the container outside `/workspace` or `/pi/package` are
+- Writes inside the container outside the working directory or `/pi/package` are
   ephemeral and vanish with the container.
 - If pi is killed hard, the container leaks; remove leftovers with
   `container rm -f $(container ls -q --filter name=pi-container-)` or the docker

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { GUEST_PACKAGE, GUEST_SKILLS, GUEST_WORKSPACE } from "./paths.ts";
+import { GUEST_PACKAGE, GUEST_SKILLS, toPosix } from "./paths.ts";
 
 /**
  * The prompt block that states the container's path scope. Built-in tools are
@@ -13,18 +13,30 @@ export function containerPathGuidance(
   packageDir?: string,
   skillsMount?: boolean,
 ): string {
+  const cwd = toPosix(localCwd);
   const packageScope = packageDir
     ? `, ${GUEST_PACKAGE} for pi's README, docs/, and examples/ (read-only)`
     : "";
   const skillsScope = skillsMount ? `, ${GUEST_SKILLS} for loaded skills (read-only)` : "";
   const packageMap = packageDir ? `; ${GUEST_PACKAGE}/<path> is ${packageDir}/<path>` : "";
+  const containerOnlyPaths =
+    packageDir && skillsMount
+      ? `${GUEST_PACKAGE} and ${GUEST_SKILLS}`
+      : packageDir
+        ? GUEST_PACKAGE
+        : skillsMount
+          ? GUEST_SKILLS
+          : "";
+  const boundaryLine = containerOnlyPaths
+    ? `The working directory is bind-mounted at the same path in the container, so project paths are identical in both places. Only paths under ${containerOnlyPaths} exist only inside the container and must be translated when crossing the boundary${packageMap}.`
+    : `The working directory is bind-mounted at the same path in the container, so project paths are identical in both places.`;
   return [
-    `Current working directory: ${GUEST_WORKSPACE}`,
+    `Current working directory: ${cwd}`,
     "",
     "Tools run in two places and see only their own filesystem — match the path spelling to where the tool runs:",
-    `- Built-in tools (bash, read, write, edit, ls, find, grep) run inside the container: use container paths — ${GUEST_WORKSPACE} for the project (read-write)${packageScope}${skillsScope}.`,
-    `- MCP tools and other extensions' tools run on the host: use host paths — ${localCwd} for the project; container paths like ${GUEST_WORKSPACE} do not exist for them.`,
-    `- Translate when a path crosses the boundary: ${GUEST_WORKSPACE}/<path> is ${localCwd}/<path> on the host${packageMap}.`,
+    `- Built-in tools (bash, read, write, edit, ls, find, grep) run inside the container: use container paths — ${cwd} for the project (read-write)${packageScope}${skillsScope}.`,
+    `- MCP tools and other extensions' tools run on the host: use host paths — ${localCwd} for the project.`,
+    boundaryLine,
   ].join("\n");
 }
 

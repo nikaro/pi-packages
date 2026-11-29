@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { createContainerFindOps, runContainerGrep } from "../src/ops.ts";
 import type { ContainerSandbox } from "../src/runtime.ts";
 
+const PROJECT = "/home/user/project";
+
 /**
  * Fake sandbox dispatching on the in-container command name (fd/rg/test) with
  * canned exec results; records every call for argument assertions.
@@ -14,6 +16,7 @@ function fakeSandbox(commands: {
   const calls: string[][] = [];
   const sandbox = {
     name: "pi-container-test",
+    localCwd: PROJECT,
     runtime: "docker",
     execWithRestart: async (args: string[]) => {
       calls.push(args);
@@ -43,11 +46,11 @@ function rgEvent(type: "match" | "context", file: string, line: number, text: st
 
 describe("container find op", () => {
   const fdOutput = [
-    "/workspace/index.ts",
-    "/workspace/src/index.ts",
-    "/workspace/pkg/src/index.ts",
-    "/workspace/src/deep/util.ts\r",
-    "/workspace/node_modules/lib/index.js",
+    `${PROJECT}/index.ts`,
+    `${PROJECT}/src/index.ts`,
+    `${PROJECT}/pkg/src/index.ts`,
+    `${PROJECT}/src/deep/util.ts\r`,
+    `${PROJECT}/node_modules/lib/index.js`,
   ].join("\n");
   const container: ExecResult = { exitCode: 0, stdout: fdOutput, stderr: "" };
   const find = (response: () => ExecResult) => fakeSandbox({ fd: response });
@@ -55,15 +58,15 @@ describe("container find op", () => {
 
   it("builds pi's fd invocation and filters results by ignore", async () => {
     const { sandbox, calls } = find(() => ({ ...container, exitCode: 0 }));
-    const results = await createContainerFindOps(sandbox).glob("*.ts", "/workspace", {
+    const results = await createContainerFindOps(sandbox).glob("*.ts", PROJECT, {
       ignore: ["**/node_modules/**"],
       limit: 11,
     });
     expect(results).toEqual([
-      "/workspace/index.ts",
-      "/workspace/src/index.ts",
-      "/workspace/pkg/src/index.ts",
-      "/workspace/src/deep/util.ts",
+      `${PROJECT}/index.ts`,
+      `${PROJECT}/src/index.ts`,
+      `${PROJECT}/pkg/src/index.ts`,
+      `${PROJECT}/src/deep/util.ts`,
     ]);
     expect(fdCall(calls)).toEqual([
       "exec",
@@ -77,13 +80,13 @@ describe("container find op", () => {
       "11",
       "--",
       "*.ts",
-      "/workspace",
+      PROJECT,
     ]);
   });
 
   it("anchors relative path patterns with the glob-escaped search path", async () => {
     const { sandbox, calls } = find(() => container);
-    await createContainerFindOps(sandbox).glob("src/*.ts", "/workspace", {
+    await createContainerFindOps(sandbox).glob("src/*.ts", PROJECT, {
       ignore: [],
       limit: 11,
     });
@@ -100,8 +103,8 @@ describe("container find op", () => {
       "--full-path",
       "--ignore-case",
       "--",
-      "/workspace/src/*.ts",
-      "/workspace",
+      `${PROJECT}/src/*.ts`,
+      PROJECT,
     ]);
   });
 
@@ -110,12 +113,12 @@ describe("container find op", () => {
       // The ".git" probe succeeds at the search root, matching pi's
       // host-side walk inside a repo.
       test: (args) =>
-        args.at(-1) === "/workspace/.git"
+        args.at(-1) === `${PROJECT}/.git`
           ? { exitCode: 0, stdout: "", stderr: "" }
           : { exitCode: 1, stdout: "", stderr: "" },
       fd: () => container,
     });
-    await createContainerFindOps(sandbox).glob("/workspace/src/*.ts", "/workspace", {
+    await createContainerFindOps(sandbox).glob(`${PROJECT}/src/*.ts`, PROJECT, {
       ignore: [],
       limit: 11,
     });
@@ -130,15 +133,15 @@ describe("container find op", () => {
       "11",
       "--full-path",
       "--",
-      "/workspace/src/*.ts",
-      "/workspace",
+      `${PROJECT}/src/*.ts`,
+      PROJECT,
     ]);
   });
 
   it("throws fd's stderr on failure", async () => {
     const { sandbox } = find(() => ({ exitCode: 127, stdout: "", stderr: "exec: fd: not found" }));
     await expect(
-      createContainerFindOps(sandbox).glob("*.ts", "/workspace", { ignore: [], limit: 2 }),
+      createContainerFindOps(sandbox).glob("*.ts", PROJECT, { ignore: [], limit: 2 }),
     ).rejects.toThrow("exec: fd: not found");
   });
 });
@@ -155,7 +158,7 @@ describe("container grep op", () => {
       test: () => ({ exitCode: 0, stdout: "", stderr: "" }),
     });
     const result = await runContainerGrep(sandbox, {
-      path: "/workspace",
+      path: PROJECT,
       pattern: "x",
       glob: "./src/*.ts",
       context: 1,
@@ -167,7 +170,7 @@ describe("container grep op", () => {
     expect(calls.filter((call) => call.includes("rg")).at(-1)).toEqual([
       "exec",
       "-w",
-      "/workspace",
+      PROJECT,
       "pi-container-test",
       "rg",
       "--no-config",
@@ -189,7 +192,7 @@ describe("container grep op", () => {
     const { sandbox } = fakeSandbox({
       rg: () => ({
         exitCode: 0,
-        stdout: rgEvent("match", "/workspace/src/index.ts", 3, "const x = 1;\n"),
+        stdout: rgEvent("match", `${PROJECT}/src/index.ts`, 3, "const x = 1;\n"),
         stderr: "",
       }),
       test: (args) => ({
@@ -199,7 +202,7 @@ describe("container grep op", () => {
       }),
     });
     const result = await runContainerGrep(sandbox, {
-      path: "/workspace/src/index.ts",
+      path: `${PROJECT}/src/index.ts`,
       pattern: "x",
     });
     expect(result.content[0]?.text).toBe("index.ts:3: const x = 1;");
@@ -216,7 +219,7 @@ describe("container grep op", () => {
       test: () => ({ exitCode: 0, stdout: "", stderr: "" }),
     });
     const result = await runContainerGrep(sandbox, {
-      path: "/workspace",
+      path: PROJECT,
       pattern: "e",
       context: 1,
       limit: 1,
@@ -233,7 +236,7 @@ describe("container grep op", () => {
       rg: () => ({ exitCode: 0, stdout: rgEvent("match", "./a.ts", 1, `${long}\n`), stderr: "" }),
       test: () => ({ exitCode: 0, stdout: "", stderr: "" }),
     });
-    const result = await runContainerGrep(sandbox, { path: "/workspace", pattern: "a" });
+    const result = await runContainerGrep(sandbox, { path: PROJECT, pattern: "a" });
     expect(result.content[0]?.text).toBe(
       `a.ts:1: ${"a".repeat(500)}... [truncated]\n\n[Some lines truncated to 500 chars. Use read tool to see full lines]`,
     );
@@ -245,7 +248,7 @@ describe("container grep op", () => {
       rg: () => ({ exitCode: 1, stdout: "", stderr: "" }),
       test: () => ({ exitCode: 0, stdout: "", stderr: "" }),
     });
-    const noMatch = await runContainerGrep(none.sandbox, { path: "/workspace", pattern: "x" });
+    const noMatch = await runContainerGrep(none.sandbox, { path: PROJECT, pattern: "x" });
     expect(noMatch.content[0]?.text).toBe("No matches found");
 
     const failing = fakeSandbox({
@@ -253,7 +256,7 @@ describe("container grep op", () => {
       test: () => ({ exitCode: 0, stdout: "", stderr: "" }),
     });
     await expect(
-      runContainerGrep(failing.sandbox, { path: "/workspace", pattern: "x" }),
+      runContainerGrep(failing.sandbox, { path: PROJECT, pattern: "x" }),
     ).rejects.toThrow("regex parse error");
   });
 });

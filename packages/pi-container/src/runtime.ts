@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
-import { GUEST_WORKSPACE } from "./paths.ts";
 import { DEFAULT_RUNTIME } from "./env.ts";
 import type { ContainerFileConfig } from "./config.ts";
 
@@ -14,7 +13,7 @@ export const CONTAINER_SANDBOX_EVENT = "container:sandbox";
 
 /** One bind mount as the container sees it. */
 export interface ContainerMountInfo {
-  /** Guest path inside the container, e.g. /workspace. */
+  /** Guest path inside the container. */
   guest: string;
   /** True when the mount is read-only and writes do not reach the host. */
   readOnly: boolean;
@@ -24,7 +23,7 @@ export interface ContainerMountInfo {
 export interface ContainerSandboxEvent {
   active: boolean;
   runtime?: ContainerRuntime;
-  /** Guest path the host working directory is bind-mounted at. */
+  /** Path the host working directory is bind-mounted at (same absolute path in the container). */
   guestWorkspace?: string;
   /** All guest paths bind-mounted from the host, workspace included. */
   mounts?: ContainerMountInfo[];
@@ -140,10 +139,10 @@ type ExecOptions = {
 };
 
 /**
- * Long-lived container backing one pi session. The workspace is bind-mounted
- * rw at /workspace, the pi package read-only at /pi/package, and the configured
- * extra mounts plus the mounted skill dirs on top; everything else in the
- * container is ephemeral.
+ * Long-lived container backing one pi session. The working directory is
+ * bind-mounted rw at the same absolute path as on the host, the pi package
+ * read-only at /pi/package, and the configured extra mounts plus the mounted
+ * skill dirs on top; everything else in the container is ephemeral.
  */
 export class ContainerSandbox {
   readonly name: string;
@@ -215,7 +214,7 @@ export class ContainerSandbox {
       "--name",
       this.name,
       "-v",
-      `${this.localCwd}:${GUEST_WORKSPACE}`,
+      `${this.localCwd}:${this.localCwd}`,
       ...(this.extraVolume ? ["-v", this.extraVolume] : []),
       ...this.mounts.flatMap((mount) => ["-v", mount]),
       ...this.tmpfsMounts.flatMap((tmpfs) => ["--tmpfs", tmpfs]),

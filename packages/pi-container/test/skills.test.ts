@@ -73,7 +73,7 @@ describe("mergeSkillMounts", () => {
     );
   });
 
-  it("maps workspace skills to the /workspace view without mounting", () => {
+  it("maps workspace skills to the same path without mounting", () => {
     const projectSkillDir = path.join(workspace, ".pi", "skills", "project-skill");
     writeSkill(projectSkillDir, "project-skill");
     const state = emptySkillMountState();
@@ -83,8 +83,9 @@ describe("mergeSkillMounts", () => {
       mergeSkillMounts(state, [skillInput(advertised, "project-skill")], workspace, packageDir),
     ).toBe(false);
     expect(skillVolumeArgs(state)).toEqual([]);
-    expect(state.guestFilePaths.get(path.join(advertised, "SKILL.md"))).toBe(
-      "/workspace/.pi/skills/project-skill/SKILL.md",
+    const advertisedPath = path.join(advertised, "SKILL.md");
+    expect(state.guestFilePaths.get(advertisedPath)).toBe(
+      advertisedPath.split(path.sep).join(path.posix.sep),
     );
   });
 
