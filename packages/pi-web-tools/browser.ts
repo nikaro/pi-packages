@@ -4,6 +4,7 @@
  */
 import { spawn } from "node:child_process";
 import { mkdtemp, writeFile } from "node:fs/promises";
+import { access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { firefox, type BrowserContext, type Page } from "playwright-core";
@@ -71,7 +72,7 @@ function installFirefox(): Promise<void> {
 
 async function ensureFirefoxInstalled(): Promise<void> {
   try {
-    firefox.executablePath();
+    await access(firefox.executablePath());
   } catch {
     await installFirefox();
   }
