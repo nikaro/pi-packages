@@ -2,9 +2,11 @@
  * Browser path: Playwright Firefox renders JavaScript-heavy pages and passes
  * bot challenges that plain HTTP cannot.
  */
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { access, mkdtemp, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { firefox, type BrowserContext, type Page } from "playwright-core";
 import { isBotChallenge } from "./challenge.ts";
 
@@ -50,6 +52,70 @@ function envFlag(name: string): boolean {
   return v === "1" || v === "true";
 }
 
+function getPlaywrightCli(): string {
+  for (const pkg of ["playwright-core", "playwright"]) {
+    try {
+      const require = createRequire(import.meta.url);
+      return join(dirname(require.resolve(`${pkg}/package.json`)), "cli.js");
+    } catch {
+      // try next
+    }
+  }
+  throw new Error(
+    "Playwright CLI not found. Install browsers manually: npx playwright-core install firefox",
+  );
+}
+
+/** Install the Playwright Firefox build if it is missing. */
+function installFirefox(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let cli: string;
+    try {
+      cli = getPlaywrightCli();
+    } catch (err) {
+      reject(err);
+      return;
+    }
+
+    const child = spawn(process.execPath, [cli, "install", "firefox"], {
+      stdio: ["ignore", "pipe", "pipe"],
+      shell: false,
+    });
+
+    let stdout = "";
+    let stderr = "";
+    child.stdout?.on("data", (d) => {
+      stdout += String(d);
+    });
+    child.stderr?.on("data", (d) => {
+      stderr += String(d);
+    });
+
+    child.on("close", (code) => {
+      if (code === 0) {
+        resolve();
+      } else {
+        reject(
+          new Error(
+            `Playwright install exited with code ${code}.\nstdout: ${stdout.slice(0, 1000)}\nstderr: ${stderr.slice(0, 1000)}`,
+          ),
+        );
+      }
+    });
+    child.on("error", (err) => {
+      reject(new Error(`Failed to run Playwright install: ${err.message}`));
+    });
+  });
+}
+
+async function ensureFirefoxInstalled(): Promise<void> {
+  try {
+    await access(firefox.executablePath());
+  } catch {
+    await installFirefox();
+  }
+}
+
 export interface RenderOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -84,6 +150,8 @@ export class WebBrowser {
   }
 
   private async doLaunch(): Promise<BrowserContext> {
+    await ensureFirefoxInstalled();
+
     const profilePath = getProfilePath();
     const headed = envFlag("PI_WEB_TOOLS_HEADED");
     const channel = process.env.PI_WEB_TOOLS_CHANNEL || undefined;
