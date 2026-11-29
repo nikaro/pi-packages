@@ -3,10 +3,10 @@
  * bot challenges that plain HTTP cannot.
  */
 import { spawn } from "node:child_process";
-import { mkdtemp, writeFile } from "node:fs/promises";
-import { access } from "node:fs/promises";
+import { access, mkdtemp, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { firefox, type BrowserContext, type Page } from "playwright-core";
 import { isBotChallenge } from "./challenge.ts";
 
@@ -46,20 +46,52 @@ function envFlag(name: string): boolean {
   return v === "1" || v === "true";
 }
 
+function getPlaywrightCli(): string {
+  for (const pkg of ["playwright-core", "playwright"]) {
+    try {
+      const require = createRequire(import.meta.url);
+      return join(dirname(require.resolve(`${pkg}/package.json`)), "cli.js");
+    } catch {
+      // try next
+    }
+  }
+  throw new Error(
+    "Playwright CLI not found. Install browsers manually: npx playwright-core install firefox",
+  );
+}
+
 /** Install the Playwright Firefox build if it is missing. */
 function installFirefox(): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn("npx", ["playwright", "install", "firefox"], {
-      stdio: "inherit",
+    let cli: string;
+    try {
+      cli = getPlaywrightCli();
+    } catch (err) {
+      reject(err);
+      return;
+    }
+
+    const child = spawn(process.execPath, [cli, "install", "firefox"], {
+      stdio: ["ignore", "pipe", "pipe"],
       shell: false,
     });
+
+    let stdout = "";
+    let stderr = "";
+    child.stdout?.on("data", (d) => {
+      stdout += String(d);
+    });
+    child.stderr?.on("data", (d) => {
+      stderr += String(d);
+    });
+
     child.on("close", (code) => {
       if (code === 0) {
         resolve();
       } else {
         reject(
           new Error(
-            `Playwright install exited with code ${code}. Run manually: npx playwright install firefox`,
+            `Playwright install exited with code ${code}.\nstdout: ${stdout.slice(0, 1000)}\nstderr: ${stderr.slice(0, 1000)}`,
           ),
         );
       }
