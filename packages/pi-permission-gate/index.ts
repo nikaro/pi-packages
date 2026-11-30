@@ -394,14 +394,8 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     // The gate has no events of its own to report; authorizers that want
     // logging bring their own logger
     const log: AuthorizerLog = {
-      review: (event, details) => {
-        void event;
-        void details;
-      },
-      debug: (event, details) => {
-        void event;
-        void details;
-      },
+      review: (_event, _details) => {},
+      debug: (_event, _details) => {},
     };
 
     const chainResult = await runChain(surface, value, log, reason);
