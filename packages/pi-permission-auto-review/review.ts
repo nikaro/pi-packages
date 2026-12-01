@@ -7,6 +7,7 @@
  */
 import type { Api, AssistantMessage, Context, Model } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { resolveTimeoutMs } from "./config.ts";
 import type {
   AuthorizerLog,
   AuthorizerVerdict,
@@ -37,12 +38,14 @@ export function notifyReviewNotice(
 
 const DEFAULT_TIMEOUT_MS = 120000;
 
-/** How long to wait for the model. Override with PI_BASH_AUTO_REVIEW_TIMEOUT_MS. */
+/**
+ * How long to wait for the model when the caller passes no timeout: the
+ * built-in default, overridable with PI_AUTO_REVIEW_TIMEOUT (seconds). The
+ * auto-review.json config takes precedence over this; see resolveTimeoutMs
+ * in config.ts.
+ */
 function getTimeoutMs(): number {
-  const env = process.env.PI_BASH_AUTO_REVIEW_TIMEOUT_MS;
-  if (!env) return DEFAULT_TIMEOUT_MS;
-  const n = Number.parseInt(env, 10);
-  return Number.isNaN(n) ? DEFAULT_TIMEOUT_MS : n;
+  return resolveTimeoutMs(process.env, {}) ?? DEFAULT_TIMEOUT_MS;
 }
 const MAX_TOKENS = 4096; // cap on the model's answer
 const MAX_USER_CONTEXT_CHARS = 500; // cap on the user context sent along
@@ -285,10 +288,11 @@ export async function reviewWithModel(
   completeFn: CompleteFn,
   reason?: string,
   sandbox?: SandboxContext,
+  timeoutMs?: number,
 ): Promise<ReviewResult> {
   const controller = new AbortController();
-  const timeoutMs = getTimeoutMs();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timeout = timeoutMs ?? getTimeoutMs();
+  const timer = setTimeout(() => controller.abort(), timeout);
   const startedAt = Date.now();
   const { systemPrompt, userMessage } = buildPrompt(
     surface,
@@ -475,6 +479,7 @@ export async function doAuthorize(
   ctx: ExtensionContext | undefined,
   getLatestUserMessage: () => string,
   completeFn: CompleteFn | undefined,
+  timeoutMs?: number,
 ): Promise<AuthorizerVerdict> {
   const cwd = ctx?.cwd ?? process.cwd();
   const surface = surfaceOf(details);
@@ -526,6 +531,7 @@ export async function doAuthorize(
     resolvedCompleteFn,
     details.reason,
     details.sandbox,
+    timeoutMs,
   );
   for (const candidate of candidates.slice(1)) {
     if (!result.failed) break;
@@ -539,6 +545,7 @@ export async function doAuthorize(
       resolvedCompleteFn,
       details.reason,
       details.sandbox,
+      timeoutMs,
     );
   }
 

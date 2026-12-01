@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadAutoReviewConfig, resolveModelRefs } from "../config.ts";
+import { loadAutoReviewConfig, resolveModelRefs, resolveTimeoutMs } from "../config.ts";
 
 const TMP_DIR = join(process.cwd(), ".tmp-test-auto-review-config");
 
@@ -65,6 +65,22 @@ describe("loadAutoReviewConfig", () => {
     expect(result).toEqual({ models: ["a/1"] });
   });
 
+  it("reads an integer timeout in seconds", () => {
+    setup({ timeout: 30 });
+    expect(loadAutoReviewConfig(PROJECT_DIR, false, TMP_DIR)).toEqual({ timeout: 30 });
+  });
+
+  it("drops a bad timeout and warns", () => {
+    for (const bad of ["fast", 1.5, -1]) {
+      setup({ timeout: bad });
+      const { result, warns } = captureWarns(() =>
+        loadAutoReviewConfig(PROJECT_DIR, false, TMP_DIR),
+      );
+      expect(result).toEqual({});
+      expect(warns.some((w) => w.includes('"timeout"'))).toBe(true);
+    }
+  });
+
   it("warns when models is not an array", () => {
     setup({ models: "a/1" });
     const { result, warns } = captureWarns(() => loadAutoReviewConfig(PROJECT_DIR, false, TMP_DIR));
@@ -104,5 +120,27 @@ describe("resolveModelRefs", () => {
 
   it("returns nothing when neither env nor config set models", () => {
     expect(resolveModelRefs({}, {})).toEqual([]);
+  });
+});
+
+describe("resolveTimeoutMs", () => {
+  it("converts the config timeout from seconds to milliseconds", () => {
+    expect(resolveTimeoutMs({}, { timeout: 30 })).toBe(30000);
+    expect(resolveTimeoutMs({}, { timeout: 0 })).toBe(0);
+  });
+
+  it("returns undefined when neither env nor config set a timeout", () => {
+    expect(resolveTimeoutMs({}, {})).toBeUndefined();
+  });
+
+  it("lets PI_AUTO_REVIEW_TIMEOUT (seconds) win over the config", () => {
+    expect(resolveTimeoutMs({ PI_AUTO_REVIEW_TIMEOUT: "5" }, { timeout: 30 })).toBe(5000);
+    expect(resolveTimeoutMs({ PI_AUTO_REVIEW_TIMEOUT: "0" }, { timeout: 30 })).toBe(0);
+  });
+
+  it("falls through an invalid env value to the config", () => {
+    expect(resolveTimeoutMs({ PI_AUTO_REVIEW_TIMEOUT: "  " }, { timeout: 30 })).toBe(30000);
+    expect(resolveTimeoutMs({ PI_AUTO_REVIEW_TIMEOUT: "soon" }, { timeout: 30 })).toBe(30000);
+    expect(resolveTimeoutMs({ PI_AUTO_REVIEW_TIMEOUT: "-5" }, { timeout: 30 })).toBe(30000);
   });
 });

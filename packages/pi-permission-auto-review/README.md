@@ -79,6 +79,11 @@ that id in the available catalogue. The env var `PI_AUTO_REVIEW_MODELS`
 (comma-separated) wins over both files. Every defer, whatever its cause, still
 fails closed.
 
+Each attempt gets the review timeout: `"timeout": 60` in `auto-review.json` (env
+`PI_AUTO_REVIEW_TIMEOUT`, in seconds), default 120 seconds. The gate's own ask
+timeout (`timeoutMs` in `permissions.json`, milliseconds) still bounds the whole
+chain.
+
 ## Logging
 
 Every reviewed ask leaves one line in the shared

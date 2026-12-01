@@ -8,6 +8,11 @@
       "type": "array",
       "items": { "type": "string" },
       "description": "Reviewer models as provider/modelId refs, tried one at a time until one answers: the first model sharing the session model's provider goes first, then the list order (a bare modelId matches the available catalogue); default: the model Pi is running"
+    },
+    "timeout": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How long one review attempt may run, in seconds (default 120); PI_AUTO_REVIEW_TIMEOUT wins over this key"
     }
   }
 }

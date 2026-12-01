@@ -453,8 +453,8 @@ describe("reviewWithModel", () => {
   });
 
   it("returns defer on timeout", async () => {
-    const prev = process.env.PI_BASH_AUTO_REVIEW_TIMEOUT_MS;
-    process.env.PI_BASH_AUTO_REVIEW_TIMEOUT_MS = "50";
+    const prev = process.env.PI_AUTO_REVIEW_TIMEOUT;
+    process.env.PI_AUTO_REVIEW_TIMEOUT = "1";
     const completeFn = async (
       _model: unknown,
       _ctx: unknown,
@@ -478,9 +478,9 @@ describe("reviewWithModel", () => {
       expect(result.deferReason).toBe("timeout");
     } finally {
       if (prev === undefined) {
-        delete process.env.PI_BASH_AUTO_REVIEW_TIMEOUT_MS;
+        delete process.env.PI_AUTO_REVIEW_TIMEOUT;
       } else {
-        process.env.PI_BASH_AUTO_REVIEW_TIMEOUT_MS = prev;
+        process.env.PI_AUTO_REVIEW_TIMEOUT = prev;
       }
     }
   });
@@ -707,6 +707,26 @@ describe("doAuthorize", () => {
     );
     expect(verdict.kind).toBe("defer");
     expect(calls).toBe(1);
+  });
+
+  it("aborts a slow attempt with the passed timeout", async () => {
+    const completeFn = (_model: unknown, _ctx: unknown, opts?: { signal?: AbortSignal }) =>
+      new Promise<never>((_resolve, reject) => {
+        opts?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    const d = fakeDetails({ command: "ls" });
+    const log = fakeLog();
+    const verdict = await doAuthorize(
+      d,
+      log,
+      () => [fakeModel()],
+      undefined,
+      () => "",
+      completeFn,
+      30,
+    );
+    expect(verdict.kind).toBe("defer");
+    expect(log.entries[0]?.details?.deferReason).toBe("timeout");
   });
 
   it("defers after every configured model failed", async () => {

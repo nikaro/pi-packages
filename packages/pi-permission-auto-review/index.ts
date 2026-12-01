@@ -12,7 +12,7 @@ import { createLogger } from "../pi-permission-gate/log.ts";
 // The sandbox event contract lives with the runtime that emits it
 import { CONTAINER_SANDBOX_EVENT } from "../pi-container/src/runtime.ts";
 import type { ContainerSandboxEvent } from "../pi-container/src/runtime.ts";
-import { loadAutoReviewConfig, resolveModelRefs } from "./config.ts";
+import { loadAutoReviewConfig, resolveModelRefs, resolveTimeoutMs } from "./config.ts";
 import { doAuthorize, orderModels } from "./review.ts";
 import type {
   AuthorizerLog,
@@ -29,6 +29,7 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
   let extensionCtx: ExtensionContext | undefined;
   let latestUserMessage = "";
   let modelRefs: string[] = [];
+  let reviewTimeoutMs: number | undefined;
   let dispose: (() => void) | undefined;
 
   // Resolve configured refs to concrete models on each ask: the registry
@@ -76,10 +77,9 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
     model = ctx.model;
     extensionCtx = ctx;
     latestUserMessage = "";
-    modelRefs = resolveModelRefs(
-      process.env,
-      loadAutoReviewConfig(ctx.cwd, ctx.isProjectTrusted()),
-    );
+    const config = loadAutoReviewConfig(ctx.cwd, ctx.isProjectTrusted());
+    modelRefs = resolveModelRefs(process.env, config);
+    reviewTimeoutMs = resolveTimeoutMs(process.env, config);
   });
 
   pi.on("model_select", (event) => {
@@ -146,6 +146,7 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
         extensionCtx,
         () => latestUserMessage,
         undefined,
+        reviewTimeoutMs,
       )
         .then((v) => {
           // The verdict trail belongs in the info log: every ask handed to

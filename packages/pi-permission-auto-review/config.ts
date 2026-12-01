@@ -15,6 +15,8 @@ import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
 /** File-level config: any subset of the keys, validated on load. */
 export interface AutoReviewFileConfig {
   models?: string[];
+  /** Review timeout in seconds. */
+  timeout?: number;
 }
 
 function warn(source: string, message: string): void {
@@ -47,6 +49,11 @@ function loadFileConfig(path: string): AutoReviewFileConfig {
   } else if (r.models !== undefined) {
     warn(path, `"models" must be an array of strings; ignoring`);
   }
+  if (typeof r.timeout === "number" && Number.isInteger(r.timeout) && r.timeout >= 0) {
+    config.timeout = r.timeout;
+  } else if (r.timeout !== undefined) {
+    warn(path, `"timeout" must be a non-negative integer; ignoring`);
+  }
   return config;
 }
 
@@ -78,4 +85,21 @@ export function resolveModelRefs(env: NodeJS.ProcessEnv, config: AutoReviewFileC
   return raw
     .filter((entry): entry is string => typeof entry === "string" && !!entry.trim())
     .map((entry) => entry.trim());
+}
+
+/**
+ * Review timeout in milliseconds. The config and the PI_AUTO_REVIEW_TIMEOUT
+ * env var speak seconds; the env var wins, an invalid env value falls through
+ * to the config, and undefined means the caller's built-in default applies.
+ */
+export function resolveTimeoutMs(
+  env: NodeJS.ProcessEnv,
+  config: AutoReviewFileConfig,
+): number | undefined {
+  const fromEnv = env.PI_AUTO_REVIEW_TIMEOUT?.trim();
+  if (fromEnv) {
+    const seconds = Number.parseInt(fromEnv, 10);
+    if (Number.isInteger(seconds) && seconds >= 0) return seconds * 1000;
+  }
+  return config.timeout === undefined ? undefined : config.timeout * 1000;
 }
