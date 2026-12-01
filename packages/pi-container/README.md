@@ -12,12 +12,15 @@ same treatment: their directories are mounted read-only under
 `/pi/skills/<skill-name>` and the prompt's skill locations are rewritten to
 those paths, so a skill stays loadable even when its directory on the host is
 reached through a symlink (resolved before mounting). Skills that already live
-inside the workspace or the pi package reuse those mounts instead. The prompt
-also states the path scope: built-in tools run in the container, MCP tools and
-other extensions' tools run on the host, and project paths are identical in both
-places. Only `/pi/package` and `/pi/skills` paths need translation when crossing
-the boundary. The container uses its default network with no TLS interception —
-no proxy environment variables or certificate authorities are injected.
+inside the workspace or the pi package reuse those mounts instead. The host temp
+directory (`os.tmpdir()`) is mounted read-only at the same path, so pi's
+full-output files for truncated tool output — written by the pi process on the
+host — remain readable inside the container. The prompt also states the path
+scope: built-in tools run in the container, MCP tools and other extensions'
+tools run on the host, and project paths are identical in both places. Only
+`/pi/package` and `/pi/skills` paths need translation when crossing the
+boundary. The container uses its default network with no TLS interception — no
+proxy environment variables or certificate authorities are injected.
 
 `ls`, `find`, and `grep` are not part of pi's default tool selection, so they
 are registered inactive and only reach the model when the selection enables them

@@ -2,7 +2,12 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { containerEnvArgs, resolveNodeModulesShadow, sanitizeContainerEnv } from "../src/env.ts";
+import {
+  containerEnvArgs,
+  resolveNodeModulesShadow,
+  sanitizeContainerEnv,
+  tmpDirMount,
+} from "../src/env.ts";
 
 describe("sanitizeContainerEnv", () => {
   it("drops non-string values and passes strings through", () => {
@@ -44,6 +49,18 @@ describe("containerEnvArgs", () => {
 
   it("serializes sanitized entries as -e key=value pairs", () => {
     expect(containerEnvArgs({ EDITOR: "vim", PATH: "/usr/bin" })).toEqual(["-e", "EDITOR=vim"]);
+  });
+});
+
+describe("tmpDirMount", () => {
+  it("mounts the host temp dir read-only at the same guest path", () => {
+    expect(tmpDirMount("/var/folders/11/abc/T")).toBe(
+      "/var/folders/11/abc/T:/var/folders/11/abc/T:ro",
+    );
+  });
+
+  it("skips /tmp, whose read-only mount would shadow the container's writable temp dir", () => {
+    expect(tmpDirMount("/tmp")).toBeUndefined();
   });
 });
 

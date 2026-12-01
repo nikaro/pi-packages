@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ContainerFileConfig } from "./config.ts";
 
@@ -69,6 +70,17 @@ export function resolveMounts(env: NodeJS.ProcessEnv, config: ContainerFileConfi
   return raw
     .filter((entry): entry is string => typeof entry === "string" && !!entry.trim())
     .map((entry) => entry.trim());
+}
+
+/**
+ * Read-only bind mount of the host temp directory at the same guest path.
+ * pi saves the full output of truncated tool results under the host's
+ * os.tmpdir(), and the container-backed tools must be able to read those
+ * paths. /tmp is skipped: mounting the host's /tmp read-only would shadow
+ * the container's own writable temp dir.
+ */
+export function tmpDirMount(hostTmpDir = tmpdir()): string | undefined {
+  return hostTmpDir === "/tmp" ? undefined : `${hostTmpDir}:${hostTmpDir}:ro`;
 }
 
 const OFF_VALUES = new Set(["false", "0", "off"]);

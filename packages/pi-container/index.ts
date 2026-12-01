@@ -15,7 +15,10 @@
  * (and their platform-specific native binaries) apart; "nodeModules": false
  * in container.json shares one install with the host instead. The pi
  * package itself is mounted read-only at /pi/package
- * and the system prompt's documentation paths are rewritten to it.
+ * and the system prompt's documentation paths are rewritten to it. The host
+ * temp directory (os.tmpdir()) is mounted read-only at the same path, so pi's
+ * full-output files for truncated tool output are readable inside the
+ * container.
  * Loaded skills are made available the same way: their host directories are
  * mounted read-only under /pi/skills/<name> (symlinked skill directories are
  * resolved on the host before mounting, so advertised paths keep working) and
@@ -47,7 +50,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { loadContainerConfig, type ContainerFileConfig } from "./src/config.ts";
-import { resolveImage, resolveMounts, resolveNodeModulesShadow } from "./src/env.ts";
+import { resolveImage, resolveMounts, resolveNodeModulesShadow, tmpDirMount } from "./src/env.ts";
 import {
   createContainerBashOps,
   createContainerEditOps,
@@ -111,7 +114,12 @@ export default function (pi: ExtensionAPI) {
 
   async function ensureSandbox(): Promise<ContainerSandbox> {
     if (!sandbox) {
-      const mounts = [...resolveMounts(process.env, fileConfig), ...skillVolumeArgs(skillMounts)];
+      const tmpMount = tmpDirMount();
+      const mounts = [
+        ...(tmpMount ? [tmpMount] : []),
+        ...resolveMounts(process.env, fileConfig),
+        ...skillVolumeArgs(skillMounts),
+      ];
       // The workspace bind mount is rw, so node_modules would write through to
       // the host. Shadowing mounts a tmpfs there instead: the container gets
       // its own install without touching the host, at the cost of being
