@@ -68,8 +68,8 @@ call, the same as without this config; extra tokens are only spent when earlier
 models fail. (Each attempt gets the full review timeout, so a long list delays
 the worst case; the gate's own ask timeout still bounds the total.)
 
-The order puts the session's provider first: the first configured model from
-the same provider as the model Pi is running leads the chain — that provider is
+The order puts the session's provider first: the first configured model from the
+same provider as the model Pi is running leads the chain — that provider is
 already authenticated in this session — and the remaining models follow in the
 order written. A ref that resolves to no known model is skipped, and if nothing
 resolves the review falls back to the model Pi is running. Refs are

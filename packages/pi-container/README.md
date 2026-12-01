@@ -69,12 +69,12 @@ the env var carries a comma-separated list.
 ### Node modules
 
 For JS projects (a `package.json` or `node_modules` at the workspace root) the
-container shadows `node_modules` with a tmpfs mounted at `<cwd>/node_modules`
-— the container-local equivalent of a Kubernetes `emptyDir`: memory-backed and
+container shadows `node_modules` with a tmpfs mounted at `<cwd>/node_modules` —
+the container-local equivalent of a Kubernetes `emptyDir`: memory-backed and
 vanishing when the container stops, so run `pnpm install` inside the container
 again after each container restart. A single `node_modules` tree can only hold
-one platform's native binaries, so host and container `pnpm install` runs
-never share state — each side keeps its own platform's binaries from the same
+one platform's native binaries, so host and container `pnpm install` runs never
+share state — each side keeps its own platform's binaries from the same
 lockfile. Set `"nodeModules": false` in `container.json` (env
 `PI_CONTAINER_NODE_MODULES=off`) to share one install with the host instead
 (only safe when both sides run on the same platform); `true`/`on` forces the
