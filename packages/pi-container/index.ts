@@ -10,11 +10,11 @@
  *
  * The host working directory is bind-mounted rw at the same absolute path
  * inside the container, so file changes write through to the host and the
- * same path spelling works in every tool. The workspace's node_modules is
- * shared with the host by default; opt in to a tmpfs shadow at
- * <cwd>/node_modules with "nodeModules": true in container.json, keeping the
- * host's and the container's pnpm installs (and their platform-specific native
- * binaries) apart. The pi package itself is mounted read-only at /pi/package
+ * same path spelling works in every tool. JS projects get a tmpfs shadow at
+ * <cwd>/node_modules, keeping the host's and the container's pnpm installs
+ * (and their platform-specific native binaries) apart; "nodeModules": false
+ * in container.json shares one install with the host instead. The pi
+ * package itself is mounted read-only at /pi/package
  * and the system prompt's documentation paths are rewritten to it.
  * Loaded skills are made available the same way: their host directories are
  * mounted read-only under /pi/skills/<name> (symlinked skill directories are
@@ -116,7 +116,7 @@ export default function (pi: ExtensionAPI) {
       // the host. Shadowing mounts a tmpfs there instead: the container gets
       // its own install without touching the host, at the cost of being
       // memory-backed and lost when the container stops.
-      nodeModulesTmpfs = resolveNodeModulesShadow(process.env, fileConfig);
+      nodeModulesTmpfs = resolveNodeModulesShadow(process.env, fileConfig, localCwd);
       const tmpfs = nodeModulesTmpfs ? [path.posix.join(toPosix(localCwd), "node_modules")] : [];
       activeMounts = mounts;
       sandbox = new ContainerSandbox(

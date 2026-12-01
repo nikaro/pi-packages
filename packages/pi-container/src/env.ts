@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { ContainerFileConfig } from "./config.ts";
 
 export const DEFAULT_IMAGE = "git.karolak.fr/nicolas/pi-packages:latest";
@@ -72,17 +74,19 @@ export function resolveMounts(env: NodeJS.ProcessEnv, config: ContainerFileConfi
 const OFF_VALUES = new Set(["false", "0", "off"]);
 
 /**
- * Whether the container shadows the workspace's node_modules. Off by default
- * so starting pi in a workspace leaves no stray directory behind; when
- * enabled, a single node_modules tree can only hold one platform's native
- * binaries, so host and container pnpm installs must never write the same
- * tree — whichever installed last would leave the other side with unusable
- * binaries. Enable with the "nodeModules" key in container.json or the
- * PI_CONTAINER_NODE_MODULES env var (true/1/on).
+ * Whether the container shadows the workspace's node_modules with a tmpfs. A
+ * single node_modules tree can only hold one platform's native binaries, so
+ * host and container pnpm installs must never write the same tree — whichever
+ * installed last would leave the other side with unusable binaries. JS
+ * projects (package.json or node_modules at the workspace root) therefore get
+ * the shadow by default; "nodeModules": false in container.json or
+ * PI_CONTAINER_NODE_MODULES=off shares one install between host and container
+ * instead, and an explicit true/1/on forces the shadow in every project.
  */
 export function resolveNodeModulesShadow(
   env: NodeJS.ProcessEnv,
   config: ContainerFileConfig,
+  cwd: string,
 ): boolean {
   const fromEnv = env.PI_CONTAINER_NODE_MODULES?.trim().toLowerCase();
   if (fromEnv) return !OFF_VALUES.has(fromEnv);
@@ -91,5 +95,5 @@ export function resolveNodeModulesShadow(
   if (typeof fromConfig === "string" && fromConfig.trim()) {
     return !OFF_VALUES.has(fromConfig.trim().toLowerCase());
   }
-  return false;
+  return existsSync(join(cwd, "package.json")) || existsSync(join(cwd, "node_modules"));
 }

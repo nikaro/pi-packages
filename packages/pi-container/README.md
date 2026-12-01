@@ -58,7 +58,7 @@ every key it sets, and is only read when the project is trusted:
 | `runtime`     | `PI_CONTAINER_RUNTIME`      | `container`                                 |
 | `image`       | `PI_CONTAINER_IMAGE`        | `git.karolak.fr/nicolas/pi-packages:latest` |
 | `mounts`      | `PI_CONTAINER_MOUNTS`       | —                                           |
-| `nodeModules` | `PI_CONTAINER_NODE_MODULES` | disabled                                    |
+| `nodeModules` | `PI_CONTAINER_NODE_MODULES` | auto (JS projects)                          |
 
 Env vars win over both files. `runtime` is `container` (Apple container,
 default) or `docker`.
@@ -68,17 +68,17 @@ the env var carries a comma-separated list.
 
 ### Node modules
 
-By default the container shares the workspace's `node_modules` with the host,
-which is fine as long as both sides run on the same platform. Set
-`"nodeModules": true` in `container.json` (env `PI_CONTAINER_NODE_MODULES=true`)
-to instead shadow it with a tmpfs mounted at `<cwd>/node_modules` in the
-container — the container-local equivalent of a Kubernetes `emptyDir`: no host
-directory is created, but the mount is memory-backed and vanishes when the
-container stops, so run `pnpm install` inside the container again after each
-container restart. A single `node_modules` tree can only hold one platform's
-native binaries, so with shadowing enabled, host and container `pnpm install`
-runs never share state — each side keeps its own platform's binaries from the
-same lockfile.
+For JS projects (a `package.json` or `node_modules` at the workspace root) the
+container shadows `node_modules` with a tmpfs mounted at `<cwd>/node_modules`
+— the container-local equivalent of a Kubernetes `emptyDir`: memory-backed and
+vanishing when the container stops, so run `pnpm install` inside the container
+again after each container restart. A single `node_modules` tree can only hold
+one platform's native binaries, so host and container `pnpm install` runs
+never share state — each side keeps its own platform's binaries from the same
+lockfile. Set `"nodeModules": false` in `container.json` (env
+`PI_CONTAINER_NODE_MODULES=off`) to share one install with the host instead
+(only safe when both sides run on the same platform); `true`/`on` forces the
+shadow in every project.
 
 The default image is built from the package's [Dockerfile](Dockerfile)
 (`docker.io/alpine:3.24.4` plus git, bash, node, pnpm, python, uv, go, and
