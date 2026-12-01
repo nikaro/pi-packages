@@ -23,7 +23,7 @@ command or path to the current model, which rates the risk and answers `allow`,
   steps aside so you decide
 - **sandbox-aware** — when [`pi-container`](../pi-container) is loaded, its
   `container:sandbox` event tells the reviewer that commands run inside the
-  container: only the host-mounted guest paths (the `/workspace` mount and any
+  container: only the host-mounted guest paths (the workspace mount and any
   extra mounts) can reach the host, while the container's own `/`, `$HOME`, and
   system directories are ephemeral. Without the container, every path is treated
   as a real host path. Each environment's rules are stated inside the review

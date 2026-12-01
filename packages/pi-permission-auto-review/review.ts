@@ -133,7 +133,8 @@ function buildEnvironmentNote(sandbox?: SandboxContext): string {
       "</execution_environment>",
     ].join("\n");
   }
-  const guestWorkspace = clean(sandbox.guestWorkspace ?? "/workspace");
+  const guestWorkspace =
+    sandbox.guestWorkspace === undefined ? undefined : clean(sandbox.guestWorkspace);
   const mounts = (sandbox.mounts ?? [])
     .map((m) => `${clean(m.guest)}${m.readOnly ? " (read-only)" : " (writable)"}`)
     .join(", ");
@@ -141,7 +142,7 @@ function buildEnvironmentNote(sandbox?: SandboxContext): string {
     "<execution_environment>",
     "mode: container",
     `Commands run inside a container; only the host-mounted guest paths below reach the host. The container's own /, $HOME, and system directories are ephemeral.`,
-    `Host workspace mount: ${guestWorkspace} (writable)`,
+    ...(guestWorkspace === undefined ? [] : [`Host workspace mount: ${guestWorkspace} (writable)`]),
     mounts ? `Other host-mounted guest paths: ${mounts}` : "Other host-mounted guest paths: none",
     "Environment rules:",
     "- Running freshly downloaded code (pipe-to-shell such as curl|sh, npx -y, pnpm dlx, npm exec, install-time lifecycle scripts) is medium, not critical: routine package installs and tool runs are allowed, and damage outside the mounted paths dies with the container.",

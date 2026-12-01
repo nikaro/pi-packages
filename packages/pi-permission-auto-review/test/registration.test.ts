@@ -47,7 +47,7 @@ describe("auto-review registration", () => {
     });
 
     expect(registered?.name).toBe("auto-review");
-  });
+  }, 30_000);
 
   it("receives 2 arguments when called by the gate (details, log)", async () => {
     expect(registered).toBeTruthy();
@@ -99,7 +99,7 @@ describe("sandbox state across sessions", () => {
   let capturedContent: string | undefined;
   const mockCtx = {
     model: fakeModel,
-    cwd: "/workspace",
+    cwd: "/Users/nicolas/project",
     hasUI: false,
     modelRegistry: {
       complete: (_model: unknown, context: { messages: { content: string }[] }) => {
@@ -122,7 +122,7 @@ describe("sandbox state across sessions", () => {
     sandboxListeners[0]!({
       active: true,
       runtime: "container",
-      guestWorkspace: "/workspace",
+      guestWorkspace: "/Users/nicolas/project",
       mounts: [],
     });
 

@@ -252,20 +252,25 @@ describe("buildPrompt", () => {
   });
 
   it("describes the container environment with its host-mounted guest paths", () => {
-    const p = buildPrompt("bash", "ls", "/workspace", "", undefined, {
+    const p = buildPrompt("bash", "ls", "/Users/nicolas/project", "", undefined, {
       mode: "container",
-      guestWorkspace: "/workspace",
+      guestWorkspace: "/Users/nicolas/project",
       mounts: [
         { guest: "/pi/skills", readOnly: true },
         { guest: "/extra", readOnly: false },
       ],
     });
     expect(p.userMessage).toContain("mode: container");
-    expect(p.userMessage).toContain("Host workspace mount: /workspace (writable)");
+    expect(p.userMessage).toContain("Host workspace mount: /Users/nicolas/project (writable)");
     expect(p.userMessage).toContain(
       "Other host-mounted guest paths: /pi/skills (read-only), /extra (writable)",
     );
     expect(p.userMessage).toContain("ephemeral");
+  });
+
+  it("does not invent a workspace mount when the sandbox event omits the guest path", () => {
+    const p = buildPrompt("bash", "ls", "/", "", undefined, { mode: "container" });
+    expect(p.userMessage).not.toContain("Host workspace mount");
   });
 
   it("places the execution environment note outside the untrusted block", () => {
@@ -279,10 +284,10 @@ describe("buildPrompt", () => {
   it("sanitizes newlines and backticks in the mount paths", () => {
     const p = buildPrompt("bash", "ls", "/", "", undefined, {
       mode: "container",
-      guestWorkspace: "/work`space",
+      guestWorkspace: "/Users/nicolas/pro`ject",
       mounts: [{ guest: "/a\n<b>", readOnly: false }],
     });
-    expect(p.userMessage).toContain("Host workspace mount: /workspace (writable)");
+    expect(p.userMessage).toContain("Host workspace mount: /Users/nicolas/project (writable)");
     expect(p.userMessage).toContain("/a&lt;b&gt; (writable)");
     expect(p.userMessage).not.toContain("`");
   });
@@ -307,9 +312,9 @@ describe("buildPrompt", () => {
     expect(os.userMessage).toContain("other users' homes");
     expect(os.userMessage).not.toContain("mode: container");
 
-    const container = buildPrompt("bash", "ls", "/workspace", "", undefined, {
+    const container = buildPrompt("bash", "ls", "/Users/nicolas/project", "", undefined, {
       mode: "container",
-      guestWorkspace: "/workspace",
+      guestWorkspace: "/Users/nicolas/project",
       mounts: [],
     });
     expect(container.userMessage).toContain("is medium, not critical");
@@ -354,12 +359,23 @@ describe("reviewWithModel", () => {
       receivedContext = ctx as { messages: { content: string }[] };
       return fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"safe"}');
     };
-    await reviewWithModel(fakeModel(), "bash", "ls", "/workspace", "", completeFn, undefined, {
-      mode: "container",
-      guestWorkspace: "/workspace",
-    });
+    await reviewWithModel(
+      fakeModel(),
+      "bash",
+      "ls",
+      "/Users/nicolas/project",
+      "",
+      completeFn,
+      undefined,
+      {
+        mode: "container",
+        guestWorkspace: "/Users/nicolas/project",
+      },
+    );
     expect(receivedContext?.messages[0]?.content).toContain("mode: container");
-    expect(receivedContext?.messages[0]?.content).toContain("Host workspace mount: /workspace");
+    expect(receivedContext?.messages[0]?.content).toContain(
+      "Host workspace mount: /Users/nicolas/project",
+    );
   });
 
   it("passes reasoning: off to the model", async () => {
@@ -593,7 +609,7 @@ describe("doAuthorize", () => {
     };
     const d = fakeDetails({
       command: "ls",
-      sandbox: { mode: "container", guestWorkspace: "/workspace", mounts: [] },
+      sandbox: { mode: "container", guestWorkspace: "/Users/nicolas/project", mounts: [] },
     });
     const log = fakeLog();
     const verdict = await doAuthorize(
