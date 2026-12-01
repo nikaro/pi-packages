@@ -71,6 +71,10 @@ type ReviewResult = {
   verdict: AuthorizerVerdict;
   latencyMs: number;
   deferReason?: string;
+  /** The review itself failed (timeout, call error, unreadable answer) —
+   * a reason to try the next configured model, unlike a defer the model
+   * chose, which is a real answer. */
+  failed?: boolean;
   rationale?: string;
   rawText?: string;
   stopReason?: string;
@@ -346,6 +350,7 @@ export async function reviewWithModel(
         verdict: { kind: "defer" },
         latencyMs,
         deferReason,
+        failed: true,
         rawText: text,
         stopReason: reply.stopReason,
         errorMessage: reply.errorMessage,
@@ -384,12 +389,14 @@ export async function reviewWithModel(
         verdict: { kind: "defer" },
         latencyMs,
         deferReason: "timeout",
+        failed: true,
       };
     }
     return {
       verdict: { kind: "defer" },
       latencyMs,
       deferReason: "call-failed",
+      failed: true,
       errorMessage: error instanceof Error ? error.message : String(error),
     };
   } finally {
@@ -442,6 +449,21 @@ export function surfaceOf(details: PromptPermissionDetails): string {
 }
 
 /**
+ * Order the configured review candidates. The session's provider is the one
+ * already authenticated and working in this session, so its first configured
+ * model is tried first; the rest keep the configured order.
+ */
+export function orderModels(
+  models: Model<Api>[],
+  sessionModel: Model<Api> | undefined,
+): Model<Api>[] {
+  if (!sessionModel) return models;
+  const sameProvider = models.find((m) => m.provider === sessionModel.provider);
+  if (!sameProvider) return models;
+  return [sameProvider, ...models.filter((m) => m !== sameProvider)];
+}
+
+/**
  * Review one permission ask with the model. Everything that can go wrong —
  * no model, nothing to review, a failed or unreadable call — ends in defer,
  * so the user decides.
@@ -449,7 +471,7 @@ export function surfaceOf(details: PromptPermissionDetails): string {
 export async function doAuthorize(
   details: PromptPermissionDetails,
   log: AuthorizerLog,
-  getModel: () => Model<Api> | undefined,
+  getModels: () => Model<Api>[],
   ctx: ExtensionContext | undefined,
   getLatestUserMessage: () => string,
   completeFn: CompleteFn | undefined,
@@ -458,8 +480,8 @@ export async function doAuthorize(
   const surface = surfaceOf(details);
   // The gate only calls authorizers for rules that say ask
 
-  const model = getModel() ?? ctx?.model;
-  if (!model) {
+  const candidates = getModels();
+  if (!candidates.length) {
     const value = extractValue(details, surface) ?? "";
     logReview(log, {
       requestId: details.requestId,
@@ -472,6 +494,7 @@ export async function doAuthorize(
     });
     return { kind: "defer" };
   }
+  const modelId = (model: Model<Api>) => `${model.provider}/${model.id}`;
 
   // Prefer the session's model registry; fall back to the injected complete
   // function (used by tests)
@@ -483,7 +506,7 @@ export async function doAuthorize(
       requestId: details.requestId,
       surface,
       value: value ?? "",
-      modelId: `${model.provider}/${model.id}`,
+      modelId: modelId(candidates[0]!),
       latencyMs: 0,
       verdict: "defer",
       sandboxMode: details.sandbox?.mode,
@@ -491,7 +514,10 @@ export async function doAuthorize(
     return { kind: "defer" };
   }
 
-  const result = await reviewWithModel(
+  // Candidates run in order; only a failed or unreadable review moves on to
+  // the next model — a defer the model chose is a real answer.
+  let model = candidates[0]!;
+  let result = await reviewWithModel(
     model,
     surface,
     value,
@@ -501,6 +527,20 @@ export async function doAuthorize(
     details.reason,
     details.sandbox,
   );
+  for (const candidate of candidates.slice(1)) {
+    if (!result.failed) break;
+    model = candidate;
+    result = await reviewWithModel(
+      candidate,
+      surface,
+      value,
+      cwd,
+      resolvedUserContext,
+      resolvedCompleteFn,
+      details.reason,
+      details.sandbox,
+    );
+  }
 
   const reason =
     result.verdict.kind === "allow"

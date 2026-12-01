@@ -101,7 +101,10 @@ describe("sandbox state across sessions", () => {
     model: fakeModel,
     cwd: "/Users/nicolas/project",
     hasUI: false,
+    isProjectTrusted: () => true,
     modelRegistry: {
+      find: () => undefined,
+      getAvailable: () => [],
       complete: (_model: unknown, context: { messages: { content: string }[] }) => {
         capturedContent = context.messages[0]?.content;
         const reply = {

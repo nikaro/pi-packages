@@ -4,6 +4,7 @@ import {
   buildPrompt,
   doAuthorize,
   extractValue,
+  orderModels,
   parseVerdict,
   reviewWithModel,
   surfaceOf,
@@ -495,6 +496,26 @@ describe("reviewWithModel", () => {
   });
 });
 
+describe("orderModels", () => {
+  const a = { provider: "infomaniak", id: "a" } as any;
+  const b = { provider: "anthropic", id: "b" } as any;
+  const c = { provider: "infomaniak", id: "c" } as any;
+
+  it("tries the first configured model of the session's provider first", () => {
+    const session = { provider: "infomaniak", id: "main" } as any;
+    expect(orderModels([b, a, c], session)).toEqual([a, b, c]);
+  });
+
+  it("keeps the configured order when no model shares the session's provider", () => {
+    const session = { provider: "openai", id: "main" } as any;
+    expect(orderModels([b, a], session)).toEqual([b, a]);
+  });
+
+  it("keeps the configured order without a session model", () => {
+    expect(orderModels([b, a], undefined)).toEqual([b, a]);
+  });
+});
+
 describe("doAuthorize", () => {
   it("reviews any surface, not just bash/external_directory", async () => {
     const completeFn = async () =>
@@ -510,7 +531,7 @@ describe("doAuthorize", () => {
     const verdict = await doAuthorize(
       d,
       log,
-      () => fakeModel(),
+      () => [fakeModel()],
       undefined,
       () => "",
       completeFn,
@@ -524,7 +545,7 @@ describe("doAuthorize", () => {
     const verdict = await doAuthorize(
       d,
       log,
-      () => undefined,
+      () => [],
       undefined,
       () => "",
       undefined,
@@ -558,7 +579,7 @@ describe("doAuthorize", () => {
     const verdict = await doAuthorize(
       d,
       log,
-      () => fakeModel(),
+      () => [fakeModel()],
       undefined,
       () => "",
       undefined,
@@ -575,7 +596,7 @@ describe("doAuthorize", () => {
     const verdict = await doAuthorize(
       d,
       log,
-      () => fakeModel(),
+      () => [fakeModel()],
       undefined,
       () => "",
       completeFn,
@@ -593,7 +614,7 @@ describe("doAuthorize", () => {
     const verdict = await doAuthorize(
       d,
       log,
-      () => fakeModel(),
+      () => [fakeModel()],
       undefined,
       () => "",
       completeFn,
@@ -615,7 +636,7 @@ describe("doAuthorize", () => {
     const verdict = await doAuthorize(
       d,
       log,
-      () => fakeModel(),
+      () => [fakeModel()],
       undefined,
       () => "",
       completeFn,
@@ -633,12 +654,78 @@ describe("doAuthorize", () => {
     const verdict = await doAuthorize(
       d,
       log,
-      () => fakeModel(),
+      () => [fakeModel()],
       undefined,
       () => "",
       completeFn,
     );
     expect(verdict.kind).toBe("defer");
+  });
+
+  it("falls through to the next model when one fails and logs its verdict", async () => {
+    let calls = 0;
+    const completeFn = async (model: unknown) => {
+      calls++;
+      if ((model as { id: string }).id === "first") {
+        return fakeAssistantMessage("not json at all");
+      }
+      return fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"safe"}');
+    };
+    const d = fakeDetails({ command: "ls" });
+    const log = fakeLog();
+    const first = { provider: "test", id: "first" } as any;
+    const second = { provider: "test", id: "second" } as any;
+    const verdict = await doAuthorize(
+      d,
+      log,
+      () => [first, second],
+      undefined,
+      () => "",
+      completeFn,
+    );
+    expect(verdict.kind).toBe("allow");
+    expect(log.entries[0]?.details?.modelId).toBe("test/second");
+    // the first model also got its format-correction retries before the
+    // fallback kicked in
+    expect(calls).toBe(4);
+  });
+
+  it("keeps a defer the model chose instead of falling through", async () => {
+    let calls = 0;
+    const completeFn = async () => {
+      calls++;
+      return fakeAssistantMessage('{"outcome":"defer","risk":"medium","rationale":"unclear"}');
+    };
+    const d = fakeDetails({ command: "weird-cmd" });
+    const verdict = await doAuthorize(
+      d,
+      fakeLog(),
+      () => [fakeModel(), fakeModel()],
+      undefined,
+      () => "",
+      completeFn,
+    );
+    expect(verdict.kind).toBe("defer");
+    expect(calls).toBe(1);
+  });
+
+  it("defers after every configured model failed", async () => {
+    const completeFn = async () => {
+      throw new Error("provider down");
+    };
+    const d = fakeDetails({ command: "ls" });
+    const log = fakeLog();
+    const verdict = await doAuthorize(
+      d,
+      log,
+      () => [fakeModel(), fakeModel()],
+      undefined,
+      () => "",
+      completeFn,
+    );
+    expect(verdict.kind).toBe("defer");
+    expect(log.entries[0]?.details?.deferReason).toBe("call-failed");
+    expect(log.entries[0]?.details?.errorMessage).toBe("provider down");
   });
 });
 

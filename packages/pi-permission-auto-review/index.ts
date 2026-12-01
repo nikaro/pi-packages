@@ -12,7 +12,8 @@ import { createLogger } from "../pi-permission-gate/log.ts";
 // The sandbox event contract lives with the runtime that emits it
 import { CONTAINER_SANDBOX_EVENT } from "../pi-container/src/runtime.ts";
 import type { ContainerSandboxEvent } from "../pi-container/src/runtime.ts";
-import { doAuthorize } from "./review.ts";
+import { loadAutoReviewConfig, resolveModelRefs } from "./config.ts";
+import { doAuthorize, orderModels } from "./review.ts";
 import type {
   AuthorizerLog,
   AuthorizerVerdict,
@@ -27,7 +28,37 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
   let model: Model<Api> | undefined;
   let extensionCtx: ExtensionContext | undefined;
   let latestUserMessage = "";
+  let modelRefs: string[] = [];
   let dispose: (() => void) | undefined;
+
+  // Resolve configured refs to concrete models on each ask: the registry
+  // fills in late and auth state changes, and "provider/modelId" refs resolve
+  // directly while a bare "modelId" matches the first available model. Refs
+  // that resolve to nothing fall back to the session model, so a typo in the
+  // config degrades to the old behavior instead of silencing the reviewer.
+  const reviewCandidates = (): Model<Api>[] => {
+    const sessionModel = model ?? extensionCtx?.model;
+    if (!modelRefs.length) return sessionModel ? [sessionModel] : [];
+    const registry = extensionCtx?.modelRegistry;
+    if (!registry) return sessionModel ? [sessionModel] : [];
+    const models: Model<Api>[] = [];
+    for (const ref of modelRefs) {
+      const slash = ref.indexOf("/");
+      const resolved =
+        slash === -1
+          ? registry.getAvailable().find((m) => m.id === ref)
+          : registry.find(ref.slice(0, slash), ref.slice(slash + 1));
+      if (!resolved) {
+        logger.debug("unknown model ref:", ref);
+        continue;
+      }
+      if (!models.some((m) => m.provider === resolved.provider && m.id === resolved.id)) {
+        models.push(resolved);
+      }
+    }
+    if (!models.length) return sessionModel ? [sessionModel] : [];
+    return orderModels(models, sessionModel);
+  };
   // Where tool calls run: pi-container announces its boundary on
   // "container:sandbox"; without it, calls run directly on the host OS.
   // Never reset this on session_start/session_shutdown: pi awaits
@@ -45,6 +76,10 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
     model = ctx.model;
     extensionCtx = ctx;
     latestUserMessage = "";
+    modelRefs = resolveModelRefs(
+      process.env,
+      loadAutoReviewConfig(ctx.cwd, ctx.isProjectTrusted()),
+    );
   });
 
   pi.on("model_select", (event) => {
@@ -107,7 +142,7 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
       return doAuthorize(
         { ...details, sandbox },
         log,
-        () => model,
+        reviewCandidates,
         extensionCtx,
         () => latestUserMessage,
         undefined,

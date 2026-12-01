@@ -1,8 +1,8 @@
 # pi-permission-auto-review
 
-Answers permission questions with the model Pi is already running: when the
-permission gate has a question, this extension asks the model whether the call
-is safe. No setup, no extra model.
+Answers permission questions with a model: by default the one Pi is already
+running, or a configured reviewer chain. When the permission gate has a
+question, this extension asks the model whether the call is safe.
 
 ## What it does
 
@@ -30,8 +30,6 @@ command or path to the current model, which rates the risk and answers `allow`,
   prompt's `<execution_environment>` note — the sole authority the reviewer
   applies, so it never weighs rules for an environment it is not in. The mode
   rides along in each ask's log entry as `sandbox: container|os`
-- No config file
-- No model choice — it uses whatever model Pi is running
 - Logging lives with the gate: both write `~/.pi/agent/logs/permission.log`
 
 ## Enable
@@ -50,6 +48,36 @@ config:
   }
 }
 ```
+
+## Models
+
+By default the review runs on whatever model Pi is running. Configure your own
+reviewer models in `~/.pi/agent/auto-review.json` or, for one project, in
+`<project>/.pi/auto-review.json` (the project file wins):
+
+```json
+{
+  "models": ["anthropic/claude-haiku-4-5", "openai/gpt-5-mini"]
+}
+```
+
+The models are tried one at a time, in order: the review goes to the first
+model, and the next is called only when that attempt fails — times out, errors,
+or returns an unreadable answer. A working first model means exactly one model
+call, the same as without this config; extra tokens are only spent when earlier
+models fail. (Each attempt gets the full review timeout, so a long list delays
+the worst case; the gate's own ask timeout still bounds the total.)
+
+The order puts the session's provider first: the first configured model from
+the same provider as the model Pi is running leads the chain — that provider is
+already authenticated in this session — and the remaining models follow in the
+order written. A ref that resolves to no known model is skipped, and if nothing
+resolves the review falls back to the model Pi is running. Refs are
+`provider/modelId`, resolved through Pi's model registry including
+extension-registered providers; a bare `modelId` matches the first model with
+that id in the available catalogue. The env var `PI_AUTO_REVIEW_MODELS`
+(comma-separated) wins over both files. Every defer, whatever its cause, still
+fails closed.
 
 ## Logging
 
