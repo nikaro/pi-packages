@@ -84,8 +84,10 @@ lockfile. Set `"nodeModules": false` in `container.json` (env
 shadow in every project.
 
 The default image is built from the package's [Dockerfile](Dockerfile)
-(`docker.io/alpine:3.24.4` plus git, bash, node, pnpm, python, uv, go, and
-common CLI tools); build and push your own if you need a different toolset.
+(`docker.io/alpine:3.24.4` plus git, bash, node, pnpm, python, uv, go, common
+CLI tools, and the language servers backing pi-lsp's catalog — TypeScript,
+Python, Go, OpenTofu, Markdown, YAML; rust-analyzer needs a Rust toolchain the
+image does not carry); build and push your own if you need a different toolset.
 
 ## Sandbox event
 

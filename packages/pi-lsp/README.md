@@ -46,9 +46,10 @@ tells pi-lsp to spawn the language servers inside the sandbox
 (`<runtime> exec -i -w <workspace> <container> …`) instead of on the host — so
 servers resolve the container's own `node_modules`, virtualenvs and toolchains,
 while config loading, file discovery and fix writes stay on the host against the
-shared bind mount. The servers must exist in the container image. `/lsp` reports
-container mode, and configured `env` values are passed into the container's
-server process.
+shared bind mount. The servers must exist in the container image —
+pi-container's default image ships the catalog servers for TypeScript, Python,
+Go, OpenTofu, Markdown and YAML. `/lsp` reports container mode, and configured
+`env` values are passed into the container's server process.
 
 ## Configure
 
