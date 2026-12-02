@@ -17,6 +17,7 @@ Personal [Pi](https://pi.dev) packages monorepo.
 | [`pi-footer`](packages/pi-footer)                                 | Session info, token ledger and context bar          |
 | [`pi-memory`](packages/pi-memory)                                 | Project memory with AGENTS.md promotion             |
 | [`pi-web-tools`](packages/pi-web-tools)                           | Web search and fetch with a Firefox fallback        |
+| [`pi-lsp`](packages/pi-lsp)                                       | Targeted LSP diagnostics and source fixes           |
 
 The repository root is itself a pi package: one install loads the extensions of
 every package under `packages/`.
