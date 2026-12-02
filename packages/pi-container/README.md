@@ -90,11 +90,12 @@ common CLI tools); build and push your own if you need a different toolset.
 ## Sandbox event
 
 The extension emits a `container:sandbox` event when the container boundary
-starts (payload `{ active: true, runtime, guestWorkspace, mounts }`, with
-`mounts` listing each host bind mount as `{ guest, readOnly }`) and
-`{ active: false }` when it stops, so other extensions can judge tool calls
-against where they actually run — pi-permission-auto-review uses it to rate
-blast radius.
+starts (payload `{ active: true, runtime, name, guestWorkspace, mounts }`, with
+`name` being the container to exec into and `mounts` listing each host bind
+mount as `{ guest, readOnly }`) and `{ active: false }` when it stops, so other
+extensions can judge tool calls against where they actually run, or run their
+own processes inside the sandbox — pi-permission-auto-review uses it to rate
+blast radius, and pi-lsp spawns its language servers in the container.
 
 ## Install
 

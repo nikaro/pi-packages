@@ -5,9 +5,10 @@ import type { ContainerFileConfig } from "./config.ts";
 
 /**
  * Emitted as "container:sandbox" when the container boundary starts (payload
- * active: true, with the guest mounts) and when it stops (active: false), so
- * other extensions — e.g. pi-permission-auto-review — can judge a tool call's
- * blast radius against where it actually runs.
+ * active: true, with the guest mounts and the container name) and when it
+ * stops (active: false), so other extensions — e.g. pi-permission-auto-review
+ * and pi-lsp — can judge a tool call's blast radius against where it actually
+ * runs, or run their own processes inside the sandbox.
  */
 export const CONTAINER_SANDBOX_EVENT = "container:sandbox";
 
@@ -23,6 +24,8 @@ export interface ContainerMountInfo {
 export interface ContainerSandboxEvent {
   active: boolean;
   runtime?: ContainerRuntime;
+  /** Container name, present when active — lets other extensions exec into the running sandbox. */
+  name?: string;
   /** Path the host working directory is bind-mounted at (same absolute path in the container). */
   guestWorkspace?: string;
   /** All guest paths bind-mounted from the host, workspace included. */

@@ -168,6 +168,7 @@ export default function (pi: ExtensionAPI) {
       pi.events.emit(CONTAINER_SANDBOX_EVENT, {
         active: true,
         runtime: active.runtime,
+        name: active.name,
         guestWorkspace: toPosix(localCwd),
         mounts: activeMounts.map(parseContainerMount),
       } satisfies ContainerSandboxEvent);
@@ -291,12 +292,24 @@ export default function (pi: ExtensionAPI) {
       localCwd,
       packageDirSafe(),
     );
-    if (grew && sandbox) {
-      const stale = sandbox;
+    const existing = sandbox;
+    if (grew && existing) {
+      const stale = existing;
       sandbox = undefined;
       await stale.stop();
     }
-    await ensureSandbox();
+    const active = await ensureSandbox();
+    // A fresh boot hands out a new container name; re-announce it so event
+    // consumers exec into the live sandbox instead of a deleted container.
+    if (active !== existing) {
+      pi.events.emit(CONTAINER_SANDBOX_EVENT, {
+        active: true,
+        runtime: active.runtime,
+        name: active.name,
+        guestWorkspace: toPosix(localCwd),
+        mounts: activeMounts.map(parseContainerMount),
+      } satisfies ContainerSandboxEvent);
+    }
     return {
       systemPrompt: rewriteSystemPromptForContainer(
         event.systemPrompt,
