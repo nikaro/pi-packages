@@ -5,7 +5,13 @@ import { languageIdFor, type Server } from "./config.ts";
 import { LspClient } from "./client.ts";
 import { collectSupportedFiles, resolveRoot, resolveSupportedFile } from "./files.ts";
 import { applyTextEdits, collectWorkspaceEdits, hasOverlappingTextEdits } from "./text-edits.ts";
-import type { CodeAction, DiagnosticEntry, LspTextEdit, StatusContext } from "./types.ts";
+import type {
+  CodeAction,
+  ContainerTarget,
+  DiagnosticEntry,
+  LspTextEdit,
+  StatusContext,
+} from "./types.ts";
 
 export const DEFAULT_FILE_LIMIT = 50;
 
@@ -16,6 +22,7 @@ export async function runDiagnostics(
   signal: AbortSignal | undefined,
   ctx: StatusContext,
   statusKey: string,
+  container?: ContainerTarget,
 ) {
   throwIfAborted(signal, server);
   const root = resolveRoot(ctx.cwd, params.root);
@@ -40,6 +47,7 @@ export async function runDiagnostics(
     ctx,
     statusKey,
     "diagnostics",
+    container,
     async (client) => {
       const openedFiles: Array<{ file: string; uri: string }> = [];
       try {
@@ -79,57 +87,68 @@ export async function runFix(
   signal: AbortSignal | undefined,
   ctx: StatusContext,
   statusKey: string,
+  container?: ContainerTarget,
 ) {
   throwIfAborted(signal, server);
   const root = resolveRoot(ctx.cwd, params.root);
   const file = resolveSupportedFile(server, root, params.path);
   const actionKind = params.kind?.trim() || "source.fixAll";
 
-  return withLspClient(server, root, timeoutMs, signal, ctx, statusKey, "fix", async (client) => {
-    const uri = pathToFileURL(file).href;
-    const text = readFileSync(file, "utf8");
-    client.didOpen(uri, text, languageIdFor(file));
-    let resolvedActions: CodeAction[];
-    let selectedActions: CodeAction[];
-    let edits: LspTextEdit[];
-    let newText: string;
-    try {
-      const diagnostics = await client.diagnostics(uri);
-      throwIfAborted(signal, server);
-      const actions = await client.codeActions(uri, text, diagnostics, actionKind);
-      throwIfAborted(signal, server);
-      resolvedActions = await client.resolveActions(actions);
-      throwIfAborted(signal, server);
-      selectedActions = selectCodeActions(resolvedActions, actionKind);
-      edits = selectedActions.flatMap((action) => collectWorkspaceEdits(action.edit, uri));
-      if (hasOverlappingTextEdits(text, edits)) {
-        const relativePath = path.relative(root, file) || file;
-        throw new Error(
-          `${server.name} LSP returned overlapping code-action edits for ${relativePath}; ` +
-            "use a narrower action kind.",
-        );
+  return withLspClient(
+    server,
+    root,
+    timeoutMs,
+    signal,
+    ctx,
+    statusKey,
+    "fix",
+    container,
+    async (client) => {
+      const uri = pathToFileURL(file).href;
+      const text = readFileSync(file, "utf8");
+      client.didOpen(uri, text, languageIdFor(file));
+      let resolvedActions: CodeAction[];
+      let selectedActions: CodeAction[];
+      let edits: LspTextEdit[];
+      let newText: string;
+      try {
+        const diagnostics = await client.diagnostics(uri);
+        throwIfAborted(signal, server);
+        const actions = await client.codeActions(uri, text, diagnostics, actionKind);
+        throwIfAborted(signal, server);
+        resolvedActions = await client.resolveActions(actions);
+        throwIfAborted(signal, server);
+        selectedActions = selectCodeActions(resolvedActions, actionKind);
+        edits = selectedActions.flatMap((action) => collectWorkspaceEdits(action.edit, uri));
+        if (hasOverlappingTextEdits(text, edits)) {
+          const relativePath = path.relative(root, file) || file;
+          throw new Error(
+            `${server.name} LSP returned overlapping code-action edits for ${relativePath}; ` +
+              "use a narrower action kind.",
+          );
+        }
+        newText = applyTextEdits(text, edits);
+      } finally {
+        client.didClose(uri);
       }
-      newText = applyTextEdits(text, edits);
-    } finally {
-      client.didClose(uri);
-    }
-    const changed = newText !== text;
+      const changed = newText !== text;
 
-    throwIfAborted(signal, server);
-    if (params.write && changed) writeFileSync(file, newText);
+      throwIfAborted(signal, server);
+      if (params.write && changed) writeFileSync(file, newText);
 
-    return textResult(formatEditSummary(server, root, file, changed, params.write, newText), {
-      path: path.relative(root, file) || file,
-      uri,
-      changed,
-      write: params.write ?? false,
-      kind: actionKind,
-      actions: resolvedActions.map(({ title, kind }) => ({ title, kind })),
-      appliedActions: selectedActions.map(({ title, kind }) => ({ title, kind })),
-      edits,
-      text: params.write ? undefined : newText,
-    });
-  });
+      return textResult(formatEditSummary(server, root, file, changed, params.write, newText), {
+        path: path.relative(root, file) || file,
+        uri,
+        changed,
+        write: params.write ?? false,
+        kind: actionKind,
+        actions: resolvedActions.map(({ title, kind }) => ({ title, kind })),
+        appliedActions: selectedActions.map(({ title, kind }) => ({ title, kind })),
+        edits,
+        text: params.write ? undefined : newText,
+      });
+    },
+  );
 }
 
 async function withLspClient<T>(
@@ -140,10 +159,11 @@ async function withLspClient<T>(
   ctx: StatusContext,
   statusKey: string,
   activity: "diagnostics" | "fix",
+  container: ContainerTarget | undefined,
   operation: (client: LspClient) => Promise<T>,
 ): Promise<T> {
   throwIfAborted(signal, server);
-  const client = new LspClient(server, root, timeoutMs);
+  const client = new LspClient(server, root, timeoutMs, container);
   const abort = () => client.close();
   signal?.addEventListener("abort", abort, { once: true });
   let cleanupFailure: { error: unknown } | undefined;

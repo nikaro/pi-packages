@@ -8,12 +8,17 @@ import {
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import {
+  CONTAINER_SANDBOX_EVENT,
+  type ContainerSandboxEvent,
+} from "../pi-container/src/runtime.ts";
 import { loadRuntime, type Server } from "./config.ts";
 import { commandHint } from "./client.ts";
 import { commandExists, commandPathValue } from "./command.ts";
 import { selectDiagnosticRoutes, selectFixRoute } from "./routes.ts";
 import { clearStatus, DEFAULT_FILE_LIMIT, runDiagnostics, runFix, textResult } from "./runner.ts";
 import { createSessionScope, type SessionScope } from "./scope.ts";
+import type { ContainerTarget } from "./types.ts";
 
 const STATUS_KEY = "lsp";
 
@@ -62,6 +67,7 @@ const lspDiagnosticsTool = defineTool({
         signal,
         ctx,
         STATUS_KEY,
+        container,
       );
       signal?.throwIfAborted();
       results.push({ route, result });
@@ -126,11 +132,27 @@ const lspFixTool = defineTool({
       signal,
       ctx,
       STATUS_KEY,
+      container,
     );
   },
 });
 
+// Where LSP servers run: pi-container announces its sandbox on
+// "container:sandbox"; without it, servers spawn directly on the host.
+// Never reset this in session_start/session_shutdown — load order and the
+// re-announce on container recreation keep it current (same contract
+// pi-permission-auto-review relies on).
+let container: ContainerTarget | undefined;
+
 export default function lsp(pi: ExtensionAPI): void {
+  pi.events.on(CONTAINER_SANDBOX_EVENT, (data) => {
+    const event = data as ContainerSandboxEvent | undefined;
+    container =
+      event?.active && event.name && event.runtime
+        ? { runtime: event.runtime, name: event.name }
+        : undefined;
+  });
+
   const sessions = new WeakMap<object, SessionScope>();
   const scopeFor = (ctx: ExtensionContext) => {
     let scope = sessions.get(ctx.sessionManager);
@@ -163,7 +185,10 @@ export default function lsp(pi: ExtensionAPI): void {
     handler: async (_args, ctx) => {
       try {
         const { servers } = loadRuntime(ctx.cwd, { projectTrusted: ctx.isProjectTrusted() });
-        ctx.ui.notify(buildStatusMessage(servers, ctx.cwd), statusLevel(servers, ctx.cwd));
+        ctx.ui.notify(
+          buildStatusMessage(servers, ctx.cwd, container),
+          statusLevel(servers, ctx.cwd, container),
+        );
       } catch (error) {
         ctx.ui.notify(`LSP config ignored: ${formatError(error)}`, "warning");
       }
@@ -185,18 +210,26 @@ function textFromResult(result: { content?: Array<{ type?: string; text?: string
   return result.content?.find((item) => item.type === "text")?.text ?? "";
 }
 
-function buildStatusMessage(servers: Server[], cwd: string) {
+function buildStatusMessage(
+  servers: Server[],
+  cwd: string,
+  container: ContainerTarget | undefined,
+) {
   return servers
     .map((server) => {
       const command = server.command;
-      const ready = commandExists(command[0], cwd, commandPathValue(server.env));
-      const suffix = ready ? "ready" : `command missing. ${commandHint(server.name)}`;
+      const suffix = container
+        ? `container ${container.name}`
+        : commandExists(command[0], cwd, commandPathValue(server.env))
+          ? "ready"
+          : `command missing. ${commandHint(server.name)}`;
       return `${server.name}: ${command.join(" ")} — ${suffix}`;
     })
     .join("\n");
 }
 
-function statusLevel(servers: Server[], cwd: string) {
+function statusLevel(servers: Server[], cwd: string, container: ContainerTarget | undefined) {
+  if (container) return "info";
   return servers.every((server) =>
     commandExists(server.command[0], cwd, commandPathValue(server.env)),
   )
