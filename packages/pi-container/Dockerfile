@@ -14,7 +14,6 @@ ARG RUMDL_VERSION=0.3.10
 RUN apk add --no-cache \
         # dev-tools
         build-base \
-        git \
         openssh-client \
         # system-tools
         fd \
