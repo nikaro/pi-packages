@@ -19,10 +19,12 @@ function fakePi(sessionName: string | undefined, complete?: any) {
   let handler: Handler | undefined;
   let name = sessionName;
   let calls = 0;
+  const appendUsage = vi.fn();
   const pi = {
     on(_event: string, registered: Handler) {
       handler = registered;
     },
+    appendUsage,
     getSessionName: () => name,
     setSessionName(next: string) {
       name = next;
@@ -58,6 +60,9 @@ function fakePi(sessionName: string | undefined, complete?: any) {
     },
     get calls() {
       return calls;
+    },
+    get usageRecords() {
+      return appendUsage.mock.calls.map(([record]) => record);
     },
   };
 }
@@ -192,6 +197,33 @@ describe("before_agent_start", () => {
     session.submit("second prompt");
     await flush();
     expect(session.calls).toBe(1);
+  });
+
+  it("records the naming call's usage on the session", async () => {
+    const reply = fakeAssistantMessage("Fix login bug");
+    Object.assign(reply, {
+      provider: "test",
+      model: "test-model",
+      usage: { input: 3, output: 4, totalTokens: 7 },
+    });
+    const session = fakePi(undefined, Promise.resolve(reply));
+    session.submit("fix the login bug");
+    await flush();
+    expect(session.usageRecords).toEqual([
+      {
+        kind: "auto-name",
+        provider: "test",
+        model: "test-model",
+        usage: { input: 3, output: 4, totalTokens: 7 },
+      },
+    ]);
+  });
+
+  it("records nothing for an answer without usage", async () => {
+    const session = fakePi(undefined, Promise.resolve(fakeAssistantMessage("Fix login bug")));
+    session.submit("fix the login bug");
+    await flush();
+    expect(session.usageRecords).toEqual([]);
   });
 
   it("ignores custom-message runs (pi.sendMessage with triggerTurn)", async () => {

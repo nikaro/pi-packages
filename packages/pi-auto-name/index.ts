@@ -42,11 +42,22 @@ async function titleSession(
 ): Promise<void> {
   const { model } = ctx;
   if (!model) return;
+  const complete = ctx.modelRegistry.complete.bind(ctx.modelRegistry);
   try {
     const title = await generateTitle(
       prompt,
       model,
-      ctx.modelRegistry.complete.bind(ctx.modelRegistry),
+      async (model, context, options) => {
+        const reply = await complete(model, context, options);
+        if (reply.usage)
+          pi.appendUsage({
+            kind: "auto-name",
+            provider: reply.provider,
+            model: reply.model,
+            usage: reply.usage,
+          });
+        return reply;
+      },
       ctx.signal,
     );
     if (title && pi.getSessionName() === undefined) pi.setSessionName(title);

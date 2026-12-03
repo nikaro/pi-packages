@@ -10,6 +10,8 @@ touched, and a failed call just leaves the session unnamed until the next
 prompt.
 
 The prompt excerpt sent to the naming model goes to the same provider as the
-session itself.
+session itself. The call runs outside the conversation, so its usage is recorded
+on the session (`pi.appendUsage`, pi ≥ 1.8.0) and shows up in the footer and
+`/session` like any other model spend.
 
 Part of the [pi-packages](../../README.md) monorepo.
