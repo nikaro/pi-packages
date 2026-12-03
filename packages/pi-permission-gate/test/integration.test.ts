@@ -88,8 +88,21 @@ describe("integration: substitution and separator verdicts", () => {
     expect(decide("ls \nrm -rf /", [["ls", "allow"]])).toBe("ask");
   });
 
-  it("forces ask on heredoc", () => {
-    expect(decide("cat <<EOF\nbody\nEOF", [["cat *", "allow"]])).toBe("ask");
+  it("allows a heredoc when the command is allow-listed", () => {
+    expect(decide("cat <<EOF\nbody\nEOF", [["cat *", "allow"]])).toBe("allow");
+  });
+
+  it("denies a deny-listed substitution in an unquoted heredoc body", () => {
+    expect(
+      decide("cat <<EOF\n$(sudo rm x)\nEOF", [
+        ["cat *", "allow"],
+        ["sudo *", "deny"],
+      ]),
+    ).toBe("deny");
+  });
+
+  it("forces ask on a computed heredoc delimiter", () => {
+    expect(decide("cat <<$D\nbody\nEOF", [["cat *", "allow"]])).toBe("ask");
   });
 
   it("forces ask on unbalanced substitution", () => {

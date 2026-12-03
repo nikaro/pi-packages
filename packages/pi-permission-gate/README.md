@@ -125,9 +125,14 @@ Bash commands are split before matching:
   `echo $(sudo rm x)` therefore hits `sudo *` even when `echo *` is allowed.
   `$((...))` arithmetic is kept as-is, but commands hidden inside it (via
   `$(...)`) are still split and checked.
-- **Commands the parser cannot fully understand always ask**: heredocs (`<<`),
-  substitutions that never close, or nesting deeper than 8 levels. No allow rule
-  can cover them.
+- **Heredoc bodies are data**: the parser reads each body up to its delimiter
+  and skips it instead of treating its lines as commands, so `cat <<EOF` is
+  matched like any other command. An unquoted delimiter still has the body's
+  `$(...)` and backtick substitutions split and checked, since those run when
+  the heredoc is consumed.
+- **Commands the parser cannot fully understand always ask**: a heredoc whose
+  delimiter is computed (e.g. `<<$VAR`), substitutions that never close, or
+  nesting deeper than 8 levels. No allow rule can cover them.
 - **Known limitation — commands that delegate**: `git`, `ssh`, `find -exec`,
   `xargs`, `npm run`, `make`, and similar commands can run other programs inside
   the allowed command; think twice before allowing those.

@@ -10,11 +10,16 @@
  * content is split as well and included in the result: "echo $(rm -rf /)"
  * yields both "echo $(rm -rf /)" and "rm -rf /".
  *
- * Some commands cannot be split safely: heredocs (their body is data, not
- * commands) and regions that never close or nest too deeply. These are
- * listed in `unresolved` instead. The caller must ask the user whenever
- * that list is not empty — never treat such a command as allowed, because
- * the segment list may miss commands that bash would run.
+ * Heredoc bodies are data, not commands: the scanner skips each body up to
+ * its delimiter instead of splitting it into segments. An unquoted delimiter
+ * still expands substitutions in the body, so those are collected like any
+ * other. When the delimiter itself is computed (e.g. `<<$VAR`), the body
+ * cannot be located: the construct is listed in `unresolved` and the body is
+ * scanned as commands, which can only over-report, never miss one. Bodies
+ * that run past the end of a substitution region are likewise unresolved,
+ * because bash feeds them lines the scanner never sees. The caller must ask
+ * the user whenever `unresolved` is not empty — never treat such a command
+ * as allowed, because the segment list may miss commands that bash would run.
  */
 
 export interface Segment {
@@ -26,7 +31,7 @@ export interface Segment {
 
 export interface ParsedCommand {
   segments: Segment[];
-  /** Things the scanner could not safely classify: heredocs, unclosed regions. */
+  /** Things the scanner could not safely classify: computed heredoc delimiters, unclosed regions. */
   unresolved: string[];
 }
 
@@ -87,6 +92,189 @@ function isEscaped(input: string, pos: number): boolean {
 }
 
 /**
+ * Collect the command substitutions (`$(...)`, backticks) in
+ * `text[start, end)` and add their contents to `regions`. Used inside
+ * `$(( ))` arithmetic, which is otherwise atomic but still runs these.
+ */
+function collectSubstitutionOpeners(
+  text: string,
+  start: number,
+  end: number,
+  regions: string[],
+): void {
+  let j = start;
+  while (j < end) {
+    const ch = text[j];
+    if (ch === "$" && text.startsWith("$(", j)) {
+      const innerEnd = findRegionEnd(text, j + 2, "paren", 1);
+      if (innerEnd === null || innerEnd >= end) break;
+      regions.push(text.slice(j + 2, innerEnd));
+      j = innerEnd + 1;
+      continue;
+    }
+    if (ch === "`") {
+      const innerEnd = findRegionEnd(text, j + 1, "backtick", 0);
+      if (innerEnd === null || innerEnd >= end) break;
+      regions.push(text.slice(j + 1, innerEnd));
+      j = innerEnd + 1;
+      continue;
+    }
+    j++;
+  }
+}
+
+/**
+ * A heredoc redirection waiting for its body. The body starts after the
+ * next unquoted newline and ends at the line equal to `text` (leading tabs
+ * stripped first when `stripTabs`). A word quoted in any way — `'EOF'`,
+ * `"EOF"`, `\EOF` — makes the body literal, so its substitutions never run.
+ */
+interface HeredocDelimiter {
+  text: string;
+  quoted: boolean;
+  stripTabs: boolean;
+  /** Index just past the delimiter word in the input. */
+  next: number;
+}
+
+/**
+ * Parse the delimiter word of a `<<` redirection, which starts at `pos`
+ * (just after the `<<`). Returns null for a delimiter the scanner cannot
+ * know in advance: computed by expansion (`<<$VAR`, `` <<`cmd` ``), a
+ * broken word, or no word at all.
+ */
+function parseHeredocDelimiter(input: string, pos: number): HeredocDelimiter | null {
+  let stripTabs = false;
+  if (input[pos] === "-") {
+    stripTabs = true;
+    pos++;
+  }
+  while (input[pos] === " " || input[pos] === "\t") pos++;
+  let text = "";
+  let quoted = false;
+  while (pos < input.length) {
+    const ch = input[pos];
+    if (ch === "'") {
+      const end = input.indexOf("'", pos + 1);
+      if (end === -1) return null;
+      quoted = true;
+      text += input.slice(pos + 1, end);
+      pos = end + 1;
+      continue;
+    }
+    if (ch === '"') {
+      quoted = true;
+      pos++;
+      while (pos < input.length && input[pos] !== '"') {
+        // Inside double quotes a backslash only escapes the quote specials;
+        // anything else keeps both characters.
+        if (input[pos] === "\\" && pos + 1 < input.length && '\\"$`'.includes(input[pos + 1])) {
+          text += input[pos + 1];
+          pos += 2;
+        } else {
+          text += input[pos];
+          pos++;
+        }
+      }
+      if (pos >= input.length) return null;
+      pos++;
+      continue;
+    }
+    if (ch === "\\") {
+      if (pos + 1 >= input.length) return null;
+      quoted = true;
+      text += input[pos + 1];
+      pos += 2;
+      continue;
+    }
+    // A delimiter computed by expansion cannot be known in advance.
+    if (ch === "$" || ch === "`") return null;
+    if (ch === " " || ch === "\t" || ch === "\n" || "&;|<>()".includes(ch)) break;
+    text += ch;
+    pos++;
+  }
+  if (!text) return null;
+  return { text, quoted, stripTabs, next: pos };
+}
+
+/**
+ * Read over the body of one heredoc, which starts at `start`. The body ends
+ * at the line equal to the delimiter (after tab stripping for `<<-`); when
+ * the input ends first, bash uses what it read, so the rest is all body and
+ * `terminated` comes back false.
+ */
+function skipHeredocBody(
+  input: string,
+  start: number,
+  h: HeredocDelimiter,
+): { text: string; next: number; terminated: boolean } {
+  let lineStart = start;
+  while (lineStart < input.length) {
+    const nl = input.indexOf("\n", lineStart);
+    const lineEnd = nl === -1 ? input.length : nl;
+    let line = input.slice(lineStart, lineEnd);
+    if (h.stripTabs) line = line.replace(/^\t+/, "");
+    if (line === h.text) {
+      return {
+        text: input.slice(start, lineStart),
+        next: nl === -1 ? input.length : nl + 1,
+        terminated: true,
+      };
+    }
+    lineStart = lineEnd + 1;
+  }
+  return { text: input.slice(start), next: input.length, terminated: false };
+}
+
+/**
+ * Collect the substitutions an unquoted heredoc body runs when it is
+ * consumed: `$((...))`, `$(...)`, and backticks. Quotes are data here, and
+ * the body is never split at separators — only its substitutions are
+ * checked.
+ */
+function collectBodyRegions(body: string, regions: string[], unresolved: string[]): void {
+  let i = 0;
+  while (i < body.length) {
+    const ch = body[i];
+    if (ch === "\\") {
+      i += 2;
+      continue;
+    }
+    if (ch === "$" && body.startsWith("$((", i)) {
+      const end = findRegionEnd(body, i + 3, "paren", 2);
+      if (end === null) {
+        unresolved.push("unterminated $(( ))");
+        return;
+      }
+      collectSubstitutionOpeners(body, i + 3, end, regions);
+      i = end + 1;
+      continue;
+    }
+    if (ch === "$" && body.startsWith("$(", i)) {
+      const end = findRegionEnd(body, i + 2, "paren", 1);
+      if (end === null) {
+        unresolved.push("unterminated $( )");
+        return;
+      }
+      regions.push(body.slice(i + 2, end));
+      i = end + 1;
+      continue;
+    }
+    if (ch === "`") {
+      const end = findRegionEnd(body, i + 1, "backtick", 0);
+      if (end === null) {
+        unresolved.push("unterminated backtick");
+        return;
+      }
+      regions.push(body.slice(i + 1, end));
+      i = end + 1;
+      continue;
+    }
+    i++;
+  }
+}
+
+/**
  * Split `input` into command segments at one nesting level and add them to
  * `out`. Separators inside a substitution region never split at this level;
  * the region stays verbatim in its segment while its content is collected in
@@ -106,6 +294,9 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
   let inDouble = false;
   // Inner commands found in substitution regions, split after this level
   const regions: string[] = [];
+  // Heredoc redirections seen so far, whose bodies start at the next
+  // unquoted newline
+  const pending: HeredocDelimiter[] = [];
   const push = () => {
     const t = current.trim();
     if (t) out.push(t);
@@ -176,23 +367,7 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
         return;
       }
       current += input.slice(i, end + 1);
-      const inner = input.slice(i + 3, end);
-      let j = 0;
-      while (j < inner.length) {
-        const slice = inner.slice(j);
-        if (slice.startsWith("$(") || slice.startsWith("`")) {
-          const isParen = slice.startsWith("$(");
-          const kind = isParen ? "paren" : "backtick";
-          const startOffset = isParen ? j + 2 : j + 1;
-          const initialDepth = isParen ? 1 : 0;
-          const innerEnd = findRegionEnd(inner, startOffset, kind, initialDepth);
-          if (innerEnd === null) break;
-          regions.push(inner.slice(startOffset, innerEnd));
-          j = innerEnd + 1;
-        } else {
-          j++;
-        }
-      }
+      collectSubstitutionOpeners(input, i + 3, end, regions);
       i = end;
       continue;
     }
@@ -241,11 +416,19 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
         i += 2;
         continue;
       }
-      // The body of a heredoc is data, not commands: the scanner cannot
-      // classify it, so report it and let the caller ask.
-      unresolved.push("heredoc");
-      current += "<<";
-      i += 1;
+      const delimiter = parseHeredocDelimiter(input, i + 2);
+      if (!delimiter) {
+        // The delimiter is computed or malformed, so the body cannot be
+        // located: report it and keep scanning the body as commands, which
+        // can only over-report, never miss one.
+        unresolved.push("heredoc");
+        current += "<<";
+        i += 1;
+        continue;
+      }
+      current += input.slice(i, delimiter.next);
+      i = delimiter.next - 1;
+      pending.push(delimiter);
       continue;
     }
 
@@ -267,6 +450,25 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
       }
       if (ch === ";" || ch === "\n") {
         push();
+        if (ch === "\n" && pending.length > 0) {
+          // The bodies of the heredocs on the finished line start here, in
+          // redirection order: skip each up to its delimiter. The body is
+          // data, though an unquoted delimiter still expands the
+          // substitutions inside it.
+          let pos = i + 1;
+          for (const h of pending) {
+            const body = skipHeredocBody(input, pos, h);
+            pos = body.next;
+            if (!h.quoted) collectBodyRegions(body.text, regions, unresolved);
+            if (!body.terminated && depth > 0) {
+              // The body runs past the substitution this level is inside:
+              // bash feeds it lines the scanner never sees.
+              unresolved.push("unterminated heredoc in substitution");
+            }
+          }
+          pending.length = 0;
+          i = pos - 1;
+        }
         continue;
       }
       if (ch === "&") {
@@ -287,6 +489,11 @@ function collectSegments(input: string, depth: number, out: string[], unresolved
     current += ch;
   }
 
+  if (pending.length > 0 && depth > 0) {
+    // A heredoc opened inside a substitution whose body starts after the
+    // substitution ends: bash reads body lines the scanner never sees.
+    unresolved.push("unterminated heredoc in substitution");
+  }
   push();
   for (const region of regions) {
     collectSegments(region, depth + 1, out, unresolved);

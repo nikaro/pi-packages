@@ -44,6 +44,98 @@ describe("parseCommand", () => {
   });
 });
 
+describe("heredocs", () => {
+  it("skips the body up to the delimiter", () => {
+    const { segments, unresolved } = parseCommand("cat <<EOF\nhello\nworld\nEOF\nls");
+    expect(unresolved).toHaveLength(0);
+    expect(segments).toHaveLength(2);
+    expect(segments[0].raw).toBe("cat <<EOF");
+    expect(segments[1].raw).toBe("ls");
+  });
+
+  it("does not treat body lines as commands", () => {
+    const { segments, unresolved } = parseCommand("cat <<EOF\nsudo rm -rf /\nEOF");
+    expect(unresolved).toHaveLength(0);
+    expect(segments).toHaveLength(1);
+    expect(segments[0].commandWord).toBe("cat");
+  });
+
+  it("checks substitutions in an unquoted body", () => {
+    const { segments, unresolved } = parseCommand("cat <<EOF\n$(sudo rm x)\nEOF");
+    expect(unresolved).toHaveLength(0);
+    expect(segments).toHaveLength(2);
+    expect(segments[1].raw).toBe("sudo rm x");
+  });
+
+  it("checks backticks in an unquoted body", () => {
+    const { segments } = parseCommand("cat <<EOF\n`sudo x`\nEOF");
+    expect(segments).toHaveLength(2);
+    expect(segments[1].raw).toBe("sudo x");
+  });
+
+  it("ignores substitutions in a quoted body", () => {
+    const { segments, unresolved } = parseCommand("cat <<'EOF'\n$(sudo rm x)\nEOF");
+    expect(unresolved).toHaveLength(0);
+    expect(segments).toHaveLength(1);
+    expect(segments[0].commandWord).toBe("cat");
+  });
+
+  it("matches a <<- delimiter after stripping tabs", () => {
+    const { segments, unresolved } = parseCommand("cat <<-EOF\n\t\tEOF\nls");
+    expect(unresolved).toHaveLength(0);
+    expect(segments).toHaveLength(2);
+    expect(segments[1].raw).toBe("ls");
+  });
+
+  it("does not treat a tab-indented line as the delimiter without <<-", () => {
+    const { segments, unresolved } = parseCommand("cat <<EOF\n\tEOF\nls");
+    expect(unresolved).toHaveLength(0);
+    expect(segments).toHaveLength(1);
+  });
+
+  it("reads several bodies in redirection order", () => {
+    const { segments, unresolved } = parseCommand("cat <<A <<B\nfirst\nA\nsecond\nB\nls");
+    expect(unresolved).toHaveLength(0);
+    expect(segments).toHaveLength(2);
+    expect(segments[1].raw).toBe("ls");
+  });
+
+  it("skips the body after a same-line separator", () => {
+    const { segments, unresolved } = parseCommand("cat <<EOF; rm x\nbody\nEOF\nls");
+    expect(unresolved).toHaveLength(0);
+    expect(segments).toHaveLength(3);
+    expect(segments[2].raw).toBe("ls");
+  });
+
+  it("treats an unterminated body as data to the end", () => {
+    const { segments, unresolved } = parseCommand("cat <<EOF\nfirst\nlast");
+    expect(unresolved).toHaveLength(0);
+    expect(segments).toHaveLength(1);
+  });
+
+  it("reports a computed delimiter as unresolved", () => {
+    const { segments, unresolved } = parseCommand("cat <<$D\nbody\nEOF");
+    expect(unresolved.includes("heredoc")).toBe(true);
+    expect(segments.some((s) => s.commandWord === "body")).toBe(true);
+  });
+
+  it("reports an unterminated delimiter quote as unresolved", () => {
+    const { unresolved } = parseCommand("cat <<'EOF\nbody\nEOF");
+    expect(unresolved.length).toBeGreaterThan(0);
+  });
+
+  it("handles a heredoc inside a substitution", () => {
+    const { segments, unresolved } = parseCommand("echo $(cat <<EOF\n$(whoami)\nEOF\n)");
+    expect(unresolved).toHaveLength(0);
+    expect(segments.some((s) => s.raw === "whoami")).toBe(true);
+  });
+
+  it("reports a body that crosses a substitution boundary as unresolved", () => {
+    const { unresolved } = parseCommand("echo $(cat <<EOF\n)");
+    expect(unresolved.length).toBeGreaterThan(0);
+  });
+});
+
 describe("separators", () => {
   it("splits on background &", () => {
     const { segments } = parseCommand("sleep 10 & rm -rf /");
@@ -203,9 +295,11 @@ describe("substitution regions", () => {
     expect(segments[1].raw).toBe("sudo x");
   });
 
-  it("flags heredocs as unresolved", () => {
-    const { unresolved } = parseCommand("cat <<EOF");
-    expect(unresolved.includes("heredoc")).toBe(true);
+  it("does not flag heredocs with a plain delimiter", () => {
+    const { segments, unresolved } = parseCommand("cat <<EOF\nhello\nEOF");
+    expect(unresolved).toHaveLength(0);
+    expect(segments).toHaveLength(1);
+    expect(segments[0].raw).toBe("cat <<EOF");
   });
 
   it("does not flag herestrings", () => {

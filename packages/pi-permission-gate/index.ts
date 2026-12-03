@@ -445,9 +445,9 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
         "bash: segments=",
         parsed.segments.map((s) => s.raw),
       );
-      // When the parser could not classify everything (heredocs, unclosed
-      // substitutions), the segment list may miss commands: ask instead of
-      // allowing.
+      // When the parser could not classify everything (computed heredoc
+      // delimiters, unclosed substitutions), the segment list may miss
+      // commands: ask instead of allowing.
       let hasAsk = parsed.unresolved.length > 0;
       let askReason: string | undefined;
       if (hasAsk) {
