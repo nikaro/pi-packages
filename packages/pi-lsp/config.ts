@@ -81,6 +81,24 @@ export const DEFAULT_SERVERS: Server[] = [
     isDefault: true,
   },
   {
+    name: "golangci-lint",
+    command: ["golangci-lint-langserver"],
+    extensions: [".go"],
+    // golangci-lint-langserver runs the command from initializationOptions;
+    // without it, the first didOpen panics on the empty command slice.
+    initialization: {
+      command: [
+        "golangci-lint",
+        "run",
+        "--output.json.path=stdout",
+        "--show-stats=false",
+        "--issues-exit-code=1",
+      ],
+    },
+    skipDirectories: skipDirectories(),
+    isDefault: true,
+  },
+  {
     name: "rust-analyzer",
     command: ["rust-analyzer"],
     extensions: [".rs"],

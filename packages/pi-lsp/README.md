@@ -96,6 +96,7 @@ Each server supports:
 | Python typing           | `ty`            | `ty server`                    | `.py`, `.pyi`                                |
 | Python linting          | `ruff`          | `ruff server`                  | `.py`, `.pyi`                                |
 | Go                      | `gopls`         | `gopls`                        | `.go`                                        |
+| Go linting              | `golangci-lint` | `golangci-lint-langserver`     | `.go`                                        |
 | Rust                    | `rust-analyzer` | `rust-analyzer`                | `.rs`                                        |
 | OpenTofu                | `tofu-ls`       | `tofu-ls serve`                | `.tf`, `.tofu`, `.tfvars`                    |
 | Markdown                | `rumdl`         | `rumdl server`                 | `.md`                                        |

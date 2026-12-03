@@ -36,6 +36,7 @@ describe("loadRuntime defaults", () => {
       "ty",
       "ruff",
       "gopls",
+      "golangci-lint",
       "rust-analyzer",
       "tofu-ls",
       "rumdl",
@@ -53,6 +54,18 @@ describe("loadRuntime defaults", () => {
 
     const rustAnalyzer = servers.find((server) => server.name === "rust-analyzer");
     expect(rustAnalyzer?.pullDiagnosticsGraceMs).toBe(5_000);
+
+    const golangciLint = servers.find((server) => server.name === "golangci-lint");
+    expect(golangciLint?.command).toEqual(["golangci-lint-langserver"]);
+    expect(golangciLint?.initialization).toEqual({
+      command: [
+        "golangci-lint",
+        "run",
+        "--output.json.path=stdout",
+        "--show-stats=false",
+        "--issues-exit-code=1",
+      ],
+    });
 
     const tofu = servers.find((server) => server.name === "tofu-ls");
     expect(tofu?.skipDirectories.has(".terraform")).toBe(true);
