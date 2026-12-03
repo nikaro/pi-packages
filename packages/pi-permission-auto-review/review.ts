@@ -6,7 +6,7 @@
  * user then decides.
  */
 import type { Api, AssistantMessage, Context, Model } from "@earendil-works/pi-ai";
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, UsageRecord } from "@earendil-works/pi-coding-agent";
 import { resolveTimeoutMs } from "./config.ts";
 import type {
   AuthorizerLog,
@@ -289,6 +289,8 @@ export async function reviewWithModel(
   reason?: string,
   sandbox?: SandboxContext,
   timeoutMs?: number,
+  /** Receives every model answer, for usage accounting. */
+  onUsage?: (message: AssistantMessage) => void,
 ): Promise<ReviewResult> {
   const controller = new AbortController();
   const timeout = timeoutMs ?? getTimeoutMs();
@@ -319,6 +321,7 @@ export async function reviewWithModel(
       maxTokens: MAX_TOKENS,
       reasoning: "off",
     });
+    onUsage?.(reply);
     let text = getText(reply);
     let parsed = parseVerdictResult(text);
     let attempts = 0;
@@ -338,6 +341,7 @@ export async function reviewWithModel(
         maxTokens: MAX_TOKENS,
         reasoning: "off",
       });
+      onUsage?.(reply);
       text = getText(reply);
       parsed = parseVerdictResult(text);
     }
@@ -480,6 +484,8 @@ export async function doAuthorize(
   getLatestUserMessage: () => string,
   completeFn: CompleteFn | undefined,
   timeoutMs?: number,
+  /** Receives one usage record per model call; the session counts them. */
+  appendUsage?: (record: UsageRecord) => void,
 ): Promise<AuthorizerVerdict> {
   const cwd = ctx?.cwd ?? process.cwd();
   const surface = surfaceOf(details);
@@ -519,6 +525,20 @@ export async function doAuthorize(
     return { kind: "defer" };
   }
 
+  // Failed reviews still consumed tokens, so report usage for every answer.
+  const reportUsage = appendUsage
+    ? (message: AssistantMessage) => {
+        if (!message.usage) return;
+        appendUsage({
+          kind: "auto-review",
+          provider: message.provider,
+          model: message.model,
+          usage: message.usage,
+          note: surface,
+        });
+      }
+    : undefined;
+
   // Candidates run in order; only a failed or unreadable review moves on to
   // the next model — a defer the model chose is a real answer.
   let model = candidates[0]!;
@@ -532,6 +552,7 @@ export async function doAuthorize(
     details.reason,
     details.sandbox,
     timeoutMs,
+    reportUsage,
   );
   for (const candidate of candidates.slice(1)) {
     if (!result.failed) break;
@@ -546,6 +567,7 @@ export async function doAuthorize(
       details.reason,
       details.sandbox,
       timeoutMs,
+      reportUsage,
     );
   }
 

@@ -79,6 +79,33 @@ describe("runObserver maxTokens clamping", () => {
   });
 });
 
+describe("runObserver usage reporting", () => {
+  it("forwards every assistant message the loop produces", async () => {
+    const message = {
+      role: "assistant",
+      stopReason: "stop",
+      provider: "test",
+      model: "test-model",
+      usage: { input: 1, output: 2, totalTokens: 3 },
+    };
+    const loop = fakeAgentLoop(() => {}, [{ type: "message_end", message }]);
+    const reported: unknown[] = [];
+
+    await runObserver({
+      apiKey: "test",
+      priorReflections: [],
+      priorObservations: [],
+      chunk: "[Source entry id: entry-a]\nUser asked for a memory update.",
+      allowedSourceEntryIds: ["entry-a"],
+      model: {} as any,
+      agentLoop: loop,
+      onUsage: (m) => reported.push(m),
+    });
+
+    expect(reported).toEqual([message]);
+  });
+});
+
 describe("OBSERVATION_TIMESTAMP_PATTERN", () => {
   it("matches local minute timestamps without regex shorthand escapes", () => {
     expect(OBSERVATION_TIMESTAMP_PATTERN).not.toContain("\\d");

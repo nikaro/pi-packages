@@ -24,6 +24,11 @@ plus recent observations — injected into its system prompt, so past sessions
 inform present work. Failures surface as UI warnings and retry on the next
 opportunity.
 
+The workers run outside the conversation, so their model usage never appears in
+its messages. Each worker reports what it spent to the session
+(`pi.appendUsage`, pi ≥ 1.8.0) with the stage as the note, keeping the footer's
+cost and `/session`'s per-model breakdown honest about background work.
+
 ## The staging store
 
 Memories live in `<project>/.pi/memory.jsonl`, an append-only ledger that plays

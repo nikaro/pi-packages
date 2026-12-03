@@ -1,9 +1,11 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { agentsMdHeadings, insertIntoAgentsMd } from "../agents-md.ts";
 import { runRuleRewriter, type RuleProposal } from "../agents/promoter.ts";
 import { resolveSessionModel } from "../model-auth.ts";
+import { usageRecorder } from "../runtime.ts";
 import { MemoryStore, storePathFor, type Reflection } from "../store.ts";
 
 const AGENTS_MD = "AGENTS.md";
@@ -50,7 +52,12 @@ export function registerPromoteCommand(pi: ExtensionAPI): void {
       const agentsMdPath = join(ctx.cwd, AGENTS_MD);
       const current = existsSync(agentsMdPath) ? readFileSync(agentsMdPath, "utf8") : "";
 
-      let proposals = await modelProposals(ctx, selected, current);
+      let proposals = await modelProposals(
+        ctx,
+        selected,
+        current,
+        usageRecorder((record) => pi.appendUsage(record), "promoter"),
+      );
       if (!proposals) proposals = await manualPlacement(ctx, selected, current);
       if (!proposals || proposals.length === 0) return;
 
@@ -101,6 +108,7 @@ async function modelProposals(
   ctx: PromoteCtx,
   selected: Reflection[],
   currentAgentsMd: string,
+  onUsage?: (message: AssistantMessage) => void,
 ): Promise<RuleProposal[] | undefined> {
   const sessionModel = await resolveSessionModel(ctx).catch(() => undefined);
   if (!sessionModel) return undefined;
@@ -115,6 +123,7 @@ async function modelProposals(
       maxTurns: 4,
       thinkingLevel: "low",
       modelRegistry: ctx.modelRegistry,
+      onUsage,
     });
   } catch (error) {
     ctx.ui.notify(

@@ -6,7 +6,7 @@ import { registerObservePipeline } from "./src/hooks/observe.ts";
 import { PipelineState } from "./src/runtime.ts";
 
 export default function memory(pi: ExtensionAPI) {
-  const runtime = new PipelineState();
+  const runtime = new PipelineState((record) => pi.appendUsage(record));
 
   registerObservePipeline(pi, runtime);
   registerDigestInjection(pi, runtime);

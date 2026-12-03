@@ -14,9 +14,12 @@ import {
 
 function fakeAgentLoop(
   handler: (prompts: any[], context: any, config: any) => Promise<void> | void,
+  events: any[] = [],
 ): any {
   return ((prompts: any[], context: any, config: any) => ({
-    async *[Symbol.asyncIterator]() {},
+    async *[Symbol.asyncIterator]() {
+      for (const event of events) yield event;
+    },
     result: async () => {
       await handler(prompts, context, config);
       return {};
@@ -194,5 +197,23 @@ describe("normalizeSupportingObservationIds", () => {
     expect(normalizeSupportingObservationIds(["b", "a"], ["a", "b"])).toEqual(["a", "b"]);
     expect(normalizeSupportingObservationIds(["missing"], ["a"])).toBeUndefined();
     expect(normalizeSupportingObservationIds([], ["a"])).toBeUndefined();
+  });
+});
+
+describe("runReflector usage reporting", () => {
+  it("forwards every assistant message the loop produces", async () => {
+    const message = {
+      role: "assistant",
+      stopReason: "stop",
+      provider: "test",
+      model: "test-model",
+      usage: { input: 1, output: 2, totalTokens: 3 },
+    };
+    const loop = fakeAgentLoop(() => {}, [{ type: "message_end", message }]);
+    const reported: unknown[] = [];
+
+    await runReflector({ ...baseArgs(), agentLoop: loop, onUsage: (m) => reported.push(m) });
+
+    expect(reported).toEqual([message]);
   });
 });

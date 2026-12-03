@@ -6,9 +6,14 @@ import { runRuleRewriter } from "../src/agents/promoter.ts";
 import { applyPromotions, registerPromoteCommand } from "../src/commands/promote.ts";
 import { MemoryStore, makeReflection, storePathFor } from "../src/store.ts";
 
-function fakeAgentLoop(handler: (prompts: any[], context: any, config: any) => Promise<void>) {
+function fakeAgentLoop(
+  handler: (prompts: any[], context: any, config: any) => Promise<void>,
+  events: any[] = [],
+) {
   return ((prompts: any[], context: any, config: any) => ({
-    async *[Symbol.asyncIterator]() {},
+    async *[Symbol.asyncIterator]() {
+      for (const event of events) yield event;
+    },
     result: async () => {
       await handler(prompts, context, config);
       return {};
@@ -27,6 +32,34 @@ describe("runRuleRewriter", () => {
     apiKey: "key",
     agentsMd: "",
     memories,
+  });
+
+  it("forwards every assistant message the loop produces for usage accounting", async () => {
+    const message = {
+      role: "assistant",
+      stopReason: "stop",
+      provider: "test",
+      model: "test-model",
+      usage: { input: 1, output: 2, totalTokens: 3 },
+    };
+    const loop = fakeAgentLoop(
+      async (_prompts, context) => {
+        await context.tools[0].execute("tool-1", {
+          rules: memories.map((memory) => ({
+            memoryId: memory.id,
+            covered: true,
+            rule: "",
+            section: null,
+          })),
+        });
+      },
+      [{ type: "message_end", message }],
+    );
+    const reported: unknown[] = [];
+
+    await runRuleRewriter({ ...baseArgs(), agentLoop: loop, onUsage: (m) => reported.push(m) });
+
+    expect(reported).toEqual([message]);
   });
 
   it("maps decisions onto memories in input order", async () => {

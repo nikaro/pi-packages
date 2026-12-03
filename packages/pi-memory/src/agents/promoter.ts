@@ -4,7 +4,7 @@ import {
   type AgentLoopConfig,
   type AgentTool,
 } from "@earendil-works/pi-agent-core";
-import type { Message, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { AssistantMessage, Message, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import type { Static } from "typebox";
 import type { Reflection } from "../store.ts";
@@ -58,6 +58,8 @@ interface RunPromoterArgs {
   thinkingLevel?: ModelThinkingLevel;
   modelRegistry?: StreamableModelRegistry;
   streamSimple?: WorkerStreamSimple;
+  /** Receives every assistant message the loop produces, for usage accounting. */
+  onUsage?: (message: AssistantMessage) => void;
 }
 
 const CommitRulesSchema = Type.Object({
@@ -183,9 +185,8 @@ Decide for each memory: covered, or the rule line and its section. Call commit_r
   );
   let streamError: { stopReason: string; errorMessage?: string } | undefined;
   for await (const event of stream) {
-    const message = (
-      event as { message?: { role?: string; stopReason?: string; errorMessage?: string } }
-    ).message;
+    const message = (event as { message?: AssistantMessage }).message;
+    if (message?.role === "assistant") args.onUsage?.(message);
     if (
       message?.role === "assistant" &&
       (message.stopReason === "error" || message.stopReason === "aborted")

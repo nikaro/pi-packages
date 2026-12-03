@@ -32,6 +32,7 @@ function setup(args: {
   reflectAfterTokens?: number;
   sessionId?: string;
   storeEntries?: string;
+  appendUsage?: (record: unknown) => void;
 }) {
   const dir = mkdtempSync(join(tmpdir(), "pi-memory-pipeline-"));
   const handlers: Record<string, (event: unknown, ctx: any) => void> = {};
@@ -40,7 +41,7 @@ function setup(args: {
       handlers[eventName] = cb;
     }),
   };
-  const runtime = new PipelineState();
+  const runtime = new PipelineState(args.appendUsage);
   runtime.config = {
     ...runtime.config,
     observeAfterTokens: args.observeAfterTokens ?? 1,
@@ -95,6 +96,37 @@ describe("registerObservePipeline", () => {
     registerObservePipeline(pi as any, new PipelineState());
     expect(pi.on).toHaveBeenCalledWith("agent_start", expect.any(Function));
     expect(pi.on).toHaveBeenCalledWith("turn_end", expect.any(Function));
+  });
+});
+
+describe("worker usage reporting", () => {
+  it("reports each stage's usage to the session with the stage as note", async () => {
+    const records: any[] = [];
+    const obs = makeObservation({
+      content: "User prefers pnpm over npm",
+      timestamp: "2026-11-17 10:00",
+      relevance: "high",
+      sourceEntryIds: ["raw-1"],
+    });
+    mockAgents.runObserver.mockImplementationOnce(async (args: any) => {
+      args.onUsage({ role: "assistant", provider: "p", model: "m", usage: { totalTokens: 7 } });
+      return [obs];
+    });
+    mockAgents.runReflector.mockImplementationOnce(async (args: any) => {
+      args.onUsage({ role: "assistant", provider: "p", model: "m", usage: { totalTokens: 3 } });
+      return { reflections: [], droppedObservationIds: [] };
+    });
+    const h = setup({
+      entries: [customMessage("raw-1", "x".repeat(40))],
+      appendUsage: (record) => records.push(record),
+    });
+
+    await h.launch();
+
+    expect(records).toEqual([
+      { kind: "memory", provider: "p", model: "m", usage: { totalTokens: 7 }, note: "observer" },
+      { kind: "memory", provider: "p", model: "m", usage: { totalTokens: 3 }, note: "reflector" },
+    ]);
   });
 });
 

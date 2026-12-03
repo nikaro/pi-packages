@@ -3,7 +3,7 @@ import { ObserverStreamError, runObserver } from "../agents/observer.ts";
 import { observationPoolMetrics, runReflector } from "../agents/reflector.ts";
 import { resolveObserverChunkMaxTokens } from "../config.ts";
 import { resolveSessionModel, type SessionModel } from "../model-auth.ts";
-import type { PipelineState } from "../runtime.ts";
+import { usageRecorder, type PipelineState } from "../runtime.ts";
 import { serializeSourceAddressedBranchEntries } from "../serialize.ts";
 import { estimateEntryTokens } from "../tokens.ts";
 import {
@@ -236,6 +236,7 @@ async function runObserverStage(
       maxOutputTokens: runtime.config.agentMaxTokens,
       thinkingLevel: "low",
       modelRegistry: ctx.modelRegistry,
+      onUsage: usageRecorder(runtime.appendUsage, "observer"),
     });
   } catch (error) {
     if (error instanceof ObserverStreamError) {
@@ -321,6 +322,7 @@ async function runReflectorStage(
     maxOutputTokens: runtime.config.agentMaxTokens,
     thinkingLevel: "low",
     modelRegistry: ctx.modelRegistry,
+    onUsage: usageRecorder(runtime.appendUsage, "reflector"),
   });
 
   for (const reflection of result.reflections) {

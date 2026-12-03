@@ -4,7 +4,7 @@ import {
   type AgentLoopConfig,
   type AgentTool,
 } from "@earendil-works/pi-agent-core";
-import type { Message, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { AssistantMessage, Message, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import type { Static } from "typebox";
 import { makeObservation, type Observation, type Relevance } from "../store.ts";
@@ -35,6 +35,8 @@ interface RunObserverArgs {
   thinkingLevel?: ModelThinkingLevel;
   modelRegistry?: StreamableModelRegistry;
   streamSimple?: WorkerStreamSimple;
+  /** Receives every assistant message the loop produces, for usage accounting. */
+  onUsage?: (message: AssistantMessage) => void;
 }
 
 const RelevanceSchema = Type.Union([
@@ -242,9 +244,8 @@ ${conversation}`;
     // Drain the events; the tool's execute already collects the records.
     // Also watch for a stream that died mid-run, so it can be reported as a
     // failure instead of looking like an empty result.
-    const message = (
-      event as { message?: { role?: string; stopReason?: string; errorMessage?: string } }
-    ).message;
+    const message = (event as { message?: AssistantMessage }).message;
+    if (message?.role === "assistant") args.onUsage?.(message);
     if (
       message?.role === "assistant" &&
       (message.stopReason === "error" || message.stopReason === "aborted")

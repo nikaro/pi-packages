@@ -30,6 +30,9 @@ command or path to the current model, which rates the risk and answers `allow`,
   prompt's `<execution_environment>` note — the sole authority the reviewer
   applies, so it never weighs rules for an environment it is not in. The mode
   rides along in each ask's log entry as `sandbox: container|os`
+- **costed** — every model call is recorded into the session's usage stats
+  (`pi.appendUsage`, pi ≥ 1.8.0), so review spend shows in the footer and
+  `/session` instead of staying invisible
 - Logging lives with the gate: both write `~/.pi/agent/logs/permission.log`
 
 ## Enable

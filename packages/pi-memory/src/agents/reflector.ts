@@ -4,7 +4,7 @@ import {
   type AgentLoopConfig,
   type AgentTool,
 } from "@earendil-works/pi-agent-core";
-import type { Message, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { AssistantMessage, Message, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import type { Static } from "typebox";
 import { makeReflection, observationLine, type Observation, type Reflection } from "../store.ts";
@@ -107,6 +107,8 @@ export interface RunReflectorArgs {
   thinkingLevel?: ModelThinkingLevel;
   modelRegistry?: StreamableModelRegistry;
   streamSimple?: WorkerStreamSimple;
+  /** Receives every assistant message the loop produces, for usage accounting. */
+  onUsage?: (message: AssistantMessage) => void;
 }
 
 export type ReflectorResult = {
@@ -280,8 +282,10 @@ Crystallize any missing durable facts or patterns into new reflections, and drop
     signal,
     resolveWorkerStreamSimple(model, args.modelRegistry, args.streamSimple),
   );
-  for await (const _event of stream) {
+  for await (const event of stream) {
     // Drain events; the tool's execute already collects records.
+    const message = (event as { message?: AssistantMessage }).message;
+    if (message?.role === "assistant") args.onUsage?.(message);
   }
   await stream.result();
   return {

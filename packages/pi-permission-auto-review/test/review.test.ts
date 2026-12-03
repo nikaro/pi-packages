@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AssistantMessage, Model } from "@earendil-works/pi-ai";
+import type { UsageRecord } from "@earendil-works/pi-coding-agent";
 import {
   buildPrompt,
   doAuthorize,
@@ -513,6 +514,78 @@ describe("orderModels", () => {
 
   it("keeps the configured order without a session model", () => {
     expect(orderModels([b, a], undefined)).toEqual([b, a]);
+  });
+});
+
+describe("usage reporting", () => {
+  it("forwards every model answer, including format retries", async () => {
+    const answers = [
+      fakeAssistantMessage("not json"),
+      fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"safe"}'),
+    ];
+    let call = 0;
+    const completeFn = async () => answers[call++]!;
+    const reported: AssistantMessage[] = [];
+    const result = await reviewWithModel(
+      fakeModel(),
+      "bash",
+      "cmd",
+      "/",
+      "",
+      completeFn,
+      undefined,
+      undefined,
+      undefined,
+      (message) => reported.push(message),
+    );
+    expect(result.verdict.kind).toBe("allow");
+    expect(reported).toEqual(answers);
+  });
+
+  it("records each answer as usage attributed to the reviewed surface", async () => {
+    const reply = fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"safe"}');
+    Object.assign(reply, {
+      provider: "test",
+      model: "test-model",
+      usage: { input: 10, output: 5, totalTokens: 15 },
+    });
+    const records: UsageRecord[] = [];
+    const verdict = await doAuthorize(
+      fakeDetails({ command: "ls" }),
+      fakeLog(),
+      () => [fakeModel()],
+      undefined,
+      () => "",
+      async () => reply,
+      undefined,
+      (record) => records.push(record),
+    );
+    expect(verdict.kind).toBe("allow");
+    expect(records).toEqual([
+      {
+        kind: "auto-review",
+        provider: "test",
+        model: "test-model",
+        usage: { input: 10, output: 5, totalTokens: 15 },
+        note: "bash",
+      },
+    ]);
+  });
+
+  it("skips answers without usage", async () => {
+    const reply = fakeAssistantMessage('{"outcome":"allow","risk":"low","rationale":"safe"}');
+    const records: UsageRecord[] = [];
+    await doAuthorize(
+      fakeDetails({ command: "ls" }),
+      fakeLog(),
+      () => [fakeModel()],
+      undefined,
+      () => "",
+      async () => reply,
+      undefined,
+      (record) => records.push(record),
+    );
+    expect(records).toEqual([]);
   });
 });
 

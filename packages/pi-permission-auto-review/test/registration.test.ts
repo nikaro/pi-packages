@@ -9,6 +9,7 @@ describe("auto-review registration", () => {
 
   const mockApi: ExtensionAPI = {
     on: () => {},
+    appendUsage: () => {},
     events: {
       on: (channel: string, handler: (data: unknown) => void) => {
         const list = events.get(channel) ?? [];
@@ -83,6 +84,7 @@ describe("sandbox state across sessions", () => {
       list.push(fn);
       toolHandlers.set(name, list);
     },
+    appendUsage: () => {},
     events: {
       on: (channel: string, fn: (data: unknown) => void) => {
         const list = busHandlers.get(channel) ?? [];

@@ -147,6 +147,7 @@ export default function createBashAutoReviewExtension(pi: ExtensionAPI): void {
         () => latestUserMessage,
         undefined,
         reviewTimeoutMs,
+        pi.appendUsage.bind(pi),
       )
         .then((v) => {
           // The verdict trail belongs in the info log: every ask handed to
