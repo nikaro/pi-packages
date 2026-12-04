@@ -1,5 +1,3 @@
-FROM ghcr.io/j178/prek:0.5.12 AS prek
-
 FROM docker.io/alpine:3.24.4
 
 ENV GOBIN=/usr/local/bin
@@ -61,5 +59,3 @@ RUN apk add --no-cache \
     && uv tool install --no-cache rumdl==${RUMDL_VERSION} \
     && uv tool install --no-cache ty==${TY_VERSION} \
     && :
-
-COPY --from=prek /prek /usr/local/bin/prek
