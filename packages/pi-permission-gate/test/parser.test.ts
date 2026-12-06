@@ -196,7 +196,7 @@ describe("separators", () => {
   });
 
   it("does not split redirect after literal backslash", () => {
-    const { segments } = parseCommand("echo \\\\\>&2");
+    const { segments } = parseCommand("echo \\\\>&2");
     expect(segments).toHaveLength(1);
   });
 
