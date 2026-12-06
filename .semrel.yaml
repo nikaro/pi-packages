@@ -6,3 +6,10 @@ branches:
   - name: main
 commit_changelog: false
 tag_exists_strategy: error
+plugins:
+  - uses: @semrel/updater-replace
+    phase: pre-tag
+    args:
+      files: packages/pi-container/src/env.ts,packages/pi-container/README.md,packages/pi-container/schema.json
+      from: 'git\.karolak\.fr/nicolas/pi-packages:latest'
+      to: 'git.karolak.fr/nicolas/pi-packages:${nextRelease.version}'
