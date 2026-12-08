@@ -77,6 +77,11 @@ export const DEFAULT_SERVERS: Server[] = [
     name: "gopls",
     command: ["gopls"],
     extensions: [".go"],
+    // gopls advertises pull diagnostics only when this setting is on. The
+    // pull path answers synchronously with full analysis results; over push,
+    // gopls publishes an empty set first and holds Hint-severity diagnostics
+    // (modernizers) back long enough to race the settle window.
+    initialization: { pullDiagnostics: true },
     skipDirectories: skipDirectories(),
     isDefault: true,
   },

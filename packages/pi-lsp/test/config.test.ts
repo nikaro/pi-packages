@@ -55,6 +55,9 @@ describe("loadRuntime defaults", () => {
     const rustAnalyzer = servers.find((server) => server.name === "rust-analyzer");
     expect(rustAnalyzer?.pullDiagnosticsGraceMs).toBe(5_000);
 
+    const gopls = servers.find((server) => server.name === "gopls");
+    expect(gopls?.initialization).toEqual({ pullDiagnostics: true });
+
     const golangciLint = servers.find((server) => server.name === "golangci-lint");
     expect(golangciLint?.command).toEqual(["golangci-lint-langserver"]);
     expect(golangciLint?.initialization).toEqual({
