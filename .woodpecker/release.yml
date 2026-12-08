@@ -39,6 +39,13 @@ steps:
       - git config --global user.email "$CI_COMMIT_AUTHOR_EMAIL"
       - git config --global user.name "$CI_COMMIT_AUTHOR"
       - git remote set-url origin "https://$CI_REPO_OWNER:$FORGEJO_TOKEN@${CI_REPO_CLONE_URL#*://}"
-      # semrel 0.28.3 creates the tag locally but does not push it.
+      # semrel commits the updater changes and creates the tag but pushes
+      # neither. Pushing only the tag leaves the release commit unreachable
+      # from main, so the next run recomputes the same version from the last
+      # reachable tag and aborts on tag_exists_strategy=error. Push the
+      # release commit to main first: if main has moved on, the push fails
+      # before any tag is pushed. The tag push then triggers the publish
+      # workflows.
       - semrel release
+      - git push origin "HEAD:refs/heads/main"
       - git push origin --tags
