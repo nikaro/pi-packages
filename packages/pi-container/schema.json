@@ -11,7 +11,7 @@
     },
     "image": {
       "type": "string",
-      "description": "Container image to run, defaults to git.karolak.fr/nicolas/pi-packages:2.10.1"
+      "description": "Container image to run, defaults to git.karolak.fr/nicolas/pi-packages:2.10.2"
     },
     "mounts": {
       "type": "array",
