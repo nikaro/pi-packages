@@ -210,6 +210,26 @@ describe("runFix", () => {
     expect(result.details).toMatchObject({ changed: false, appliedActions: [] });
   });
 
+  it("applies fixes once the server stores the pulled diagnostics", async () => {
+    const workspace = makeWorkspace();
+    const result = await runFix(
+      fixtureServer("pull-confirm"),
+      { path: "sample.py", kind: "quickfix" },
+      3000,
+      undefined,
+      statusContext(workspace),
+      "lsp",
+    );
+
+    expect(result.details).toMatchObject({
+      changed: true,
+      kind: "quickfix",
+      appliedActions: [{ title: "stored fixture fix", kind: "quickfix" }],
+      text: "// fixed\nx = 1\n",
+    });
+    expect(readFileSync(path.join(workspace, "sample.py"), "utf8")).toBe("x = 1\n");
+  });
+
   it("refuses overlapping edits instead of corrupting the file", async () => {
     const workspace = makeWorkspace();
     await expect(

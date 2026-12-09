@@ -6,6 +6,10 @@ const scenario = process.argv[2];
 let buffer = Buffer.alloc(0);
 const openedUris = [];
 let configurationRequestId;
+// Scenario "pull-confirm": set once the pulled diagnostics were published,
+// emulating servers (gopls) that store diagnostics server-side on publication
+// and only offer matching quickfixes from then on.
+let stored = false;
 
 function send(message) {
   const body = JSON.stringify(message);
@@ -47,6 +51,7 @@ function capabilities() {
   switch (scenario) {
     case "pull":
     case "pull-empty-then-push":
+    case "pull-confirm":
     case "hang-diagnostic":
       return { diagnosticProvider: {}, codeActionProvider: { resolveProvider: true } };
     case "code-action":
@@ -110,12 +115,42 @@ function handle(message) {
     if (scenario === "hang-diagnostic") return;
     const items = scenario === "pull-empty-then-push" ? [] : [diagnostic("pull diagnostic")];
     send({ jsonrpc: "2.0", id: message.id, result: { kind: "full", items } });
+    if (scenario === "pull-confirm") {
+      const uri = message.params.textDocument.uri;
+      setTimeout(() => {
+        stored = true;
+        publish(uri, items);
+      }, 50);
+    }
     return;
   }
 
   if (message.method === "textDocument/codeAction") {
     const uri = message.params.textDocument.uri;
-    if (scenario === "overlapping-edits") {
+    if (scenario === "pull-confirm") {
+      send({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: stored
+          ? [
+              {
+                title: "stored fixture fix",
+                kind: "quickfix",
+                edit: {
+                  changes: {
+                    [uri]: [
+                      {
+                        range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
+                        newText: "// fixed\n",
+                      },
+                    ],
+                  },
+                },
+              },
+            ]
+          : [],
+      });
+    } else if (scenario === "overlapping-edits") {
       send({
         jsonrpc: "2.0",
         id: message.id,

@@ -10,6 +10,12 @@ import type { CodeAction, ContainerTarget, JsonRpcMessage, LspDiagnostic } from 
 
 // Quiet period (ms) after each publish before treating push diagnostics as settled.
 const PUBLISHED_DIAGNOSTICS_SETTLE_MS = 800;
+// Gopls-style servers store diagnostics server-side only when the push path
+// publishes them, and analyzer quickfixes are matched against that stored
+// state, not against what a pull returned. The store can trail the pull by
+// seconds (gopls's diagnosticsDelay defaults to 1s), so after a non-empty
+// pull, wait this long for a publication carrying the same diagnostics.
+const PUBLISHED_DIAGNOSTICS_CONFIRM_MS = 3_000;
 const PROCESS_EXIT_GRACE_MS = 500;
 
 // Key diagnostics by a canonical path: a server may answer using a different but
@@ -23,6 +29,25 @@ function documentKey(uri: string) {
   } catch {
     return uri;
   }
+}
+
+// Canonical comparable form of a diagnostics set: a server may publish and
+// pull the same analysis in any order.
+function diagnosticSignature(diagnostics: LspDiagnostic[]) {
+  return JSON.stringify(
+    diagnostics
+      .map((diagnostic) =>
+        JSON.stringify([
+          diagnostic.range?.start?.line ?? 0,
+          diagnostic.range?.start?.character ?? 0,
+          diagnostic.range?.end?.line ?? 0,
+          diagnostic.range?.end?.character ?? 0,
+          diagnostic.source ?? "",
+          diagnostic.message,
+        ]),
+      )
+      .sort(),
+  );
 }
 
 export class LspClient {
@@ -249,6 +274,46 @@ export class LspClient {
       afterVersion,
       diagnostics,
       waitMs: this.#server.pullDiagnosticsGraceMs,
+    });
+  }
+
+  /**
+   * Waits until the server has published diagnostics matching `diagnostics`,
+   * so a following codeAction request can match them against the server's
+   * stored state (see PUBLISHED_DIAGNOSTICS_CONFIRM_MS). Resolves immediately
+   * for an empty set, when a matching publication already arrived, or when
+   * the grace expires.
+   */
+  async confirmDiagnostics(uri: string, diagnostics: LspDiagnostic[]) {
+    if (diagnostics.length === 0) return;
+    const key = documentKey(uri);
+    const signature = diagnosticSignature(diagnostics);
+    const published = this.#publishedDiagnostics.get(key);
+    if (published && diagnosticSignature(published.diagnostics) === signature) return;
+
+    await new Promise<void>((resolve) => {
+      let timeout: NodeJS.Timeout | undefined;
+      function finish() {
+        if (timeout) clearTimeout(timeout);
+        waiter.dispose();
+        resolve();
+      }
+      const waiter = {
+        onPublish: (publication: { diagnostics: LspDiagnostic[] }) => {
+          if (diagnosticSignature(publication.diagnostics) === signature) finish();
+        },
+        // Connection failure: let the codeAction request surface the error.
+        reject: () => finish(),
+        dispose: () => {
+          const set = this.#diagnosticWaiters.get(key);
+          set?.delete(waiter);
+          if (set && set.size === 0) this.#diagnosticWaiters.delete(key);
+        },
+      };
+      timeout = setTimeout(finish, Math.min(PUBLISHED_DIAGNOSTICS_CONFIRM_MS, this.#timeoutMs));
+      const set = this.#diagnosticWaiters.get(key) ?? new Set<typeof waiter>();
+      set.add(waiter);
+      this.#diagnosticWaiters.set(key, set);
     });
   }
 

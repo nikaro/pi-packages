@@ -121,6 +121,49 @@ describe("LspClient diagnostics", () => {
   });
 });
 
+describe("LspClient confirmDiagnostics", () => {
+  it("waits for the publication matching a non-empty pull", async () => {
+    const { client, uri } = await startClient("pull-confirm");
+    const pulled = await client.diagnostics(uri);
+    const started = Date.now();
+    await client.confirmDiagnostics(uri, pulled);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(40);
+    await client.shutdown();
+  });
+
+  it("resolves immediately when a matching publication already arrived", async () => {
+    const { client, uri } = await startClient("pull-confirm");
+    const pulled = await client.diagnostics(uri);
+    await client.confirmDiagnostics(uri, pulled);
+    const started = Date.now();
+    await client.confirmDiagnostics(uri, pulled);
+    expect(Date.now() - started).toBeLessThan(40);
+    await client.shutdown();
+  });
+
+  it(
+    "resolves anyway when no matching publication arrives before the grace",
+    { timeout: 10_000 },
+    async () => {
+      const { client, uri } = await startClient("pull");
+      const pulled = await client.diagnostics(uri);
+      const started = Date.now();
+      await expect(client.confirmDiagnostics(uri, pulled)).resolves.toBeUndefined();
+      expect(Date.now() - started).toBeGreaterThanOrEqual(2500);
+      await client.shutdown();
+    },
+  );
+
+  it("skips the wait for an empty pull result", async () => {
+    const { client, uri } = await startClient("pull-empty-then-push");
+    const pulled = await client.diagnostics(uri);
+    const started = Date.now();
+    await client.confirmDiagnostics(uri, pulled);
+    expect(Date.now() - started).toBeLessThan(40);
+    await client.shutdown();
+  });
+});
+
 describe("LspClient code actions", () => {
   it("resolves deferred edits when the server advertises resolveProvider", async () => {
     const { client, uri } = await startClient("code-action");

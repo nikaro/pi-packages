@@ -114,6 +114,10 @@ export async function runFix(
       try {
         const diagnostics = await client.diagnostics(uri);
         throwIfAborted(signal, server);
+        // Analyzer quickfixes are matched against the diagnostics the server
+        // stored on publication, which can trail the pull result by seconds;
+        // give the publication a bounded window to catch up first.
+        await client.confirmDiagnostics(uri, diagnostics);
         const actions = await client.codeActions(uri, text, diagnostics, actionKind);
         throwIfAborted(signal, server);
         resolvedActions = await client.resolveActions(actions);
