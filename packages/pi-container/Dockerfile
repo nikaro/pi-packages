@@ -25,6 +25,7 @@ RUN apk add --no-cache \
         findutils \
         grep \
         jq \
+        openssl \
         opentofu \
         procps-ng \
         ripgrep \
