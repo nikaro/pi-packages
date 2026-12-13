@@ -18,6 +18,7 @@ export interface ContainerFileConfig {
   runtime?: string;
   image?: string;
   mounts?: string[];
+  env?: string[];
   nodeModules?: unknown;
 }
 
@@ -54,6 +55,13 @@ function loadFileConfig(path: string): ContainerFileConfig {
     );
   } else if (r.mounts !== undefined) {
     warn(path, `"mounts" must be an array of strings; ignoring`);
+  }
+  if (Array.isArray(r.env)) {
+    config.env = r.env.filter(
+      (entry): entry is string => typeof entry === "string" && !!entry.trim(),
+    );
+  } else if (r.env !== undefined) {
+    warn(path, `"env" must be an array of strings; ignoring`);
   }
   if (r.nodeModules !== undefined) config.nodeModules = r.nodeModules;
   return config;

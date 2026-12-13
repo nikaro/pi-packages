@@ -92,4 +92,22 @@ describe("loadContainerConfig", () => {
     setup({ mounts: ["/a:/a", "", "  ", 42] });
     expect(loadContainerConfig(PROJECT_DIR, false, TMP_DIR).mounts).toEqual(["/a:/a"]);
   });
+
+  it("reads env from both files and lets the project override the global one", () => {
+    setup({ env: ["FOO", "BAR"] }, { env: ["BAZ"] });
+    expect(loadContainerConfig(PROJECT_DIR, false, TMP_DIR).env).toEqual(["FOO", "BAR"]);
+    expect(loadContainerConfig(PROJECT_DIR, true, TMP_DIR).env).toEqual(["BAZ"]);
+  });
+
+  it("drops blank and non-string env entries", () => {
+    setup({ env: ["FOO", "", "  ", 42] });
+    expect(loadContainerConfig(PROJECT_DIR, false, TMP_DIR).env).toEqual(["FOO"]);
+  });
+
+  it("warns when env is not an array", () => {
+    setup({ env: "FOO" });
+    const { result, warns } = captureWarns(() => loadContainerConfig(PROJECT_DIR, false, TMP_DIR));
+    expect(result).toEqual({});
+    expect(warns.some((w) => w.includes('"env"'))).toBe(true);
+  });
 });

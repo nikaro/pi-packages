@@ -157,7 +157,6 @@ export class ContainerSandbox {
   /** Guest paths mounted as tmpfs: memory-backed, gone when the container stops. */
   readonly tmpfsMounts: string[];
   shellPath = "/bin/sh";
-  guestHome = "/root";
   private started = false;
   private starting?: Promise<void>;
   private readonly bootFn: () => Promise<void>;
@@ -232,14 +231,13 @@ export class ContainerSandbox {
       this.name,
       "/bin/sh",
       "-lc",
-      'printf "%s|%s" "$(command -v bash || true)" "$HOME"',
+      'printf "%s" "$(command -v bash || true)"',
     ]);
     if (probe.exitCode !== 0) {
       throw new Error(`failed to probe container shell: ${probe.stderr.trim()}`);
     }
-    const [bashPath, home] = probe.stdout.trim().split("|");
+    const bashPath = probe.stdout.trim();
     if (bashPath) this.shellPath = bashPath;
-    if (home) this.guestHome = home;
   }
 
   /**

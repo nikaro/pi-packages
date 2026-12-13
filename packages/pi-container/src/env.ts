@@ -7,45 +7,41 @@ export const DEFAULT_IMAGE = "git.karolak.fr/nicolas/pi-packages:2.12.1";
 export const DEFAULT_RUNTIME = "container" as const;
 
 /**
- * Env vars pinned to container paths. The host's TMPDIR/HOME (e.g.
- * /var/folders/... or /Users/... on macOS) do not exist inside the container
- * and break tools that honor them, so they are pinned to container-shaped
- * paths under the probed container home.
+ * Host environment variable names forwarded into bash commands. Default-deny:
+ * pi's own markers (PI_*, AI_AGENT) always cross, plus the names listed in
+ * container.json "env" / PI_CONTAINER_ENV. Everything else — provider keys,
+ * direnv and gopass exports, agent sockets — stays on the host. PATH, HOME
+ * and TMPDIR come from the image: host paths do not exist inside the
+ * container, and the exec runs through `sh -lc`, which derives PATH from the
+ * container profile.
  */
-const CONTAINER_ENV_DROP = new Set(["PATH", "SHELL", "PWD", "OLDPWD", "SHLVL"]);
-
-export function sanitizeContainerEnv(
-  env: NodeJS.ProcessEnv | undefined,
-  guestHome = "/root",
-): Record<string, string> | undefined {
-  if (!env) return undefined;
-  const result: Record<string, string> = {};
-  for (const [key, value] of Object.entries(env)) {
-    if (typeof value !== "string") continue;
-    if (key === "TMPDIR") {
-      result[key] = "/tmp";
-    } else if (key === "HOME") {
-      result[key] = guestHome;
-    } else if (!CONTAINER_ENV_DROP.has(key) && !key.startsWith("XDG_")) {
-      result[key] = value;
-    }
-  }
-  return result;
+export function resolveForwardedEnv(env: NodeJS.ProcessEnv, config: ContainerFileConfig): string[] {
+  const fromEnv = env.PI_CONTAINER_ENV?.trim();
+  const raw = fromEnv ? fromEnv.split(",") : (config.env ?? []);
+  return raw
+    .filter((entry): entry is string => typeof entry === "string" && !!entry.trim())
+    .map((entry) => entry.trim());
 }
 
 /**
- * `-e` flags for a host env. PATH is intentionally not forwarded: the image's
- * PATH must win (host paths like /opt/homebrew/bin do not exist in the
- * container), so the exec command runs through `sh -lc`, which re-derives
- * PATH from the container profile.
+ * `-e` flags for a host env, limited to the forwarded names. PATH is never
+ * forwarded: the image's PATH must win (host paths like /opt/homebrew/bin do
+ * not exist in the container), so the exec command runs through `sh -lc`,
+ * which re-derives PATH from the container profile.
  */
 export function containerEnvArgs(
   env: NodeJS.ProcessEnv | undefined,
-  guestHome = "/root",
+  forwardedNames: string[],
 ): string[] {
-  const sanitized = sanitizeContainerEnv(env, guestHome);
-  if (!sanitized) return [];
-  return Object.entries(sanitized).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
+  if (!env) return [];
+  const args: string[] = [];
+  for (const [key, value] of Object.entries(env)) {
+    if (typeof value !== "string") continue;
+    if (key.startsWith("PI_") || key === "AI_AGENT" || forwardedNames.includes(key)) {
+      args.push("-e", `${key}=${value}`);
+    }
+  }
+  return args;
 }
 
 /**

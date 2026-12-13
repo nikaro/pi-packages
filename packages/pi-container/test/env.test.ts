@@ -4,51 +4,66 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   containerEnvArgs,
+  resolveForwardedEnv,
   resolveNodeModulesShadow,
-  sanitizeContainerEnv,
   tmpDirMount,
 } from "../src/env.ts";
 
-describe("sanitizeContainerEnv", () => {
-  it("drops non-string values and passes strings through", () => {
-    expect(sanitizeContainerEnv(undefined)).toBeUndefined();
-    expect(sanitizeContainerEnv({ API_KEY: "k", COUNT: 3 as unknown as string })).toEqual({
-      API_KEY: "k",
-    });
+describe("resolveForwardedEnv", () => {
+  it("defaults to an empty list", () => {
+    expect(resolveForwardedEnv({}, {})).toEqual([]);
   });
 
-  it("pins TMPDIR and HOME and drops host shell state and XDG_* overrides", () => {
-    expect(
-      sanitizeContainerEnv(
-        {
-          HOME: "/Users/nicolas",
-          PATH: "/opt/homebrew/bin:/usr/bin",
-          PWD: "/Users/nicolas/project",
-          OLDPWD: "/Users/nicolas",
-          SHELL: "/bin/zsh",
-          SHLVL: "2",
-          TMPDIR: "/var/folders/11/abc/T/",
-          XDG_CACHE_HOME: "/Users/nicolas/.cache",
-          XDG_DATA_HOME: "/Users/nicolas/.local/share",
-          EDITOR: "vim",
-        },
-        "/root",
-      ),
-    ).toEqual({ HOME: "/root", TMPDIR: "/tmp", EDITOR: "vim" });
+  it("reads names from config.env", () => {
+    expect(resolveForwardedEnv({}, { env: ["FOO", "BAR"] })).toEqual(["FOO", "BAR"]);
   });
 
-  it("defaults the guest home to /root", () => {
-    expect(sanitizeContainerEnv({ HOME: "/Users/nicolas" })).toEqual({ HOME: "/root" });
+  it("reads comma-separated names from PI_CONTAINER_ENV", () => {
+    expect(resolveForwardedEnv({ PI_CONTAINER_ENV: "FOO,BAR" }, {})).toEqual(["FOO", "BAR"]);
+  });
+
+  it("lets the env var win over the config file", () => {
+    expect(resolveForwardedEnv({ PI_CONTAINER_ENV: "BAZ" }, { env: ["FOO"] })).toEqual(["BAZ"]);
+  });
+
+  it("drops blank and whitespace-only entries", () => {
+    expect(resolveForwardedEnv({}, { env: ["FOO", "", "  ", "BAR"] })).toEqual(["FOO", "BAR"]);
+    expect(resolveForwardedEnv({ PI_CONTAINER_ENV: "FOO,,  ,BAR" }, {})).toEqual(["FOO", "BAR"]);
   });
 });
 
 describe("containerEnvArgs", () => {
-  it("returns no -e flags for an undefined env", () => {
-    expect(containerEnvArgs(undefined)).toEqual([]);
+  it("returns no -e flags for undefined env", () => {
+    expect(containerEnvArgs(undefined, ["FOO"])).toEqual([]);
   });
 
-  it("serializes sanitized entries as -e key=value pairs", () => {
-    expect(containerEnvArgs({ EDITOR: "vim", PATH: "/usr/bin" })).toEqual(["-e", "EDITOR=vim"]);
+  it("forwards PI_* and AI_AGENT by default", () => {
+    expect(containerEnvArgs({ PI_CODING_AGENT: "true", AI_AGENT: "pi", SECRET: "s" }, [])).toEqual([
+      "-e",
+      "PI_CODING_AGENT=true",
+      "-e",
+      "AI_AGENT=pi",
+    ]);
+  });
+
+  it("forwards listed names and skips unlisted ones", () => {
+    expect(containerEnvArgs({ FOO: "1", BAR: "2", PI_X: "3" }, ["FOO"])).toEqual([
+      "-e",
+      "FOO=1",
+      "-e",
+      "PI_X=3",
+    ]);
+  });
+
+  it("ignores non-string values", () => {
+    expect(containerEnvArgs({ FOO: "1", COUNT: 3 as unknown as string }, ["FOO"])).toEqual([
+      "-e",
+      "FOO=1",
+    ]);
+  });
+
+  it("does not forward PATH, HOME, or TMPDIR unless listed", () => {
+    expect(containerEnvArgs({ PATH: "/usr/bin", HOME: "/root", TMPDIR: "/tmp" }, [])).toEqual([]);
   });
 });
 

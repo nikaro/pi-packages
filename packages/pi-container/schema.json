@@ -18,6 +18,11 @@
       "items": { "type": "string" },
       "description": "Extra bind mounts in runtime -v syntax (host:guest[:opts])"
     },
+    "env": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Host environment variable names forwarded into bash commands (default: none beyond PI_* and AI_AGENT)"
+    },
     "nodeModules": {
       "type": ["boolean", "string"],
       "description": "Shadow <cwd>/node_modules with an ephemeral tmpfs mount (default: on for JS projects, i.e. package.json or node_modules at the workspace root); false/off shares one install with the host, true/1/on forces the tmpfs"

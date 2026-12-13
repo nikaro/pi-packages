@@ -61,6 +61,7 @@ every key it sets, and is only read when the project is trusted:
 | `runtime`     | `PI_CONTAINER_RUNTIME`      | `container`                                 |
 | `image`       | `PI_CONTAINER_IMAGE`        | `git.karolak.fr/nicolas/pi-packages:2.12.1` |
 | `mounts`      | `PI_CONTAINER_MOUNTS`       | —                                           |
+| `env`         | `PI_CONTAINER_ENV`          | —                                           |
 | `nodeModules` | `PI_CONTAINER_NODE_MODULES` | auto (JS projects)                          |
 
 Env vars win over both files. `runtime` is `container` (Apple container,
@@ -68,6 +69,12 @@ default) or `docker`.
 
 `mounts` takes extra bind mounts in runtime `-v` syntax (`host:guest[:opts]`);
 the env var carries a comma-separated list.
+
+`env` lists host environment variable names that are forwarded into `bash`
+commands (default: none). Only `PI_*` and `AI_AGENT` cross the boundary
+automatically; everything else — credentials, agent sockets, host paths — stays
+on the host. Listing a name in `container.json` or `PI_CONTAINER_ENV` makes it
+available inside the container for that project.
 
 ### Node modules
 
@@ -117,7 +124,9 @@ The repository root installs all extensions in the monorepo; see the
   command's process may keep running inside the container.
 - A symlink inside a skill directory pointing elsewhere on the host is not
   followed; only the skill directory's own path is resolved through symlinks.
-- `PATH` inside the container comes from the image, not from the host.
+- Only `PI_*`, `AI_AGENT` and the names listed in `env` reach commands inside
+  the container; `PATH`, `HOME`, `TMPDIR` and every other host variable stay on
+  the host.
 - `find` and `grep` run the image's own `fd` and `rg` with pi's host-tool
   arguments, so their glob and gitignore semantics match the host tools. Two
   ceilings remain: pi's custom-operations contract filters `node_modules`/`.git`

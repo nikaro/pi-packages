@@ -456,6 +456,7 @@ function decodeRgText(data: { text?: string; bytes?: string } | undefined): stri
 export function createContainerBashOps(
   sandbox: ContainerSandbox,
   localCwd: string,
+  forwardedEnv: string[] = [],
 ): BashOperations {
   return {
     exec: async (command, cwd, { onData, signal, timeout, env }) => {
@@ -479,7 +480,7 @@ export function createContainerBashOps(
         "exec",
         "-w",
         toGuestPath(localCwd, cwd),
-        ...containerEnvArgs(env, sandbox.guestHome),
+        ...containerEnvArgs(env, forwardedEnv),
         sandbox.name,
         sandbox.shellPath,
         "-lc",

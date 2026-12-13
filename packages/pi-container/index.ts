@@ -28,7 +28,8 @@
  * identical in both places since the working directory is mounted at the same
  * path. Only /pi/package and /pi/skills paths need translation.
  * The container uses its default network — no TLS interception, no injected
- * certificate authorities, no proxy environment variables.
+ * certificate authorities. Only `PI_*`, `AI_AGENT` and the names listed in
+ * `env` reach commands; proxy variables and all other host env stay outside.
  *
  * Runtimes (default: Apple container, docker as fallback):
  *   - Apple container: macOS 26+ on Apple silicon, `container system start`
@@ -50,7 +51,13 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { loadContainerConfig, type ContainerFileConfig } from "./src/config.ts";
-import { resolveImage, resolveMounts, resolveNodeModulesShadow, tmpDirMount } from "./src/env.ts";
+import {
+  resolveForwardedEnv,
+  resolveImage,
+  resolveMounts,
+  resolveNodeModulesShadow,
+  tmpDirMount,
+} from "./src/env.ts";
 import {
   createContainerBashOps,
   createContainerEditOps,
@@ -108,6 +115,7 @@ export default function (pi: ExtensionAPI) {
 
   let sandbox: ContainerSandbox | undefined;
   let activeMounts: string[] = [];
+  let forwardedEnv: string[] = [];
   let nodeModulesTmpfs = false;
   let fileConfig: ContainerFileConfig = {};
   const skillMounts = emptySkillMountState();
@@ -120,6 +128,7 @@ export default function (pi: ExtensionAPI) {
         ...resolveMounts(process.env, fileConfig),
         ...skillVolumeArgs(skillMounts),
       ];
+      forwardedEnv = resolveForwardedEnv(process.env, fileConfig);
       // The workspace bind mount is rw, so node_modules would write through to
       // the host. Shadowing mounts a tmpfs there instead: the container gets
       // its own install without touching the host, at the cost of being
@@ -198,7 +207,7 @@ export default function (pi: ExtensionAPI) {
     async execute(id, params, signal, onUpdate) {
       const active = await ensureSandbox();
       const tool = createBashTool(toPosix(localCwd), {
-        operations: createContainerBashOps(active, localCwd),
+        operations: createContainerBashOps(active, localCwd, forwardedEnv),
       });
       return tool.execute(id, params, signal, onUpdate);
     },
@@ -279,7 +288,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("user_bash", async () => {
     const active = await ensureSandbox();
-    return { operations: createContainerBashOps(active, localCwd) };
+    return { operations: createContainerBashOps(active, localCwd, forwardedEnv) };
   });
 
   pi.on("before_agent_start", async (event) => {

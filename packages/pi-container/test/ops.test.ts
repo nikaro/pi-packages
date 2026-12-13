@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createContainerFindOps, runContainerGrep } from "../src/ops.ts";
+import { createContainerBashOps, createContainerFindOps, runContainerGrep } from "../src/ops.ts";
 import type { ContainerSandbox } from "../src/runtime.ts";
 
 const PROJECT = "/home/user/project";
@@ -143,6 +143,36 @@ describe("container find op", () => {
     await expect(
       createContainerFindOps(sandbox).glob("*.ts", PROJECT, { ignore: [], limit: 2 }),
     ).rejects.toThrow("exec: fd: not found");
+  });
+});
+
+describe("container bash op", () => {
+  it("forwards only PI_*, AI_AGENT and the listed env names", async () => {
+    const calls: string[][] = [];
+    const sandbox = {
+      name: "pi-container-test",
+      localCwd: PROJECT,
+      runtime: "docker",
+      exec: async (args: string[]) => {
+        calls.push(args);
+        return { exitCode: 0, stdout: "", stderr: "" };
+      },
+      ensure: async () => {},
+    } as unknown as ContainerSandbox;
+
+    const ops = createContainerBashOps(sandbox, PROJECT, ["FOO"]);
+    await ops.exec("echo hi", PROJECT, {
+      env: { FOO: "1", BAR: "2", PI_X: "3", HOME: "/Users/x", PATH: "/usr/bin" },
+      onData: () => {},
+    });
+
+    const call = calls[0];
+    expect(call).toContain("-e");
+    expect(call).toContain("FOO=1");
+    expect(call).toContain("PI_X=3");
+    expect(call).not.toContain("BAR=2");
+    expect(call).not.toContain("HOME=/Users/x");
+    expect(call).not.toContain("PATH=/usr/bin");
   });
 });
 
