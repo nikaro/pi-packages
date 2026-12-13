@@ -1,4 +1,10 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>nicolas/meta:renovaterc.json"]
+  "extends": ["local>nicolas/meta:renovaterc.json"],
+  "packageRules": [
+    {
+      "groupName": "container-tools",
+      "matchFileNames": ["packages/pi-container/Dockerfile"]
+    }
+  ]
 }
