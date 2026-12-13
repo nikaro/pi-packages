@@ -286,7 +286,7 @@ describe("maybeMigrateStore", () => {
     expect(existsSync(storePathFor(dir))).toBe(false);
   });
 
-  it("does nothing when the new store already exists", () => {
+  it("removes the old store when the new one already exists", () => {
     const oldDir = mkdtempSync(join(tmpdir(), "pi-memory-migrate-skip-"));
     const oldPath = join(oldDir, CONFIG_DIR_NAME, "memory.jsonl");
     mkdirSync(dirname(oldPath), { recursive: true });
@@ -298,5 +298,6 @@ describe("maybeMigrateStore", () => {
 
     maybeMigrateStore(oldDir);
     expect(readFileSync(newPath, "utf8")).toBe("new");
+    expect(existsSync(oldPath)).toBe(false);
   });
 });

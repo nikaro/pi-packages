@@ -210,15 +210,21 @@ export function maybeMigrateStore(cwd: string): void {
   if (!existsSync(oldPath)) return;
 
   const newPath = storePathFor(cwd);
-  if (existsSync(newPath)) return;
+  if (!existsSync(newPath)) {
+    try {
+      mkdirSync(dirname(newPath), { recursive: true });
+      copyFileSync(oldPath, newPath);
+    } catch {
+      // Best-effort copy; if it fails there is nothing to clean up.
+      return;
+    }
+  }
 
   try {
-    mkdirSync(dirname(newPath), { recursive: true });
-    copyFileSync(oldPath, newPath);
     rmSync(oldPath);
-    console.warn(`[pi-memory] migrated old store:\n  from: ${oldPath}\n  to:   ${newPath}`);
+    console.warn(`[pi-memory] removed old store after migration: ${oldPath}`);
   } catch {
-    // Best-effort migration; if it fails the store starts fresh.
+    // Leave the old file if the system won't let us delete it.
   }
 }
 
