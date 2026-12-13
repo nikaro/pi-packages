@@ -1,6 +1,8 @@
 import { mkdtempSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+
+process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "pi-memory-agent-"));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockAgents = vi.hoisted(() => ({
@@ -48,8 +50,9 @@ function setup(args: {
     reflectAfterTokens: args.reflectAfterTokens ?? 1,
   };
   if (args.storeEntries) {
-    mkdirSync(join(dir, ".pi"), { recursive: true });
-    writeFileSync(storePathFor(dir), args.storeEntries, "utf8");
+    const path = storePathFor(dir);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, args.storeEntries, "utf8");
   }
   registerObservePipeline(pi as any, runtime);
   const modelRegistry = {

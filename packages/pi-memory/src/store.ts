@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, appendFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, appendFileSync, mkdirSync, copyFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { CONFIG_DIR_NAME } from "@earendil-works/pi-coding-agent";
+import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { hashId } from "./ids.ts";
 import { observationLineTokenCount, estimateStringTokens } from "./tokens.ts";
 
@@ -31,9 +31,9 @@ export type SessionProgress = {
 };
 
 /**
- * The ledger lines persisted to `<project>/.pi/memory.jsonl`. Every line is a
- * complete record so concurrent sessions can append without read-modify-write
- * races; `at` timestamps each write for debugging.
+ * The ledger lines persisted to `<agent-dir>/memory/<project-slug>.jsonl`, one
+ * file per project. Every line is a complete record so concurrent sessions can
+ * append without read-modify-write races; `at` timestamps each write for debugging.
  *
  * `observation`/`reflection` add records, the two `*Dropped`/`*Promoted`
  * kinds are tombstones, and `progress` holds the per-session coverage
@@ -191,8 +191,40 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 /** A {@link StoreEntry} without `at` (append stamps the write time itself). */
 export type AppendableStoreEntry = DistributiveOmit<StoreEntry, "at">;
 
+export function projectSlug(cwd: string): string {
+  return (
+    cwd
+      .replace(/[\\/]+/g, "-")
+      .replace(/^-+/, "")
+      .replace(/-+$/, "")
+      .replace(/:/g, "_") || "root"
+  );
+}
+
 export function storePathFor(cwd: string): string {
-  return join(cwd, CONFIG_DIR_NAME, "memory.jsonl");
+  return join(getAgentDir(), "memory", `${projectSlug(cwd)}.jsonl`);
+}
+
+export function maybeMigrateStore(cwd: string): void {
+  const oldPath = join(cwd, CONFIG_DIR_NAME, "memory.jsonl");
+  if (!existsSync(oldPath)) return;
+
+  const newPath = storePathFor(cwd);
+  if (existsSync(newPath)) return;
+
+  try {
+    mkdirSync(dirname(newPath), { recursive: true });
+    copyFileSync(oldPath, newPath);
+    rmSync(oldPath);
+    console.warn(`[pi-memory] migrated old store:\n  from: ${oldPath}\n  to:   ${newPath}`);
+  } catch {
+    // Best-effort migration; if it fails the store starts fresh.
+  }
+}
+
+export function loadProjectStore(cwd: string): MemoryStore {
+  maybeMigrateStore(cwd);
+  return MemoryStore.load(storePathFor(cwd));
 }
 
 export class MemoryStore {

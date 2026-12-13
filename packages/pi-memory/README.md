@@ -31,7 +31,8 @@ cost and `/session`'s per-model breakdown honest about background work.
 
 ## The staging store
 
-Memories live in `<project>/.pi/memory.jsonl`, an append-only ledger that plays
+Memories live in the pi global memory directory
+(`<agent-dir>/memory/<project-slug>.jsonl`), an append-only ledger that plays
 well with git: records can be reviewed in diffs, and a wrong memory is one line
 to delete. Concurrent sessions append whole lines, so they cannot corrupt each
 other's records.

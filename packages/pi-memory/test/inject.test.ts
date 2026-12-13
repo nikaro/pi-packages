@@ -1,6 +1,8 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+
+process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "pi-memory-agent-"));
 import { describe, expect, it } from "vitest";
 import { registerDigestInjection } from "../src/hooks/inject.ts";
 import { renderDigest, renderMemoryView } from "../src/render.ts";
@@ -21,8 +23,8 @@ function observation(
 
 function storeWith(lines: string[]) {
   const dir = mkdtempSync(join(tmpdir(), "pi-memory-render-"));
-  mkdirSync(join(dir, ".pi"), { recursive: true });
   const path = storePathFor(dir);
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, lines.join("\n"), "utf8");
   return MemoryStore.load(path);
 }
@@ -145,9 +147,10 @@ describe("renderMemoryView", () => {
 describe("registerDigestInjection", () => {
   function harness(args: { trusted: boolean; withSections: boolean }) {
     const dir = mkdtempSync(join(tmpdir(), "pi-memory-inject-"));
-    mkdirSync(join(dir, ".pi"), { recursive: true });
+    const path = storePathFor(dir);
+    mkdirSync(dirname(path), { recursive: true });
     writeFileSync(
-      storePathFor(dir),
+      path,
       entryJson({ kind: "observation", observation: observation("Injectable memory") }),
       "utf8",
     );

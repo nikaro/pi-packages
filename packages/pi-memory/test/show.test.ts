@@ -1,6 +1,8 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+
+process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "pi-memory-agent-"));
 import { describe, expect, it, vi } from "vitest";
 import { registerShowCommand } from "../src/commands/show.ts";
 import { makeObservation, makeReflection, storePathFor } from "../src/store.ts";
@@ -8,8 +10,9 @@ import { makeObservation, makeReflection, storePathFor } from "../src/store.ts";
 function harness(args: { entries?: string; trusted?: boolean }) {
   const dir = mkdtempSync(join(tmpdir(), "pi-memory-show-"));
   if (args.entries) {
-    mkdirSync(join(dir, ".pi"), { recursive: true });
-    writeFileSync(storePathFor(dir), args.entries, "utf8");
+    const path = storePathFor(dir);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, args.entries, "utf8");
   }
   const registered: Record<string, { handler: (args: string, ctx: any) => Promise<void> }> = {};
   registerShowCommand({

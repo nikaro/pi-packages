@@ -10,7 +10,7 @@ import {
   MemoryStore,
   observationLine,
   reflectionLine,
-  storePathFor,
+  loadProjectStore,
   type Observation,
 } from "../store.ts";
 
@@ -101,7 +101,7 @@ export function maybeLaunchPipeline(
   const sessionId = sessionIdentity(ctx);
   if (!sessionId) return;
 
-  const store = MemoryStore.load(storePathFor(ctx.cwd));
+  const store = loadProjectStore(ctx.cwd);
   const entries = ctx.sessionManager.getBranch() as SessionEntry[];
   const progress = store.progressFor(sessionId);
 

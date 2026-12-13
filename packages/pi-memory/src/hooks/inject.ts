@@ -1,7 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { renderDigest } from "../render.ts";
 import type { PipelineState } from "../runtime.ts";
-import { MemoryStore, storePathFor } from "../store.ts";
+import { loadProjectStore } from "../store.ts";
 
 const MEMORY_SECTION_TAG = "project_memory";
 
@@ -15,7 +15,7 @@ export function registerDigestInjection(pi: ExtensionAPI, runtime: PipelineState
   pi.on("before_agent_start", (event, ctx) => {
     if (!ctx.isProjectTrusted()) return;
 
-    const store = MemoryStore.load(storePathFor(ctx.cwd));
+    const store = loadProjectStore(ctx.cwd);
     const digest = renderDigest(store, runtime.config);
     if (!digest) return;
 

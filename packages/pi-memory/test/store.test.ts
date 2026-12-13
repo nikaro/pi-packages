@@ -1,9 +1,18 @@
-import { mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CONFIG_DIR_NAME } from "@earendil-works/pi-coding-agent";
-import { storePathFor, MemoryStore, makeObservation, makeReflection } from "../src/store.ts";
+import {
+  storePathFor,
+  MemoryStore,
+  makeObservation,
+  makeReflection,
+  projectSlug,
+  maybeMigrateStore,
+} from "../src/store.ts";
+
+process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "pi-memory-agent-"));
 
 let dir: string;
 let path: string;
@@ -38,9 +47,18 @@ function reflectionR() {
   });
 }
 
+describe("projectSlug", () => {
+  it("turns a path into a filesystem-safe slug", () => {
+    expect(projectSlug("/repo")).toBe("repo");
+    expect(projectSlug("/home/user/my-project")).toBe("home-user-my-project");
+  });
+});
+
 describe("storePathFor", () => {
-  it("places the ledger in the project config directory", () => {
-    expect(storePathFor("/repo")).toBe(join("/repo", CONFIG_DIR_NAME, "memory.jsonl"));
+  it("places the ledger in the global memory directory", () => {
+    expect(storePathFor("/repo")).toBe(
+      join(process.env.PI_CODING_AGENT_DIR!, "memory", "repo.jsonl"),
+    );
   });
 });
 
@@ -232,5 +250,53 @@ describe("progressFor", () => {
 
     expect(store.progressFor("s1")).toEqual({ observedUpToId: "e1", reflectedUpToId: "e1" });
     expect(store.progressFor("s2")).toEqual({ observedUpToId: "e2" });
+  });
+});
+
+describe("maybeMigrateStore", () => {
+  it("copies an existing old project store to the global location and removes the old file", () => {
+    const oldDir = mkdtempSync(join(tmpdir(), "pi-memory-migrate-"));
+    const oldPath = join(oldDir, CONFIG_DIR_NAME, "memory.jsonl");
+    mkdirSync(dirname(oldPath), { recursive: true });
+    const line = JSON.stringify({
+      at: "2026-01-01T00:00:00.000Z",
+      kind: "observation",
+      sessionId: "s1",
+      observation: makeObservation({
+        content: "Legacy note",
+        timestamp: "2026-11-17 10:00",
+        relevance: "medium",
+        sourceEntryIds: ["entry-a"],
+      }),
+    });
+    const original = `${line}\n`;
+    writeFileSync(oldPath, original, "utf8");
+
+    maybeMigrateStore(oldDir);
+
+    const newPath = storePathFor(oldDir);
+    expect(existsSync(newPath)).toBe(true);
+    expect(readFileSync(newPath, "utf8")).toBe(original);
+    expect(existsSync(oldPath)).toBe(false);
+  });
+
+  it("does nothing when the old store does not exist", () => {
+    const dir = mkdtempSync(join(tmpdir(), "pi-memory-no-migrate-"));
+    maybeMigrateStore(dir);
+    expect(existsSync(storePathFor(dir))).toBe(false);
+  });
+
+  it("does nothing when the new store already exists", () => {
+    const oldDir = mkdtempSync(join(tmpdir(), "pi-memory-migrate-skip-"));
+    const oldPath = join(oldDir, CONFIG_DIR_NAME, "memory.jsonl");
+    mkdirSync(dirname(oldPath), { recursive: true });
+    writeFileSync(oldPath, "old", "utf8");
+
+    const newPath = storePathFor(oldDir);
+    mkdirSync(dirname(newPath), { recursive: true });
+    writeFileSync(newPath, "new", "utf8");
+
+    maybeMigrateStore(oldDir);
+    expect(readFileSync(newPath, "utf8")).toBe("new");
   });
 });

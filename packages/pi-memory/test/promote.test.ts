@@ -1,6 +1,8 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "pi-memory-agent-"));
 import { describe, expect, it, vi } from "vitest";
 import { runRuleRewriter } from "../src/agents/promoter.ts";
 import { applyPromotions, registerPromoteCommand } from "../src/commands/promote.ts";

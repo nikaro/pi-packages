@@ -6,7 +6,7 @@ import { agentsMdHeadings, insertIntoAgentsMd } from "../agents-md.ts";
 import { runRuleRewriter, type RuleProposal } from "../agents/promoter.ts";
 import { resolveSessionModel } from "../model-auth.ts";
 import { usageRecorder } from "../runtime.ts";
-import { MemoryStore, storePathFor, type Reflection } from "../store.ts";
+import { MemoryStore, loadProjectStore, type Reflection } from "../store.ts";
 
 const AGENTS_MD = "AGENTS.md";
 const MAX_PREVIEW_CHARS = 4_000;
@@ -39,7 +39,7 @@ export function registerPromoteCommand(pi: ExtensionAPI): void {
         return;
       }
 
-      const store = MemoryStore.load(storePathFor(ctx.cwd));
+      const store = loadProjectStore(ctx.cwd);
       const reflections = store.activeReflections();
       if (reflections.length === 0) {
         ctx.ui.notify("Nothing in memory to promote yet.", "info");

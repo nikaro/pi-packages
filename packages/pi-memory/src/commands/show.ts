@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { renderMemoryView } from "../render.ts";
-import { MemoryStore, storePathFor } from "../store.ts";
+import { loadProjectStore } from "../store.ts";
 
 type ShowCtx = {
   cwd: string;
@@ -16,7 +16,7 @@ export function registerShowCommand(pi: ExtensionAPI): void {
         ctx.ui.notify("Project is not trusted; memory is unavailable", "warning");
         return;
       }
-      const store = MemoryStore.load(storePathFor(ctx.cwd));
+      const store = loadProjectStore(ctx.cwd);
       const text = renderMemoryView(store.activeReflections(), store.activeObservations());
       ctx.ui.notify(text || "Nothing in memory yet.", "info");
     },
