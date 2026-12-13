@@ -51,7 +51,7 @@ every key it sets, and is only read when the project is trusted:
 ```json
 {
   "runtime": "container",
-  "image": "git.karolak.fr/nicolas/pi-packages:2.12.1",
+  "image": "git.karolak.fr/nicolas/pi-packages:2.12.2",
   "mounts": ["/home/me/.gitconfig:/root/.gitconfig:ro"]
 }
 ```
@@ -59,7 +59,7 @@ every key it sets, and is only read when the project is trusted:
 | Key           | Env var                     | Default                                     |
 | ------------- | --------------------------- | ------------------------------------------- |
 | `runtime`     | `PI_CONTAINER_RUNTIME`      | `container`                                 |
-| `image`       | `PI_CONTAINER_IMAGE`        | `git.karolak.fr/nicolas/pi-packages:2.12.1` |
+| `image`       | `PI_CONTAINER_IMAGE`        | `git.karolak.fr/nicolas/pi-packages:2.12.2` |
 | `mounts`      | `PI_CONTAINER_MOUNTS`       | —                                           |
 | `env`         | `PI_CONTAINER_ENV`          | —                                           |
 | `nodeModules` | `PI_CONTAINER_NODE_MODULES` | auto (JS projects)                          |
