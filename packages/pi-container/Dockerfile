@@ -8,9 +8,9 @@ ARG GOLANGCI_LINT_LANGSERVER_VERSION=v0.0.12
 # renovate: datasource=pypi depName=prek
 ARG PREK_VERSION=0.6.1
 # renovate: datasource=pypi depName=rumdl
-ARG RUMDL_VERSION=0.3.10
+ARG RUMDL_VERSION=0.4.1
 # renovate: datasource=pypi depName=ty
-ARG TY_VERSION=1.0.0
+ARG TY_VERSION=1.3.0
 # renovate: datasource=npm depName=yaml-language-server
 ARG YAML_LANGUAGE_SERVER_VERSION=2.0.0
 
