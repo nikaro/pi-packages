@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ContainerFileConfig } from "./config.ts";
 
-export const DEFAULT_IMAGE = "git.karolak.fr/nicolas/pi-packages:2.10.5";
+export const DEFAULT_IMAGE = "git.karolak.fr/nicolas/pi-packages:2.11.0";
 export const DEFAULT_RUNTIME = "container" as const;
 
 /**
