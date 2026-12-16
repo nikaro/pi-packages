@@ -10,12 +10,8 @@
  *
  * The host working directory is bind-mounted rw at the same absolute path
  * inside the machine, so file changes write through to the host and the
- * same path spelling works in every tool. JS projects get a shadow mount at
- * <cwd>/node_modules backed by a throwaway host directory, keeping the
- * host's and the sandbox's pnpm installs (and their platform-specific native
- * binaries) apart; "nodeModules": false in container.json shares one install
- * with the host instead. The pi
- * package itself is mounted read-only at /pi/package
+ * same path spelling works in every tool. The pi package itself is mounted
+ * read-only at /pi/package
  * and the system prompt's documentation paths are rewritten to it. The host
  * temp directory (os.tmpdir()) is mounted read-only at the same path, so pi's
  * full-output files for truncated tool output are readable inside the
@@ -39,8 +35,7 @@
  */
 
 import path from "node:path";
-import { homedir, tmpdir } from "node:os";
-import { mkdtempSync } from "node:fs";
+import { homedir } from "node:os";
 import {
   createBashTool,
   createEditTool,
@@ -58,7 +53,6 @@ import {
   resolveForwardedEnv,
   resolveImageOverride,
   resolveMounts,
-  resolveNodeModulesShadow,
   resolveSmolfile,
   tmpDirMount,
 } from "./src/env.ts";
@@ -120,7 +114,6 @@ export default function (pi: ExtensionAPI) {
   let sandbox: ContainerSandbox | undefined;
   let activeMounts: string[] = [];
   let forwardedEnv: string[] = [];
-  let nodeModulesShadow = false;
   let fileConfig: ContainerFileConfig = {};
   const skillMounts = emptySkillMountState();
 
@@ -150,18 +143,6 @@ export default function (pi: ExtensionAPI) {
         ...skillVolumeArgs(skillMounts),
       ];
       forwardedEnv = resolveForwardedEnv(process.env, fileConfig);
-      // The workspace bind mount is rw, so node_modules would write through to
-      // the host. Shadowing mounts an empty throwaway host directory there:
-      // the sandbox gets its own install without touching the host, at the
-      // cost of being lost when the machine stops.
-      nodeModulesShadow = resolveNodeModulesShadow(process.env, fileConfig, localCwd);
-      const ephemeralDirs: string[] = [];
-      if (nodeModulesShadow) {
-        const shadowDir = mkdtempSync(path.join(tmpdir(), "pi-container-node_modules-"));
-        ephemeralDirs.push(shadowDir);
-        const guestNodeModules = `${path.posix.join(toPosix(localCwd), "node_modules")}`;
-        mounts.push(`${shadowDir}:${guestNodeModules}`);
-      }
       activeMounts = mounts;
       const spec: SandboxSpec = {
         image: smolSpec.image ?? DEFAULT_IMAGE,
@@ -173,7 +154,6 @@ export default function (pi: ExtensionAPI) {
         user: smolSpec.user,
         ports: smolSpec.ports,
         init: smolSpec.init,
-        ephemeralDirs,
       };
       sandbox = new ContainerSandbox(spec);
     }
@@ -207,7 +187,6 @@ export default function (pi: ExtensionAPI) {
       );
       pi.events.emit(CONTAINER_SANDBOX_EVENT, {
         active: true,
-        runtime: active.runtime,
         name: active.name,
         guestWorkspace: toPosix(localCwd),
         mounts: activeMounts.map(parseContainerMount),
@@ -344,7 +323,6 @@ export default function (pi: ExtensionAPI) {
     if (active !== existing) {
       pi.events.emit(CONTAINER_SANDBOX_EVENT, {
         active: true,
-        runtime: active.runtime,
         name: active.name,
         guestWorkspace: toPosix(localCwd),
         mounts: activeMounts.map(parseContainerMount),
@@ -366,12 +344,10 @@ export default function (pi: ExtensionAPI) {
       const active = await ensureSandbox();
       ctx.ui.notify(
         [
-          `Runtime: smolvm (smolmachines SDK, local engine)`,
           `Machine: ${active.name}`,
           `Image: ${active.image}`,
           `Workspace: ${localCwd} (mounted at the same path in the machine)`,
           `Package mount: ${active.extraVolume ? GUEST_PACKAGE : "unavailable"}`,
-          `Node modules: ${nodeModulesShadow ? "shadowed (ephemeral, per-session)" : "shared with the host"}`,
           `Shell: ${active.shellPath}`,
         ].join("\n"),
         "info",

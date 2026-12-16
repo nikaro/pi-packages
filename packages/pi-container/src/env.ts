@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { ContainerFileConfig } from "./config.ts";
@@ -93,31 +92,4 @@ export function resolveSmolfile(
  */
 export function tmpDirMount(hostTmpDir = tmpdir()): string | undefined {
   return hostTmpDir === "/tmp" ? undefined : `${hostTmpDir}:${hostTmpDir}:ro`;
-}
-
-const OFF_VALUES = new Set(["false", "0", "off"]);
-
-/**
- * Whether the container shadows the workspace's node_modules with a tmpfs. A
- * single node_modules tree can only hold one platform's native binaries, so
- * host and container pnpm installs must never write the same tree — whichever
- * installed last would leave the other side with unusable binaries. JS
- * projects (package.json or node_modules at the workspace root) therefore get
- * the shadow by default; "nodeModules": false in container.json or
- * PI_CONTAINER_NODE_MODULES=off shares one install between host and container
- * instead, and an explicit true/1/on forces the shadow in every project.
- */
-export function resolveNodeModulesShadow(
-  env: NodeJS.ProcessEnv,
-  config: ContainerFileConfig,
-  cwd: string,
-): boolean {
-  const fromEnv = env.PI_CONTAINER_NODE_MODULES?.trim().toLowerCase();
-  if (fromEnv) return !OFF_VALUES.has(fromEnv);
-  const fromConfig = config.nodeModules;
-  if (typeof fromConfig === "boolean") return fromConfig;
-  if (typeof fromConfig === "string" && fromConfig.trim()) {
-    return !OFF_VALUES.has(fromConfig.trim().toLowerCase());
-  }
-  return existsSync(join(cwd, "package.json")) || existsSync(join(cwd, "node_modules"));
 }

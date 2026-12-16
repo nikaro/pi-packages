@@ -61,13 +61,12 @@ every key it sets, and is only read when the project is trusted:
 }
 ```
 
-| Key           | Env var                     | Default                                    |
-| ------------- | --------------------------- | ------------------------------------------ |
-| `smolfile`    | `PI_CONTAINER_SMOLFILE`     | the package's [Smolfile](Smolfile)         |
-| `image`       | `PI_CONTAINER_IMAGE`        | `git.karolak.fr/nicolas/pi-packages:3.0.5` |
-| `mounts`      | `PI_CONTAINER_MOUNTS`       | —                                          |
-| `env`         | `PI_CONTAINER_ENV`          | —                                          |
-| `nodeModules` | `PI_CONTAINER_NODE_MODULES` | auto (JS projects)                         |
+| Key        | Env var                 | Default                                    |
+| ---------- | ----------------------- | ------------------------------------------ |
+| `smolfile` | `PI_CONTAINER_SMOLFILE` | the package's [Smolfile](Smolfile)         |
+| `image`    | `PI_CONTAINER_IMAGE`    | `git.karolak.fr/nicolas/pi-packages:3.0.5` |
+| `mounts`   | `PI_CONTAINER_MOUNTS`   | —                                          |
+| `env`      | `PI_CONTAINER_ENV`      | —                                          |
 
 Env vars win over both files. `image` overrides the default Smolfile's image and
 is ignored when an explicit `smolfile` is configured.
@@ -145,30 +144,16 @@ static guest variables on every exec.
 `mounts` takes extra bind mounts in `host:guest[:opts]` syntax; the env var
 carries a comma-separated list.
 
-### Node modules
-
-For JS projects (a `package.json` or `node_modules` at the workspace root) the
-sandbox shadows `node_modules` with an empty throwaway host directory mounted at
-`<cwd>/node_modules` — the sandbox gets its own install without touching the
-host, and it vanishes when the machine stops, so run `pnpm install` inside the
-sandbox again after each restart. A single `node_modules` tree can only hold one
-platform's native binaries, so host and sandbox `pnpm install` runs never share
-state — each side keeps its own platform's binaries from the same lockfile. Set
-`"nodeModules": false` in `container.json` (env `PI_CONTAINER_NODE_MODULES=off`)
-to share one install with the host instead (only safe when both sides run on the
-same platform); `true`/`on` forces the shadow in every project.
-
 ## Sandbox event
 
 The extension emits a `container:sandbox` event when the sandbox boundary starts
-(payload `{ active: true, runtime, name, guestWorkspace, mounts }`, with
-`runtime` being `"smolvm"` and `name` the machine to target, and `mounts`
-listing each host bind mount as `{ host, guest, readOnly }`) and
-`{ active: false }` when it stops, so other extensions can judge tool calls
-against where they actually run. pi-permission-auto-review uses it to rate blast
-radius. pi-lsp spawns language servers through a runtime CLI's `exec -i`, which
-the SDK-driven machine has no equivalent for, so servers run on the host while
-pi-container is active.
+(payload `{ active: true, name, guestWorkspace, mounts }`, with `name` the
+machine to target and `mounts` listing each host bind mount as
+`{ host, guest, readOnly }`) and `{ active: false }` when it stops, so other
+extensions can judge tool calls against where they actually run.
+pi-permission-auto-review uses it to rate blast radius. pi-lsp spawns language
+servers through a runtime CLI's `exec -i`, which the SDK-driven machine has no
+equivalent for, so servers run on the host while pi-container is active.
 
 ## Install
 
@@ -200,6 +185,10 @@ The repository root installs all extensions in the monorepo; see the
   limit is proven exceeded).
 - Writes inside the machine outside the working directory or `/pi/package` are
   ephemeral and vanish with the machine.
+- The workspace is mounted rw, so package installs inside the machine write
+  through to the host, and one install tree (`node_modules`, `.venv`, …) only
+  holds one platform's binaries. Keep host and machine installs apart yourself,
+  e.g. by bind-mounting the directory to a scratch location.
 - Command output crosses the SDK's agent protocol as UTF-8 text; byte-exact
   binary output through bash (pipes, redirects) is not preserved.
 - Files created inside the machine through a writable mount are owned on the

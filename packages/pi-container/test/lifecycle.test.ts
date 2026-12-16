@@ -1,6 +1,3 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { MachineLike, SandboxSpec } from "../src/runtime.ts";
 import { ContainerSandbox } from "../src/runtime.ts";
@@ -39,7 +36,6 @@ function makeSandbox(
       guestEnv: {},
       ports: [],
       init: [],
-      ephemeralDirs: [],
       ...spec,
     },
     createFn ?? (async () => fakeMachine()),
@@ -98,32 +94,17 @@ describe("ContainerSandbox lifecycle", () => {
     expect(deleted).toEqual(["machine-1"]);
   });
 
-  it("stop() deletes the machine and removes its ephemeral dirs", async () => {
+  it("stop() deletes the machine", async () => {
     let deleted = false;
     const create = vi.fn(async () =>
       fakeMachine(undefined, async () => {
         deleted = true;
       }),
     );
-    const dir = mkdtempSync(path.join(tmpdir(), "pi-container-ephemeral-"));
-    writeFileSync(path.join(dir, "scratch"), "x");
-    const sandbox = makeSandbox(create, { ephemeralDirs: [dir] });
+    const sandbox = makeSandbox(create);
     await sandbox.ensure();
     await sandbox.stop();
     expect(deleted).toBe(true);
-    expect(readdirSync(path.dirname(dir)).includes(path.basename(dir))).toBe(false);
-  });
-
-  it("restart() wipes and recreates its ephemeral dirs for the new boot", async () => {
-    const create = vi.fn(async () => fakeMachine());
-    const dir = mkdtempSync(path.join(tmpdir(), "pi-container-ephemeral-"));
-    writeFileSync(path.join(dir, "stale"), "x");
-    const sandbox = makeSandbox(create, { ephemeralDirs: [dir] });
-    await sandbox.ensure();
-    writeFileSync(path.join(dir, "leftover"), "x");
-    await sandbox.restart();
-    expect(readdirSync(dir)).toEqual([]);
-    rmSync(dir, { recursive: true, force: true });
   });
 });
 

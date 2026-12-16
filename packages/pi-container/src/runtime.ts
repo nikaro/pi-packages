@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, rmSync } from "node:fs";
 import { Machine } from "smolmachines";
 import type { ExecOptions, MachineConfig, MountSpec, PortSpec, ResourceSpec } from "smolmachines";
 import { toPosix } from "./paths.ts";
@@ -26,7 +25,6 @@ interface ContainerMountInfo {
 /** The payload of the "container:sandbox" event. */
 export interface ContainerSandboxEvent {
   active: boolean;
-  runtime?: ContainerRuntime;
   /** Sandbox name, present when active. */
   name?: string;
   /** Path the host working directory is mounted at (same absolute path in the machine). */
@@ -50,8 +48,6 @@ export function parseContainerMount(mount: string): ContainerMountInfo {
 const ICON_LOCK = "\uf023";
 const GREEN = "\x1b[32m";
 const RESET = "\x1b[39m";
-
-type ContainerRuntime = "smolvm";
 
 /** The slice of the smolmachines Machine the sandbox drives. */
 export type MachineLike = Pick<
@@ -77,8 +73,6 @@ export interface SandboxSpec {
   ports: PortSpec[];
   /** Commands run once as root on the machine's first start. */
   init: string[];
-  /** Host dirs wiped when the sandbox restarts and deleted when it stops (node_modules shadow). */
-  ephemeralDirs: string[];
 }
 
 /** SmolError codes meaning the machine or its transport went away mid-call. */
@@ -135,7 +129,6 @@ export class ContainerSandbox {
   readonly name: string;
   readonly image: string;
   readonly localCwd: string;
-  readonly runtime: ContainerRuntime = "smolvm";
   readonly extraVolume?: string;
   readonly spec: SandboxSpec;
   shellPath = "/bin/sh";
@@ -162,8 +155,8 @@ export class ContainerSandbox {
         const config: MachineConfig = {
           name: this.name,
           image: this.spec.image,
-          // The workspace first so a mount nested inside it (the node_modules
-          // shadow) layers on top deterministically.
+          // The workspace first so a mount nested inside it layers on top
+          // deterministically.
           mounts: [
             toMountSpec(`${toPosix(this.spec.localCwd)}:${toPosix(this.spec.localCwd)}`),
             ...this.spec.mounts.map(toMountSpec),
@@ -197,7 +190,6 @@ export class ContainerSandbox {
     const stale = this.machine;
     this.machine = undefined;
     if (stale) await stale.delete().catch(() => {});
-    this.resetEphemeralDirs();
     await this.ensure();
   }
 
@@ -207,14 +199,6 @@ export class ContainerSandbox {
     const machine = this.machine;
     this.machine = undefined;
     if (machine) await machine.delete().catch(() => {});
-    for (const dir of this.spec.ephemeralDirs) rmSync(dir, { recursive: true, force: true });
-  }
-
-  private resetEphemeralDirs(): void {
-    for (const dir of this.spec.ephemeralDirs) {
-      rmSync(dir, { recursive: true, force: true });
-      mkdirSync(dir, { recursive: true });
-    }
   }
 
   private async boot(): Promise<void> {

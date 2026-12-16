@@ -21,7 +21,6 @@ export interface ContainerFileConfig {
   image?: string;
   mounts?: string[];
   env?: string[];
-  nodeModules?: unknown;
 }
 
 export function warn(source: string, message: string): void {
@@ -47,9 +46,6 @@ function loadFileConfig(path: string): ContainerFileConfig {
   }
   const r = raw as Record<string, unknown>;
   const config: ContainerFileConfig = {};
-  if (r.runtime !== undefined) {
-    warn(path, '"runtime" is no longer used; pi-container runs on smolvm only; ignoring');
-  }
   if (typeof r.smolfile === "string" && r.smolfile.trim()) config.smolfile = r.smolfile.trim();
   else if (r.smolfile !== undefined) warn(path, `"smolfile" must be a non-empty string; ignoring`);
   if (typeof r.image === "string" && r.image.trim()) config.image = r.image.trim();
@@ -68,7 +64,6 @@ function loadFileConfig(path: string): ContainerFileConfig {
   } else if (r.env !== undefined) {
     warn(path, `"env" must be an array of strings; ignoring`);
   }
-  if (r.nodeModules !== undefined) config.nodeModules = r.nodeModules;
   return config;
 }
 

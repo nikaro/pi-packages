@@ -43,12 +43,11 @@ describe("loadContainerConfig", () => {
   });
 
   it("reads the global container.json from the agent dir", () => {
-    setup({ smolfile: "Smolfile", image: "img:1", mounts: ["/a:/a"], nodeModules: false });
+    setup({ smolfile: "Smolfile", image: "img:1", mounts: ["/a:/a"] });
     expect(loadContainerConfig(PROJECT_DIR, false, TMP_DIR)).toEqual({
       smolfile: "Smolfile",
       image: "img:1",
       mounts: ["/a:/a"],
-      nodeModules: false,
     });
   });
 
@@ -70,20 +69,12 @@ describe("loadContainerConfig", () => {
   });
 
   it("drops invalid values and warns", () => {
-    setup({ smolfile: 42, image: "  ", mounts: "/a:/a", nodeModules: false });
+    setup({ smolfile: 42, image: "  ", mounts: "/a:/a" });
     const { result, warns } = captureWarns(() => loadContainerConfig(PROJECT_DIR, false, TMP_DIR));
-    expect(result).toEqual({ nodeModules: false });
+    expect(result).toEqual({});
     expect(warns.some((w) => w.includes('"smolfile"'))).toBe(true);
     expect(warns.some((w) => w.includes('"image"'))).toBe(true);
     expect(warns.some((w) => w.includes('"mounts"'))).toBe(true);
-  });
-
-  it("warns that the runtime key is obsolete", () => {
-    setup({ runtime: "docker", image: "img:1" });
-    const { result, warns } = captureWarns(() => loadContainerConfig(PROJECT_DIR, false, TMP_DIR));
-    expect(result).toEqual({ image: "img:1" });
-    expect(warns.some((w) => w.includes('"runtime"'))).toBe(true);
-    expect(warns.some((w) => w.includes("smolvm"))).toBe(true);
   });
 
   it("ignores a file that is not valid JSON or not an object", () => {

@@ -7,9 +7,6 @@
       }
     },
     "packages/pi-container/index.ts": {
-      "complexity_moderate": {
-        "count": 1
-      },
       "crap_moderate": {
         "count": 1
       }
@@ -237,9 +234,6 @@
       }
     },
     "packages/pi-container/index.ts\u0000ensureSandbox": {
-      "complexity_moderate": {
-        "count": 1
-      },
       "crap_moderate": {
         "count": 1
       }
@@ -503,26 +497,14 @@
   },
   "runtime_coverage_findings": [],
   "target_keys": [
-    "packages/pi-container/src/ops.ts:complexity",
-    "packages/pi-memory/index.ts:hidden coupling",
     "packages/pi-lsp/text-edits.ts:high impact",
-    "packages/pi-container/index.ts:hidden coupling",
-    "packages/pi-web-tools/fetch.ts:hidden coupling",
     "packages/pi-lsp/command.ts:high impact",
-    "packages/pi-permission-auto-review/index.ts:hidden coupling",
-    "packages/pi-permission-gate/index.ts:complexity",
-    "packages/pi-memory/src/serialize.ts:high impact",
+    "packages/pi-container/src/ops.ts:complexity",
     "packages/pi-lsp/files.ts:high impact",
-    "packages/pi-permission-gate/parser.ts:complexity",
-    "packages/pi-web-tools/index.ts:hidden coupling",
-    "packages/pi-permission-auto-review/test/registration.test.ts:hidden coupling",
+    "packages/pi-memory/src/serialize.ts:high impact",
+    "packages/pi-permission-gate/index.ts:complexity",
     "packages/pi-mcp-trees/trees.ts:complexity",
-    "packages/pi-memory/src/runtime.ts:hidden coupling",
-    "packages/pi-container/test/image.test.ts:hidden coupling",
-    "packages/pi-container/test/env.test.ts:hidden coupling",
-    "packages/pi-web-tools/test/fetch.test.ts:hidden coupling",
-    "packages/pi-permission-auto-review/test/review.test.ts:hidden coupling",
-    "packages/pi-memory/test/reflector.test.ts:hidden coupling"
+    "packages/pi-permission-gate/parser.ts:complexity"
   ],
   "file_lines_categories": true
 }
