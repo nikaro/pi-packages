@@ -61,8 +61,6 @@ export interface SandboxSpec {
   localCwd: string;
   /** Extra mounts in host:guest[:opts] syntax; the workspace mount is added at boot. */
   mounts: string[];
-  /** Read-only /pi/package mount, when the package dir is known (status display). */
-  extraVolume?: string;
   /** Resource and egress settings; outbound network defaults to on. */
   resources?: ResourceSpec;
   /** Guest env merged under every exec's env. */
@@ -129,7 +127,6 @@ export class ContainerSandbox {
   readonly name: string;
   readonly image: string;
   readonly localCwd: string;
-  readonly extraVolume?: string;
   readonly spec: SandboxSpec;
   shellPath = "/bin/sh";
   private machine?: MachineLike;
@@ -141,7 +138,6 @@ export class ContainerSandbox {
     this.spec = spec;
     this.image = spec.image;
     this.localCwd = spec.localCwd;
-    this.extraVolume = spec.extraVolume;
     this.name = `pi-container-${randomUUID().slice(0, 8)}`;
     this.createFn =
       createFn ??

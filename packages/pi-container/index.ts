@@ -135,20 +135,21 @@ export default function (pi: ExtensionAPI) {
         const imageOverride = resolveImageOverride(process.env, fileConfig);
         if (imageOverride) smolSpec.image = imageOverride;
       }
-      const tmpMount = tmpDirMount();
+      // The temp dir and the pi package may be absent; everything else is a
+      // plain list. Later entries layer on top of the workspace mount.
       const mounts = [
-        ...(tmpMount ? [tmpMount] : []),
+        tmpDirMount(),
+        packageVolume(),
         ...smolSpec.mounts,
         ...resolveMounts(process.env, fileConfig),
         ...skillVolumeArgs(skillMounts),
-      ];
+      ].filter((mount) => mount !== undefined);
       forwardedEnv = resolveForwardedEnv(process.env, fileConfig);
       activeMounts = mounts;
       const spec: SandboxSpec = {
         image: smolSpec.image ?? DEFAULT_IMAGE,
         localCwd,
         mounts,
-        extraVolume: packageVolume(),
         resources: smolSpec.resources,
         guestEnv: smolSpec.guestEnv,
         user: smolSpec.user,
@@ -347,7 +348,11 @@ export default function (pi: ExtensionAPI) {
           `Machine: ${active.name}`,
           `Image: ${active.image}`,
           `Workspace: ${localCwd} (mounted at the same path in the machine)`,
-          `Package mount: ${active.extraVolume ? GUEST_PACKAGE : "unavailable"}`,
+          `Package mount: ${
+            activeMounts.some((mount) => parseContainerMount(mount).guest === GUEST_PACKAGE)
+              ? GUEST_PACKAGE
+              : "unavailable"
+          }`,
           `Shell: ${active.shellPath}`,
         ].join("\n"),
         "info",

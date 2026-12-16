@@ -183,8 +183,8 @@ The repository root installs all extensions in the monorepo; see the
   after fd's result limit, so a search outside a git repo can under-fill that
   limit, and rg always scans everything (the host run kills rg once the match
   limit is proven exceeded).
-- Writes inside the machine outside the working directory or `/pi/package` are
-  ephemeral and vanish with the machine.
+- `/pi/package` is read-only; writes inside the machine anywhere else outside
+  the working directory are ephemeral and vanish with the machine.
 - The workspace is mounted rw, so package installs inside the machine write
   through to the host, and one install tree (`node_modules`, `.venv`, …) only
   holds one platform's binaries. Keep host and machine installs apart yourself,
