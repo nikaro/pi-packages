@@ -129,6 +129,75 @@ function parsePort(file: string, value: string): PortSpec[] {
   return ports;
 }
 
+/** Validate one scalar Smolfile key and assign it; warn and ignore on a bad value. */
+type ScalarKey = (spec: SmolMachineSpec, value: unknown, file: string, key: string) => void;
+
+function scalarKey<T>(
+  parse: (value: unknown) => T | undefined,
+  expected: string,
+  set: (spec: SmolMachineSpec, value: T) => void,
+): ScalarKey {
+  return (spec, value, file, key) => {
+    const parsed = parse(value);
+    if (parsed === undefined) typeWarning(file, key, expected);
+    else set(spec, parsed);
+  };
+}
+
+function asEnum<const T extends string>(choices: readonly T[]): (value: unknown) => T | undefined {
+  return (value) => {
+    const entry = asString(value);
+    return choices.find((choice) => choice === entry);
+  };
+}
+
+const SCALAR_KEYS: Record<string, ScalarKey> = {
+  image: scalarKey(asString, "a non-empty string", (spec, image) => {
+    spec.image = image;
+  }),
+  cpus: scalarKey(asPositiveInt, "a positive integer", (spec, cpus) => {
+    spec.resources.cpus = cpus;
+  }),
+  memory: scalarKey(asPositiveInt, "a positive integer (MiB)", (spec, memoryMb) => {
+    spec.resources.memoryMb = memoryMb;
+  }),
+  storage: scalarKey(asPositiveInt, "a positive integer (GiB)", (spec, storageGb) => {
+    spec.resources.storageGb = storageGb;
+  }),
+  overlay: scalarKey(asPositiveInt, "a positive integer (GiB)", (spec, overlayGb) => {
+    spec.resources.overlayGb = overlayGb;
+  }),
+  net: scalarKey(asBool, "true or false", (spec, network) => {
+    spec.resources.network = network;
+  }),
+  gpu: scalarKey(asBool, "true or false", (spec, gpu) => {
+    spec.resources.gpu = gpu;
+  }),
+  gpu_vram: scalarKey(asPositiveInt, "a positive integer (MiB)", (spec, gpuVramMib) => {
+    spec.resources.gpuVramMib = gpuVramMib;
+  }),
+  cuda: scalarKey(asBool, "true or false", (spec, cuda) => {
+    spec.resources.cuda = cuda;
+  }),
+  net_backend: scalarKey(
+    asEnum(["tsi", "virtio-net"]),
+    '"tsi" or "virtio-net"',
+    (spec, backend) => {
+      spec.resources.networkBackend = backend;
+    },
+  ),
+  disk_durability: scalarKey(
+    asEnum(["full", "deferred"]),
+    '"full" or "deferred"',
+    (spec, durability) => {
+      spec.resources.diskDurability = durability;
+    },
+  ),
+  user: scalarKey(asString, "a non-empty string", (spec, user) => {
+    spec.user = user;
+  }),
+};
+
 function applyKey(
   spec: SmolMachineSpec,
   file: string,
@@ -136,155 +205,103 @@ function applyKey(
   value: unknown,
   env: NodeJS.ProcessEnv,
 ): void {
-  const resources = spec.resources;
+  const scalar = SCALAR_KEYS[key];
+  if (scalar) {
+    scalar(spec, value, file, key);
+    return;
+  }
   switch (key) {
-    case "image": {
-      const image = asString(value);
-      if (image) spec.image = image;
-      else typeWarning(file, key, "a non-empty string");
-      return;
-    }
-    case "cpus": {
-      const cpus = asPositiveInt(value);
-      if (cpus !== undefined) resources.cpus = cpus;
-      else typeWarning(file, key, "a positive integer");
-      return;
-    }
-    case "memory": {
-      const memoryMb = asPositiveInt(value);
-      if (memoryMb !== undefined) resources.memoryMb = memoryMb;
-      else typeWarning(file, key, "a positive integer (MiB)");
-      return;
-    }
-    case "storage": {
-      const storageGb = asPositiveInt(value);
-      if (storageGb !== undefined) resources.storageGb = storageGb;
-      else typeWarning(file, key, "a positive integer (GiB)");
-      return;
-    }
-    case "overlay": {
-      const overlayGb = asPositiveInt(value);
-      if (overlayGb !== undefined) resources.overlayGb = overlayGb;
-      else typeWarning(file, key, "a positive integer (GiB)");
-      return;
-    }
-    case "net": {
-      const network = asBool(value);
-      if (network !== undefined) resources.network = network;
-      else typeWarning(file, key, "true or false");
-      return;
-    }
-    case "gpu": {
-      const gpu = asBool(value);
-      if (gpu !== undefined) resources.gpu = gpu;
-      else typeWarning(file, key, "true or false");
-      return;
-    }
-    case "gpu_vram": {
-      const gpuVramMib = asPositiveInt(value);
-      if (gpuVramMib !== undefined) resources.gpuVramMib = gpuVramMib;
-      else typeWarning(file, key, "a positive integer (MiB)");
-      return;
-    }
-    case "cuda": {
-      const cuda = asBool(value);
-      if (cuda !== undefined) resources.cuda = cuda;
-      else typeWarning(file, key, "true or false");
-      return;
-    }
-    case "net_backend": {
-      const backend = asString(value);
-      if (backend === "tsi" || backend === "virtio-net") resources.networkBackend = backend;
-      else typeWarning(file, key, '"tsi" or "virtio-net"');
-      return;
-    }
-    case "disk_durability": {
-      const durability = asString(value);
-      if (durability === "full" || durability === "deferred") resources.diskDurability = durability;
-      else typeWarning(file, key, '"full" or "deferred"');
-      return;
-    }
-    case "user": {
-      const user = asString(value);
-      if (user) spec.user = user;
-      else typeWarning(file, key, "a non-empty string");
-      return;
-    }
-    case "env": {
-      const entries = asStringArray(value);
-      if (!entries) {
-        typeWarning(file, key, "an array of KEY=VALUE strings");
-        return;
-      }
-      for (const entry of entries) {
-        const equals = entry.indexOf("=");
-        if (equals <= 0) {
-          warn(file, `ignoring env entry "${entry}" (expected KEY=VALUE)`);
-          continue;
-        }
-        spec.guestEnv[entry.slice(0, equals)] = entry.slice(equals + 1);
-      }
-      return;
-    }
-    case "volumes": {
-      const volumes = asStringArray(value);
-      if (!volumes) {
-        typeWarning(file, key, "an array of host:guest mount strings");
-        return;
-      }
-      for (const volume of volumes) {
-        const expanded = expandVolumeHost(volume, env);
-        if (!expanded.includes(":")) {
-          throw new Error(
-            `${file}: volume "${volume}" has no host path; pi-container only supports host:guest bind mounts`,
-          );
-        }
-        spec.mounts.push(expanded);
-      }
-      return;
-    }
-    case "ports": {
-      const mappings = asStringArray(value);
-      if (!mappings) {
-        typeWarning(file, key, "an array of port mapping strings");
-        return;
-      }
-      for (const mapping of mappings) spec.ports.push(...parsePort(file, mapping));
-      return;
-    }
-    case "init": {
-      const commands = asStringArray(value);
-      if (commands) spec.init.push(...commands);
-      else typeWarning(file, key, "an array of shell commands");
-      return;
-    }
-    case "network": {
-      if (typeof value !== "object" || value === null || Array.isArray(value)) {
-        typeWarning(file, key, "a table");
-        return;
-      }
-      for (const [netKey, netValue] of Object.entries(value)) {
-        if (netKey === "allow_hosts") {
-          const hosts = asStringArray(netValue);
-          if (hosts) resources.allowHosts = hosts;
-          else typeWarning(file, `[network] ${netKey}`, "an array of hostnames");
-        } else if (netKey === "allow_cidrs") {
-          const cidrs = asStringArray(netValue);
-          if (cidrs) resources.allowCidrs = cidrs;
-          else typeWarning(file, `[network] ${netKey}`, "an array of CIDR ranges");
-        } else {
-          // A dropped restriction would leave the sandbox more open than the
-          // Smolfile declares, so an unhonorable egress policy stops the boot.
-          throw new Error(
-            `${file}: [network] "${netKey}" cannot be honored by pi-container; ` +
-              "only allow_hosts and allow_cidrs are supported",
-          );
-        }
-      }
-      return;
-    }
+    case "env":
+      return applyEnv(spec, file, value);
+    case "volumes":
+      return applyVolumes(spec, file, value, env);
+    case "ports":
+      return applyPorts(spec, file, value);
+    case "init":
+      return applyInit(spec, file, value);
+    case "network":
+      return applyNetwork(spec, file, value);
     default:
       warn(file, `ignoring Smolfile key "${key}" (not supported by pi-container)`);
+  }
+}
+
+function applyEnv(spec: SmolMachineSpec, file: string, value: unknown): void {
+  const entries = asStringArray(value);
+  if (!entries) {
+    typeWarning(file, "env", "an array of KEY=VALUE strings");
+    return;
+  }
+  for (const entry of entries) {
+    const equals = entry.indexOf("=");
+    if (equals <= 0) {
+      warn(file, `ignoring env entry "${entry}" (expected KEY=VALUE)`);
+      continue;
+    }
+    spec.guestEnv[entry.slice(0, equals)] = entry.slice(equals + 1);
+  }
+}
+
+function applyVolumes(
+  spec: SmolMachineSpec,
+  file: string,
+  value: unknown,
+  env: NodeJS.ProcessEnv,
+): void {
+  const volumes = asStringArray(value);
+  if (!volumes) {
+    typeWarning(file, "volumes", "an array of host:guest mount strings");
+    return;
+  }
+  for (const volume of volumes) {
+    const expanded = expandVolumeHost(volume, env);
+    if (!expanded.includes(":")) {
+      throw new Error(
+        `${file}: volume "${volume}" has no host path; pi-container only supports host:guest bind mounts`,
+      );
+    }
+    spec.mounts.push(expanded);
+  }
+}
+
+function applyPorts(spec: SmolMachineSpec, file: string, value: unknown): void {
+  const mappings = asStringArray(value);
+  if (!mappings) {
+    typeWarning(file, "ports", "an array of port mapping strings");
+    return;
+  }
+  for (const mapping of mappings) spec.ports.push(...parsePort(file, mapping));
+}
+
+function applyInit(spec: SmolMachineSpec, file: string, value: unknown): void {
+  const commands = asStringArray(value);
+  if (commands) spec.init.push(...commands);
+  else typeWarning(file, "init", "an array of shell commands");
+}
+
+function applyNetwork(spec: SmolMachineSpec, file: string, value: unknown): void {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    typeWarning(file, "network", "a table");
+    return;
+  }
+  const resources = spec.resources;
+  for (const [netKey, netValue] of Object.entries(value)) {
+    if (netKey === "allow_hosts") {
+      const hosts = asStringArray(netValue);
+      if (hosts) resources.allowHosts = hosts;
+      else typeWarning(file, `[network] ${netKey}`, "an array of hostnames");
+    } else if (netKey === "allow_cidrs") {
+      const cidrs = asStringArray(netValue);
+      if (cidrs) resources.allowCidrs = cidrs;
+      else typeWarning(file, `[network] ${netKey}`, "an array of CIDR ranges");
+    } else {
+      // A dropped restriction would leave the sandbox more open than the
+      // Smolfile declares, so an unhonorable egress policy stops the boot.
+      throw new Error(
+        `${file}: [network] "${netKey}" cannot be honored by pi-container; ` +
+          "only allow_hosts and allow_cidrs are supported",
+      );
+    }
   }
 }
 

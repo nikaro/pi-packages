@@ -17,12 +17,15 @@
   },
   "scripts": {
     "check": "pnpm -r check",
-    "lint": "oxlint --deny-warnings --type-check packages/ && oxfmt --check packages/",
+    "lint": "oxlint --deny-warnings --type-check packages/ && oxfmt --check packages/ && fallow",
     "lint:fix": "oxlint --fix --fix-suggestions packages/ && oxfmt --write packages/",
     "format": "oxfmt --write packages/",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "coverage": "pnpm -r test --coverage.enabled --coverage.reporter=json && node -e \"const fs=require('fs');const m={};for(const d of fs.readdirSync('packages')){const p='packages/'+d+'/coverage/coverage-final.json';if(fs.existsSync(p))Object.assign(m,JSON.parse(fs.readFileSync(p,'utf8')))};fs.mkdirSync('.fallow',{recursive:true});fs.writeFileSync('.fallow/coverage-final.json',JSON.stringify(m))\""
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.0",
+    "fallow": "^3.58.0",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.91.0",
     "oxlint-tsgolint": "^7.0.2005",

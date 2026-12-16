@@ -1,18 +1,13 @@
-import {
-  agentLoop,
-  type AgentContext,
-  type AgentLoopConfig,
-  type AgentTool,
-} from "@earendil-works/pi-agent-core";
+import { agentLoop, type AgentContext, type AgentTool } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, Message, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import type { Static } from "typebox";
 import { makeReflection, observationLine, type Observation, type Reflection } from "../store.ts";
-import { AGENT_LOOP_MAX_TOKENS, AGENT_LOOP_TIMEOUT_MS, boundedMaxTokens } from "../model-budget.ts";
 import { joinOrEmpty, truncateRecordContent } from "../serialize.ts";
 import { observationLineTokenCount } from "../tokens.ts";
 import { REFLECTOR_SYSTEM } from "./reflector-prompt.ts";
 import {
+  buildWorkerLoopConfig,
   resolveWorkerStreamSimple,
   type StreamableModelRegistry,
   type WorkerStreamSimple,
@@ -164,7 +159,7 @@ function normalizeReflectionContent(content: string): string | undefined {
 }
 
 export async function runReflector(args: RunReflectorArgs): Promise<ReflectorResult> {
-  const { model, apiKey, headers, env, reflections, observations, signal, maxDropsAllowed } = args;
+  const { model, reflections, observations, signal, maxDropsAllowed } = args;
   if (observations.length === 0) return { reflections: [], droppedObservationIds: [] };
 
   const coverageById = reflectionCoverageMap(observations, reflections);
@@ -249,30 +244,7 @@ Crystallize any missing durable facts or patterns into new reflections, and drop
     messages: [{ role: "system", content: REFLECTOR_SYSTEM, timestamp: Date.now() }],
     tools: [recordReflections as AgentTool<any>],
   };
-  const reasoning = (model as { reasoning?: unknown }).reasoning;
-  const thinkingLevel = args.thinkingLevel ?? "low";
-  const effectiveMaxTurns = args.maxTurns && args.maxTurns > 0 ? args.maxTurns : undefined;
-  let turnCount = 0;
-  const config: AgentLoopConfig = {
-    model,
-    apiKey,
-    headers,
-    env,
-    maxTokens: boundedMaxTokens(model, args.maxOutputTokens ?? AGENT_LOOP_MAX_TOKENS),
-    timeoutMs: AGENT_LOOP_TIMEOUT_MS,
-    convertToLlm: (msgs) => msgs as Message[],
-    toolExecution: "sequential",
-    ...(reasoning && thinkingLevel !== "off" ? { reasoning: thinkingLevel } : {}),
-    ...(effectiveMaxTurns !== undefined
-      ? {
-          finishTurn: (turn) => {
-            if (turn.message.stopReason === "error" || turn.message.stopReason === "aborted")
-              return;
-            return ++turnCount >= effectiveMaxTurns ? { action: "end" } : undefined;
-          },
-        }
-      : {}),
-  };
+  const config = buildWorkerLoopConfig(model, args.apiKey, args.headers, args.env, args);
 
   const loop = args.agentLoop ?? agentLoop;
   const stream = loop(

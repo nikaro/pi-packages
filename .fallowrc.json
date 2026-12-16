@@ -1,6 +1,14 @@
 {
   // This file is JSONC: fallow reads these comments; generic JSON tools may not.
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+  "minimumVersion": "3.58.0",
+  "baselines": {
+    // Accepted complexity findings (essential parsers, cognitive-15 stragglers);
+    // identity mode keeps the bar strict for new code. Re-save with
+    // fallow health --save-baseline fallow-health-baseline.json --baseline-mode identity
+    // after fixing or renaming a baselined function.
+    "health": "fallow-health-baseline.json"
+  },
   "entry": [
     "src/index.{js,jsx,mjs}",
     "src/main.{js,jsx,mjs}"
@@ -10,6 +18,10 @@
       "packages/*"
     ]
   },
+  "ignorePatterns": [
+    // Static test data (HTML challenge pages, fake servers), not project code
+    "**/test/fixtures/**"
+  ],
   "duplicates": {
     // Hide pair-only clones; focus on widespread copy-paste
     // worth refactoring. Lower to 2 to report every duplicate pair.

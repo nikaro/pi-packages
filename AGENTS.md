@@ -8,7 +8,26 @@ Use `pnpm` instead of `npm`.
 After each change is completed run:
 
 - `pnpm run check`
-- `pnpm run lint`
+- `pnpm run lint` (includes the fallow gate)
 - `pnpm test`
 
 Ensure there is exactly 0 issues raised.
+
+## Fallow
+
+`pnpm exec fallow` must exit 0. Dead code, duplication, and new complexity
+findings fail the run; accepted complexity findings live in
+`fallow-health-baseline.json` (identity mode, saved without coverage so the gate
+is reproducible from a fresh clone). If the health baseline goes stale — a fix
+or rename removed a baselined finding — refresh it with:
+
+    pnpm exec fallow health --save-baseline fallow-health-baseline.json --baseline-mode identity
+
+The baseline must only ever shrink: never re-add a removed finding. In CI,
+enforce with `pnpm exec fallow --fail-on-baseline-growth`.
+
+Measured coverage sharpens CRAP scores for analysis but is never part of the
+gate. To inspect with coverage after changing source or tests:
+
+    pnpm run coverage
+    pnpm exec fallow health --coverage .fallow/coverage-final.json

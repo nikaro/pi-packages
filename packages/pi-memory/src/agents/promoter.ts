@@ -1,17 +1,12 @@
-import {
-  agentLoop,
-  type AgentContext,
-  type AgentLoopConfig,
-  type AgentTool,
-} from "@earendil-works/pi-agent-core";
+import { agentLoop, type AgentContext, type AgentTool } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, Message, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import type { Static } from "typebox";
 import type { Reflection } from "../store.ts";
-import { AGENT_LOOP_MAX_TOKENS, AGENT_LOOP_TIMEOUT_MS, boundedMaxTokens } from "../model-budget.ts";
 import { joinOrEmpty, truncateRecordContent } from "../serialize.ts";
 import { reflectionLine } from "../store.ts";
 import {
+  buildWorkerLoopConfig,
   resolveWorkerStreamSimple,
   type StreamableModelRegistry,
   type WorkerStreamSimple,
@@ -91,7 +86,7 @@ class PromoterStreamError extends Error {
 }
 
 export async function runRuleRewriter(args: RunPromoterArgs): Promise<RuleProposal[]> {
-  const { model, apiKey, headers, env, agentsMd, memories, signal } = args;
+  const { model, agentsMd, memories, signal } = args;
   if (memories.length === 0) return [];
 
   const allowedMemoryIds = new Set(memories.map((memory) => memory.id));
@@ -150,30 +145,7 @@ Decide for each memory: covered, or the rule line and its section. Call commit_r
     messages: [{ role: "system", content: PROMOTER_SYSTEM, timestamp: Date.now() }],
     tools: [commitRules as AgentTool<any>],
   };
-  const reasoning = (model as { reasoning?: unknown }).reasoning;
-  const thinkingLevel = args.thinkingLevel ?? "low";
-  const effectiveMaxTurns = args.maxTurns && args.maxTurns > 0 ? args.maxTurns : undefined;
-  let turnCount = 0;
-  const config: AgentLoopConfig = {
-    model,
-    apiKey,
-    headers,
-    env,
-    maxTokens: boundedMaxTokens(model, args.maxOutputTokens ?? AGENT_LOOP_MAX_TOKENS),
-    timeoutMs: AGENT_LOOP_TIMEOUT_MS,
-    convertToLlm: (msgs) => msgs as Message[],
-    toolExecution: "sequential",
-    ...(reasoning && thinkingLevel !== "off" ? { reasoning: thinkingLevel } : {}),
-    ...(effectiveMaxTurns !== undefined
-      ? {
-          finishTurn: (turn) => {
-            if (turn.message.stopReason === "error" || turn.message.stopReason === "aborted")
-              return;
-            return ++turnCount >= effectiveMaxTurns ? { action: "end" } : undefined;
-          },
-        }
-      : {}),
-  };
+  const config = buildWorkerLoopConfig(model, args.apiKey, args.headers, args.env, args);
 
   const loop = args.agentLoop ?? agentLoop;
   const stream = loop(
