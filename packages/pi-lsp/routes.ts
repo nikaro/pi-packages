@@ -3,33 +3,28 @@ import { isSupportedFile, type Server } from "./config.ts";
 import { commandExists, commandPathValue } from "./command.ts";
 import { collectSupportedFiles, resolveRoot } from "./files.ts";
 
-export type LspAction = "diagnostics" | "fix";
+type LspAction = "diagnostics" | "fix";
 
-export interface DiagnosticRoute {
+interface DiagnosticRoute {
   server: Server;
   reason: string;
   files: string[];
 }
 
-export interface SingleFileRoute {
-  server: Server;
-  reason: string;
-}
-
-export interface DiagnosticRouteParams {
+interface DiagnosticRouteParams {
   root?: string;
   paths?: string[];
   limit?: number;
   server?: string | string[];
 }
 
-export interface SingleFileRouteParams {
+interface SingleFileRouteParams {
   root?: string;
   path: string;
   server?: string;
 }
 
-export const SUPPORTED_SERVER_DESCRIPTION =
+const SUPPORTED_SERVER_DESCRIPTION =
   "Supported LSP servers are defined by lsp.json config and selected by file extension.";
 
 export function selectDiagnosticRoutes(

@@ -15,7 +15,7 @@ import { parseStripped } from "./extract.ts";
  * Body text, in characters, under which a page that loads external scripts is
  * taken for an empty shell rather than a short page.
  */
-export const MAX_SHELL_TEXT_CHARS = 500;
+const MAX_SHELL_TEXT_CHARS = 500;
 
 export type Challenge = "anubis" | "cloudflare" | "duckduckgo" | "generic";
 

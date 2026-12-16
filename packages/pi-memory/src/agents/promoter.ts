@@ -83,7 +83,7 @@ const CommitRulesSchema = Type.Object({
 
 type CommitRulesArgs = Static<typeof CommitRulesSchema>;
 
-export class PromoterStreamError extends Error {
+class PromoterStreamError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "PromoterStreamError";

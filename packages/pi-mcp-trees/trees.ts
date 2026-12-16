@@ -43,11 +43,11 @@ import type { McpServerConfig } from "@earendil-works/pi-coding-agent";
 const OVERRIDE_KEYS = ["enabled", "exposure", "toolExposure"];
 
 /** Location key that applies to every working directory. */
-export const GLOBAL_KEY = "*";
+const GLOBAL_KEY = "*";
 /** Key holding base definitions, applied only where a location references them. */
-export const SERVERS_KEY = "$servers";
+const SERVERS_KEY = "$servers";
 
-export interface TreeSelection {
+interface TreeSelection {
   /** Server name to config, deepest definition wins. */
   servers: Map<string, McpServerConfig>;
   /** Problems found in the file, without the file path (the caller adds it). */

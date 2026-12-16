@@ -1,6 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-export interface TokenUsageStats {
+interface TokenUsageStats {
   totalInput: number;
   totalOutput: number;
   totalCacheRead: number;
@@ -66,7 +66,7 @@ export function getTokenUsageStats(ctx: ExtensionContext): TokenUsageStats {
   return totals;
 }
 
-export interface ContextWindowInfo {
+interface ContextWindowInfo {
   percent: string;
   percentValue: number;
   windowSize: number;

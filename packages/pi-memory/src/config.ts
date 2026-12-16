@@ -29,10 +29,10 @@ export const DEFAULTS: Config = {
 };
 
 /** Observer chunk cap used when the model's context window is unknown. */
-export const OBSERVER_CHUNK_FALLBACK_MAX_TOKENS = 60_000;
+const OBSERVER_CHUNK_FALLBACK_MAX_TOKENS = 60_000;
 
 /** Smallest useful observer chunk: enough for labels, omission markers, and source context. */
-export const OBSERVER_CHUNK_MIN_TOKENS = 256;
+const OBSERVER_CHUNK_MIN_TOKENS = 256;
 
 /**
  * Fraction of the model's context window used for the derived observer chunk
@@ -41,7 +41,7 @@ export const OBSERVER_CHUNK_MIN_TOKENS = 256;
  * at ~80% of the window with room left for the system prompt, prior memory,
  * and the response.
  */
-export const OBSERVER_CHUNK_CONTEXT_RATIO = 0.2;
+const OBSERVER_CHUNK_CONTEXT_RATIO = 0.2;
 
 /**
  * Resolve the maximum estimated tokens the observer serializes into one

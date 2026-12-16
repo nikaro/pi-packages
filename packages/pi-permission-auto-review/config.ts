@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
 
 /** File-level config: any subset of the keys, validated on load. */
-export interface AutoReviewFileConfig {
+interface AutoReviewFileConfig {
   models?: string[];
   /** Review timeout in seconds. */
   timeout?: number;

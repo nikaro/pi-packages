@@ -12,7 +12,7 @@ import {
   truncateHead,
 } from "@earendil-works/pi-coding-agent";
 
-export interface FinalizedMarkdown {
+interface FinalizedMarkdown {
   markdown: string;
   /** True when the text was cut to pi's standard limits. */
   truncated: boolean;

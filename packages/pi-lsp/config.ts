@@ -3,7 +3,7 @@ import path from "node:path";
 import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
 
 export const CONFIG_FILE_NAME = "lsp.json";
-export const DEFAULT_TIMEOUT_MS = 20_000;
+const DEFAULT_TIMEOUT_MS = 20_000;
 
 const COMMON_SKIP_DIRECTORIES = [
   ".git",
@@ -46,7 +46,7 @@ export interface Server {
   pullDiagnosticsGraceMs?: number;
 }
 
-export interface LspConfig {
+interface LspConfig {
   timeout?: number;
   servers: Server[];
 }
@@ -136,7 +136,7 @@ export const DEFAULT_SERVERS: Server[] = [
   },
 ];
 
-export interface LoadRuntimeOptions {
+interface LoadRuntimeOptions {
   projectTrusted?: boolean;
 }
 
@@ -148,7 +148,7 @@ export function loadRuntime(cwd = process.cwd(), options: LoadRuntimeOptions = {
   };
 }
 
-export function loadConfig(cwd: string, projectTrusted: boolean): LspConfig {
+function loadConfig(cwd: string, projectTrusted: boolean): LspConfig {
   if (projectTrusted) {
     const projectConfig = path.join(cwd, CONFIG_DIR_NAME, CONFIG_FILE_NAME);
     const configured = parseConfigFileIfPresent(projectConfig);

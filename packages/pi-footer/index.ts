@@ -23,7 +23,7 @@ import { getContextWindowInfo, getTokenUsageStats } from "./stats.ts";
 // above, stats below), even when everything would fit on one.
 const SPLIT_THRESHOLD = 150;
 
-export function registerFooter(pi: ExtensionAPI): void {
+function registerFooter(pi: ExtensionAPI): void {
   pi.on("session_start", (_event, ctx) => {
     ctx.ui.setFooter((tui, theme, footerData) => {
       const unsubscribe = footerData.onBranchChange(() => tui.requestRender());

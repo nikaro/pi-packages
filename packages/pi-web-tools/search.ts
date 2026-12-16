@@ -12,7 +12,7 @@ const MIN_CALL_INTERVAL_MS = 1000;
 
 let lastSearchAt = 0;
 
-export interface SearchResult {
+interface SearchResult {
   title: string;
   url: string;
   snippet: string;
@@ -59,7 +59,7 @@ async function throttle(): Promise<void> {
   lastSearchAt = Date.now();
 }
 
-export interface SearchOptions {
+interface SearchOptions {
   signal?: AbortSignal;
   browser?: WebBrowser;
   fetch?: typeof globalThis.fetch;

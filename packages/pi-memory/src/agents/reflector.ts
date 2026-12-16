@@ -20,7 +20,7 @@ import {
 
 // ==== Observation pool metrics ====
 
-export type ObservationPoolMetrics = {
+type ObservationPoolMetrics = {
   observationTokens: number;
   targetTokens: number;
   tokensOverTarget: number;
@@ -54,8 +54,8 @@ export function observationPoolMetrics(
 
 // ==== Reflection coverage tiers ====
 
-export const REFLECTION_COVERAGE_TIERS = ["none", "partial", "strong"] as const;
-export type ReflectionCoverageTier = (typeof REFLECTION_COVERAGE_TIERS)[number];
+const REFLECTION_COVERAGE_TIERS = ["none", "partial", "strong"] as const;
+type ReflectionCoverageTier = (typeof REFLECTION_COVERAGE_TIERS)[number];
 
 function reflectionCoverageTierForCount(count: number): ReflectionCoverageTier {
   if (count <= 0) return "none";
@@ -81,7 +81,7 @@ function reflectionCoverageMap(
   );
 }
 
-export function observationToReflectorLine(
+function observationToReflectorLine(
   observation: Observation,
   coverage: ReflectionCoverageTier,
 ): string {
@@ -90,7 +90,7 @@ export function observationToReflectorLine(
 
 // ==== Agent loop ====
 
-export interface RunReflectorArgs {
+interface RunReflectorArgs {
   model: Model<any>;
   apiKey?: string;
   headers?: Record<string, string>;
@@ -111,7 +111,7 @@ export interface RunReflectorArgs {
   onUsage?: (message: AssistantMessage) => void;
 }
 
-export type ReflectorResult = {
+type ReflectorResult = {
   reflections: Reflection[];
   droppedObservationIds: string[];
 };

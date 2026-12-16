@@ -4,10 +4,10 @@ import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { hashId } from "./ids.ts";
 import { observationLineTokenCount, estimateStringTokens } from "./tokens.ts";
 
-export const RELEVANCE_VALUES = ["low", "medium", "high", "critical"] as const;
+const RELEVANCE_VALUES = ["low", "medium", "high", "critical"] as const;
 export type Relevance = (typeof RELEVANCE_VALUES)[number];
 
-export const MEMORY_ID_PATTERN = /^[a-f0-9]{12}$/;
+const MEMORY_ID_PATTERN = /^[a-f0-9]{12}$/;
 
 export type Observation = {
   id: string;
@@ -25,7 +25,7 @@ export type Reflection = {
   tokenCount: number;
 };
 
-export type SessionProgress = {
+type SessionProgress = {
   observedUpToId?: string;
   reflectedUpToId?: string;
 };
@@ -39,7 +39,7 @@ export type SessionProgress = {
  * kinds are tombstones, and `progress` holds the per-session coverage
  * cursors (last line per session wins).
  */
-export type StoreEntry =
+type StoreEntry =
   | { at: string; kind: "observation"; sessionId: string; observation: Observation }
   | { at: string; kind: "reflection"; sessionId: string; reflection: Reflection }
   | { at: string; kind: "observationsDropped"; sessionId: string; observationIds: string[] }
@@ -92,7 +92,7 @@ export function makeReflection(args: {
 // versions) may have written, so every line is validated on load and invalid
 // lines are skipped rather than trusted.
 
-export function isRelevance(value: unknown): value is Relevance {
+function isRelevance(value: unknown): value is Relevance {
   return typeof value === "string" && (RELEVANCE_VALUES as readonly string[]).includes(value);
 }
 
@@ -120,7 +120,7 @@ function isIsoTimestamp(value: unknown): value is string {
   return typeof value === "string" && !Number.isNaN(Date.parse(value));
 }
 
-export function isObservation(value: unknown): value is Observation {
+function isObservation(value: unknown): value is Observation {
   if (!isPlainRecord(value)) return false;
   return (
     isMemoryId(value.id) &&
@@ -132,7 +132,7 @@ export function isObservation(value: unknown): value is Observation {
   );
 }
 
-export function isReflection(value: unknown): value is Reflection {
+function isReflection(value: unknown): value is Reflection {
   if (!isPlainRecord(value)) return false;
   return (
     isMemoryId(value.id) &&
@@ -189,7 +189,7 @@ function parseStoreEntry(value: unknown): StoreEntry | undefined {
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 /** A {@link StoreEntry} without `at` (append stamps the write time itself). */
-export type AppendableStoreEntry = DistributiveOmit<StoreEntry, "at">;
+type AppendableStoreEntry = DistributiveOmit<StoreEntry, "at">;
 
 export function projectSlug(cwd: string): string {
   return (

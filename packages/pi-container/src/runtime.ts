@@ -14,7 +14,7 @@ import { toPosix } from "./paths.ts";
 export const CONTAINER_SANDBOX_EVENT = "container:sandbox";
 
 /** One bind mount as the sandbox sees it. */
-export interface ContainerMountInfo {
+interface ContainerMountInfo {
   /** Host path the mount reads from. */
   host: string;
   /** Guest path inside the machine. */
@@ -51,7 +51,7 @@ const ICON_LOCK = "\uf023";
 const GREEN = "\x1b[32m";
 const RESET = "\x1b[39m";
 
-export type ContainerRuntime = "smolvm";
+type ContainerRuntime = "smolvm";
 
 /** The slice of the smolmachines Machine the sandbox drives. */
 export type MachineLike = Pick<
@@ -107,7 +107,7 @@ export type CommandResult = {
   exitCode: number | null;
 };
 
-export type SandboxExecOptions = {
+type SandboxExecOptions = {
   /** Working directory inside the machine. */
   cwd?: string;
   /** Env layered over the spec's guest env; only forwarded names reach it. */

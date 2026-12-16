@@ -1,3 +1,4 @@
+// fallow-ignore-file unused-file
 // Fake stdio language server for tests: `node lsp-server.mjs <scenario>`.
 // Speaks JSON-RPC framing and plays out one canned scenario per invocation.
 import process from "node:process";

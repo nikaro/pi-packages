@@ -1,7 +1,7 @@
 import { execSync } from "child_process";
 import { realpathSync } from "fs";
 
-export interface GitStatus {
+interface GitStatus {
   staged: number;
   unstaged: number;
   untracked: number;

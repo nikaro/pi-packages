@@ -20,23 +20,23 @@ const STRIP_SELECTOR = "script, style, noscript, template, iframe, svg";
  * Shortest article, in characters of text, worth preferring to the whole page.
  * Below it Readability most likely latched onto a banner or a menu.
  */
-export const MIN_ARTICLE_CHARS = 200;
+const MIN_ARTICLE_CHARS = 200;
 
-export interface ExtractOptions {
+interface ExtractOptions {
   /** CSS selector; only matching elements are converted. */
   includeSelector?: string;
   /** CSS selector; matching elements are removed before conversion. */
   excludeSelector?: string;
 }
 
-export interface ExtractedPage {
+interface ExtractedPage {
   markdown: string;
   title: string;
   /** "article" when Readability found one, "full" for the filtered page. */
   extraction: "article" | "full";
 }
 
-export interface Article {
+interface Article {
   title: string;
   byline?: string;
   excerpt?: string;
@@ -48,7 +48,7 @@ export interface Article {
 
 type ParsedDocument = ReturnType<typeof parseHTML>["document"];
 
-export function createTurndown(): TurndownService {
+function createTurndown(): TurndownService {
   return new TurndownService({
     headingStyle: "atx",
     bulletListMarker: "-",

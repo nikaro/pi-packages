@@ -26,7 +26,7 @@ import type {
 } from "./types.ts";
 
 /** One surface with its rules, compiled and validated. */
-export interface SurfaceRules {
+interface SurfaceRules {
   surface: string;
   rules: {
     pattern: CompiledPattern;

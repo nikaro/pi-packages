@@ -10,7 +10,7 @@ export interface DialogTheme {
 }
 
 /** What is being asked: the surface, the command or path, and why, if known. */
-export interface AskDetails {
+interface AskDetails {
   surface: string;
   value: string;
   /** Why the gate is asking, when it knows. Shown as a hint only. */
@@ -66,6 +66,9 @@ export class AskDialog {
     this.requestRender = requestRender;
   }
 
+  // Required by the TUI's Component contract: called on theme changes even
+  // though this dialog has no cached rendering state
+  // fallow-ignore-next-line unused-class-member
   invalidate(): void {}
 
   render(width: number): string[] {

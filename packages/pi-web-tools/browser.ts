@@ -116,14 +116,14 @@ async function ensureFirefoxInstalled(): Promise<void> {
   }
 }
 
-export interface RenderOptions {
+interface RenderOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
   waitForSelector?: string;
   screenshot?: boolean;
 }
 
-export interface RenderResult {
+interface RenderResult {
   html: string;
   url: string;
   title: string;

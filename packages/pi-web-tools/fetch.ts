@@ -9,9 +9,9 @@ import { isBotChallenge, looksLikeJsShell, type Challenge } from "./challenge.ts
 const FETCH_TIMEOUT_MS = 30_000;
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
-export const DEFAULT_USER_AGENT = "pi-web-tools/0.1";
+const DEFAULT_USER_AGENT = "pi-web-tools/0.1";
 
-export interface FetchRawOptions {
+interface FetchRawOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
   userAgent?: string;
@@ -19,7 +19,7 @@ export interface FetchRawOptions {
   fetch?: typeof globalThis.fetch;
 }
 
-export interface RawFetchResult {
+interface RawFetchResult {
   url: string;
   contentType: string;
   body: string;

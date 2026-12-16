@@ -22,14 +22,14 @@
  * as allowed, because the segment list may miss commands that bash would run.
  */
 
-export interface Segment {
+interface Segment {
   /** The command text, without the separator around it. */
   raw: string;
   /** The first word: usually the program being run. */
   commandWord: string;
 }
 
-export interface ParsedCommand {
+interface ParsedCommand {
   segments: Segment[];
   /** Things the scanner could not safely classify: computed heredoc delimiters, unclosed regions. */
   unresolved: string[];

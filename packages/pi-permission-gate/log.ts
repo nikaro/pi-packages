@@ -44,7 +44,7 @@ function appendLog(
   }
 }
 
-export interface Logger {
+interface Logger {
   /** Always-on `[info]` trail. */
   info(...args: unknown[]): void;
   /** `[debug]` tracing, opt-in via PI_PERMISSION_DEBUG. */

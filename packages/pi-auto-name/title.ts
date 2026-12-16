@@ -10,7 +10,7 @@ const MAX_PROMPT_CHARS = 2000;
 // Session names longer than this clip in the session picker.
 export const MAX_TITLE_LENGTH = 60;
 
-export type CompleteFn = (
+type CompleteFn = (
   model: Model<Api>,
   context: Context,
   options?: { signal?: AbortSignal; maxTokens?: number },

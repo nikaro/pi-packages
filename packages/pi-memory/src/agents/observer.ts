@@ -8,7 +8,6 @@ import type { AssistantMessage, Message, Model, ModelThinkingLevel } from "@eare
 import { Type } from "typebox";
 import type { Static } from "typebox";
 import { makeObservation, type Observation, type Relevance } from "../store.ts";
-import { observationLine } from "../store.ts";
 import { AGENT_LOOP_MAX_TOKENS, AGENT_LOOP_TIMEOUT_MS, boundedMaxTokens } from "../model-budget.ts";
 import { joinOrEmpty, nowTimestamp, truncateRecordContent } from "../serialize.ts";
 import { OBSERVER_SYSTEM } from "./observer-prompt.ts";
@@ -261,9 +260,4 @@ ${conversation}`;
     return undefined;
   }
   return Array.from(accumulated.values());
-}
-
-/** Render observations for prompts that show the existing pool. */
-export function observationsToLines(observations: readonly Observation[]): string[] {
-  return observations.map(observationLine);
 }

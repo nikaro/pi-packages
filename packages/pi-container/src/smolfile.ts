@@ -25,7 +25,7 @@ export const DEFAULT_SMOLFILE = `image = "${DEFAULT_IMAGE}"\nnet = true\n`;
  */
 
 /** The machine-level settings a Smolfile contributes to the sandbox. */
-export interface SmolMachineSpec {
+interface SmolMachineSpec {
   /** OCI image; omitted means pi-container's default tooling image. */
   image?: string;
   /** Resource and egress settings for MachineConfig.resources. */

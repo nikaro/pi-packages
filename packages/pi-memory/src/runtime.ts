@@ -3,7 +3,7 @@ import type { UsageRecord } from "@earendil-works/pi-coding-agent";
 import { DEFAULTS, type Config } from "./config.ts";
 
 /** Delivers one usage record to the session (pi.appendUsage). */
-export type UsageSink = (record: UsageRecord) => void;
+type UsageSink = (record: UsageRecord) => void;
 
 /**
  * Build the callback worker loops call for every assistant message they

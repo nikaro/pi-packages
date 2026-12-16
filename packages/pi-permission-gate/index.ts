@@ -431,6 +431,18 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
     // No rules loaded (no config file): the gate stays out of the way
     if (!config.surfaces.size) return undefined;
 
+    // Final rule check for every tool: the "*" surface, matched by tool name
+    const resolveToolCatchAll = (toolName: string) => {
+      const result = resolveValue("*", toolName, config);
+      if (result?.state === "deny") {
+        return deniedByRule("*", toolName, result, `Permission gate: ${toolName} denied`);
+      }
+      if (result?.state === "ask") {
+        return handleAsk("*", toolName, ctx, result.reason);
+      }
+      return {};
+    };
+
     // Bash commands: checked one command at a time
     if (isToolCallEventType("bash", event)) {
       const command = event.input.command;
@@ -523,27 +535,11 @@ export default function permissionGateExtension(pi: ExtensionAPI): void {
 
       // No path rule asked: fall back to the "*" surface, matched by tool
       // name
-      const catchAllResult = resolveValue("*", toolName, config);
-      if (catchAllResult?.state === "deny") {
-        return deniedByRule("*", toolName, catchAllResult, `Permission gate: ${toolName} denied`);
-      }
-      if (catchAllResult?.state === "ask") {
-        return handleAsk("*", toolName, ctx, catchAllResult.reason);
-      }
-
-      return {}; // allowed: path and catch-all rules all agree
+      return resolveToolCatchAll(toolName);
     }
 
     // Any other tool: only the "*" surface applies, matched by tool name
     logger.debug("tool_call catch-all:", toolName);
-    const catchAllResult = resolveValue("*", toolName, config);
-    if (catchAllResult?.state === "deny") {
-      return deniedByRule("*", toolName, catchAllResult, `Permission gate: ${toolName} denied`);
-    }
-    if (catchAllResult?.state === "ask") {
-      return handleAsk("*", toolName, ctx, catchAllResult.reason);
-    }
-
-    return {}; // allowed: catch-all says allow
+    return resolveToolCatchAll(toolName);
   });
 }

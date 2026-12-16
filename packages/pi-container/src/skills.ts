@@ -6,7 +6,7 @@ import type { Skill } from "@earendil-works/pi-coding-agent";
 import { GUEST_PACKAGE, GUEST_SKILLS, isInsideHostPath, safeRealpath, toPosix } from "./paths.ts";
 
 /** Everything needed to place one skill in the guest. */
-export type SkillMountInput = Pick<Skill, "filePath" | "baseDir">;
+type SkillMountInput = Pick<Skill, "filePath" | "baseDir">;
 
 /**
  * Guest-side skill mount state for one container: which host root directories
