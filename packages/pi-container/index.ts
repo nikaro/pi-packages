@@ -9,11 +9,12 @@
  * read, write, and edit stay always-on, matching pi's defaults.
  *
  * The host working directory is bind-mounted rw at the same absolute path
- * inside the container, so file changes write through to the host and the
- * same path spelling works in every tool. JS projects get a tmpfs shadow at
- * <cwd>/node_modules, keeping the host's and the container's pnpm installs
- * (and their platform-specific native binaries) apart; "nodeModules": false
- * in container.json shares one install with the host instead. The pi
+ * inside the machine, so file changes write through to the host and the
+ * same path spelling works in every tool. JS projects get a shadow mount at
+ * <cwd>/node_modules backed by a throwaway host directory, keeping the
+ * host's and the sandbox's pnpm installs (and their platform-specific native
+ * binaries) apart; "nodeModules": false in container.json shares one install
+ * with the host instead. The pi
  * package itself is mounted read-only at /pi/package
  * and the system prompt's documentation paths are rewritten to it. The host
  * temp directory (os.tmpdir()) is mounted read-only at the same path, so pi's
@@ -31,13 +32,14 @@
  * certificate authorities. Only `PI_*`, `AI_AGENT` and the names listed in
  * `env` reach commands; proxy variables and all other host env stay outside.
  *
- * Runtimes (default: Apple container, docker as fallback):
- *   - Apple container: macOS 26+ on Apple silicon, `container system start`
- *   - Docker: any running Docker daemon (Docker Desktop, colima, OrbStack, …)
+ * The sandbox is a smolvm microVM, driven through the smolmachines SDK's
+ * embedded engine — no runtime CLI, no daemon. The SDK bundles the engine and
+ * guest rootfs; it runs on Apple silicon Macs and glibc Linux with /dev/kvm.
  */
 
 import path from "node:path";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
+import { mkdtempSync } from "node:fs";
 import {
   createBashTool,
   createEditTool,
@@ -50,12 +52,13 @@ import {
   getPackageDir,
 } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { loadContainerConfig, type ContainerFileConfig } from "./src/config.ts";
+import { loadContainerConfig, warn, type ContainerFileConfig } from "./src/config.ts";
 import {
   resolveForwardedEnv,
-  resolveImage,
+  resolveImageOverride,
   resolveMounts,
   resolveNodeModulesShadow,
+  resolveSmolfile,
   tmpDirMount,
 } from "./src/env.ts";
 import {
@@ -73,10 +76,10 @@ import {
   ContainerSandbox,
   CONTAINER_SANDBOX_EVENT,
   containerStatusText,
-  resolveRuntime,
   parseContainerMount,
 } from "./src/runtime.ts";
-import type { ContainerSandboxEvent } from "./src/runtime.ts";
+import type { ContainerSandboxEvent, SandboxSpec } from "./src/runtime.ts";
+import { DEFAULT_IMAGE, DEFAULT_SMOLFILE, loadSmolfile, parseSmolfile } from "./src/smolfile.ts";
 import {
   emptySkillMountState,
   mergeSkillMounts,
@@ -116,35 +119,62 @@ export default function (pi: ExtensionAPI) {
   let sandbox: ContainerSandbox | undefined;
   let activeMounts: string[] = [];
   let forwardedEnv: string[] = [];
-  let nodeModulesTmpfs = false;
+  let nodeModulesShadow = false;
   let fileConfig: ContainerFileConfig = {};
   const skillMounts = emptySkillMountState();
 
   async function ensureSandbox(): Promise<ContainerSandbox> {
     if (!sandbox) {
+      // A Smolfile declares the whole machine (image, resources, egress
+      // policy, mounts). Without one, the package's own Smolfile is the
+      // default declaration, and an image override swaps just its image.
+      const smolfilePath = resolveSmolfile(process.env, fileConfig, localCwd);
+      const smolSpec = smolfilePath
+        ? loadSmolfile(smolfilePath, process.env)
+        : parseSmolfile(DEFAULT_SMOLFILE, "the built-in default Smolfile", process.env);
+      if (smolfilePath && smolSpec.image && (process.env.PI_CONTAINER_IMAGE || fileConfig.image)) {
+        warn(
+          smolfilePath,
+          'ignoring "image" from container.json / PI_CONTAINER_IMAGE: the Smolfile declares the machine',
+        );
+      } else if (!smolfilePath) {
+        const imageOverride = resolveImageOverride(process.env, fileConfig);
+        if (imageOverride) smolSpec.image = imageOverride;
+      }
       const tmpMount = tmpDirMount();
       const mounts = [
         ...(tmpMount ? [tmpMount] : []),
+        ...smolSpec.mounts,
         ...resolveMounts(process.env, fileConfig),
         ...skillVolumeArgs(skillMounts),
       ];
       forwardedEnv = resolveForwardedEnv(process.env, fileConfig);
       // The workspace bind mount is rw, so node_modules would write through to
-      // the host. Shadowing mounts a tmpfs there instead: the container gets
-      // its own install without touching the host, at the cost of being
-      // memory-backed and lost when the container stops.
-      nodeModulesTmpfs = resolveNodeModulesShadow(process.env, fileConfig, localCwd);
-      const tmpfs = nodeModulesTmpfs ? [path.posix.join(toPosix(localCwd), "node_modules")] : [];
+      // the host. Shadowing mounts an empty throwaway host directory there:
+      // the sandbox gets its own install without touching the host, at the
+      // cost of being lost when the machine stops.
+      nodeModulesShadow = resolveNodeModulesShadow(process.env, fileConfig, localCwd);
+      const ephemeralDirs: string[] = [];
+      if (nodeModulesShadow) {
+        const shadowDir = mkdtempSync(path.join(tmpdir(), "pi-container-node_modules-"));
+        ephemeralDirs.push(shadowDir);
+        const guestNodeModules = `${path.posix.join(toPosix(localCwd), "node_modules")}`;
+        mounts.push(`${shadowDir}:${guestNodeModules}`);
+      }
       activeMounts = mounts;
-      sandbox = new ContainerSandbox(
-        resolveRuntime(process.env, fileConfig),
-        resolveImage(process.env, fileConfig),
+      const spec: SandboxSpec = {
+        image: smolSpec.image ?? DEFAULT_IMAGE,
         localCwd,
-        undefined,
-        packageVolume(),
         mounts,
-        tmpfs,
-      );
+        extraVolume: packageVolume(),
+        resources: smolSpec.resources,
+        guestEnv: smolSpec.guestEnv,
+        user: smolSpec.user,
+        ports: smolSpec.ports,
+        init: smolSpec.init,
+        ephemeralDirs,
+      };
+      sandbox = new ContainerSandbox(spec);
     }
     await sandbox.ensure();
     return sandbox;
@@ -171,7 +201,7 @@ export default function (pi: ExtensionAPI) {
       const active = await ensureSandbox();
       ctx.ui.setStatus(STATUS_KEY, containerStatusText(active.name));
       ctx.ui.notify(
-        `Container ready (${active.runtime}). ${localCwd} is mounted at the same path.`,
+        `Sandbox ready (smolvm microVM). ${localCwd} is mounted at the same path.`,
         "info",
       );
       pi.events.emit(CONTAINER_SANDBOX_EVENT, {
@@ -335,12 +365,12 @@ export default function (pi: ExtensionAPI) {
       const active = await ensureSandbox();
       ctx.ui.notify(
         [
-          `Runtime: ${active.runtime}`,
-          `Container: ${active.name}`,
+          `Runtime: smolvm (smolmachines SDK, local engine)`,
+          `Machine: ${active.name}`,
           `Image: ${active.image}`,
-          `Workspace: ${localCwd} (mounted at the same path in the container)`,
+          `Workspace: ${localCwd} (mounted at the same path in the machine)`,
           `Package mount: ${active.extraVolume ? GUEST_PACKAGE : "unavailable"}`,
-          `Node modules: ${nodeModulesTmpfs ? "tmpfs (ephemeral, per-container)" : "shared with the host"}`,
+          `Node modules: ${nodeModulesShadow ? "shadowed (ephemeral, per-session)" : "shared with the host"}`,
           `Shell: ${active.shellPath}`,
         ].join("\n"),
         "info",

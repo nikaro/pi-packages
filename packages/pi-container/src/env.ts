@@ -1,10 +1,7 @@
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import type { ContainerFileConfig } from "./config.ts";
-
-export const DEFAULT_IMAGE = "git.karolak.fr/nicolas/pi-packages:2.12.2";
-export const DEFAULT_RUNTIME = "container" as const;
 
 /**
  * Host environment variable names forwarded into bash commands. Default-deny:
@@ -24,35 +21,37 @@ export function resolveForwardedEnv(env: NodeJS.ProcessEnv, config: ContainerFil
 }
 
 /**
- * `-e` flags for a host env, limited to the forwarded names. PATH is never
+ * Guest env for an exec, limited to the forwarded names. PATH is never
  * forwarded: the image's PATH must win (host paths like /opt/homebrew/bin do
- * not exist in the container), so the exec command runs through `sh -lc`,
- * which re-derives PATH from the container profile.
+ * not exist in the sandbox), so the exec command runs through `sh -lc` or
+ * `bash -lc`, which re-derives PATH from the image profile.
  */
-export function containerEnvArgs(
+export function forwardedEnvValues(
   env: NodeJS.ProcessEnv | undefined,
   forwardedNames: string[],
-): string[] {
-  if (!env) return [];
-  const args: string[] = [];
+): Record<string, string> {
+  if (!env) return {};
+  const values: Record<string, string> = {};
   for (const [key, value] of Object.entries(env)) {
     if (typeof value !== "string") continue;
     if (key.startsWith("PI_") || key === "AI_AGENT" || forwardedNames.includes(key)) {
-      args.push("-e", `${key}=${value}`);
+      values[key] = value;
     }
   }
-  return args;
+  return values;
 }
 
 /**
- * Container image selector: the PI_CONTAINER_IMAGE env var wins over the
- * "image" key in container.json (project over global); otherwise the
- * default applies.
+ * Image override for the built-in default Smolfile: PI_CONTAINER_IMAGE wins
+ * over the "image" key in container.json (project over global); undefined
+ * when neither is set, so the default declaration's own image runs. Ignored
+ * entirely when an explicit Smolfile is configured.
  */
-export function resolveImage(env: NodeJS.ProcessEnv, config: ContainerFileConfig): string {
-  const fromEnv = env.PI_CONTAINER_IMAGE?.trim();
-  if (fromEnv) return fromEnv;
-  return config.image?.trim() ? config.image.trim() : DEFAULT_IMAGE;
+export function resolveImageOverride(
+  env: NodeJS.ProcessEnv,
+  config: ContainerFileConfig,
+): string | undefined {
+  return env.PI_CONTAINER_IMAGE?.trim() || config.image?.trim() || undefined;
 }
 
 /**
@@ -66,6 +65,23 @@ export function resolveMounts(env: NodeJS.ProcessEnv, config: ContainerFileConfi
   return raw
     .filter((entry): entry is string => typeof entry === "string" && !!entry.trim())
     .map((entry) => entry.trim());
+}
+
+/**
+ * Smolfile selector: PI_CONTAINER_SMOLFILE wins over the "smolfile" key in
+ * container.json (project over global); a relative path resolves against the
+ * workspace. Undefined when neither is set — the machine is then declared by
+ * the built-in default Smolfile, with resolveImageOverride swapping its image.
+ */
+export function resolveSmolfile(
+  env: NodeJS.ProcessEnv,
+  config: ContainerFileConfig,
+  cwd: string,
+): string | undefined {
+  const fromEnv = env.PI_CONTAINER_SMOLFILE?.trim();
+  const value = fromEnv || config.smolfile?.trim();
+  if (!value) return undefined;
+  return isAbsolute(value) ? value : join(cwd, value);
 }
 
 /**

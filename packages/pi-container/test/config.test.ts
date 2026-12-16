@@ -43,9 +43,9 @@ describe("loadContainerConfig", () => {
   });
 
   it("reads the global container.json from the agent dir", () => {
-    setup({ runtime: "docker", image: "img:1", mounts: ["/a:/a"], nodeModules: false });
+    setup({ smolfile: "Smolfile", image: "img:1", mounts: ["/a:/a"], nodeModules: false });
     expect(loadContainerConfig(PROJECT_DIR, false, TMP_DIR)).toEqual({
-      runtime: "docker",
+      smolfile: "Smolfile",
       image: "img:1",
       mounts: ["/a:/a"],
       nodeModules: false,
@@ -58,21 +58,32 @@ describe("loadContainerConfig", () => {
   });
 
   it("lets the trusted project config override the global one key by key", () => {
-    setup({ runtime: "docker", image: "global:1", mounts: ["/a:/a"] }, { image: "project:2" });
+    setup(
+      { smolfile: "global.toml", image: "global:1", mounts: ["/a:/a"] },
+      { image: "project:2" },
+    );
     expect(loadContainerConfig(PROJECT_DIR, true, TMP_DIR)).toEqual({
-      runtime: "docker",
+      smolfile: "global.toml",
       image: "project:2",
       mounts: ["/a:/a"],
     });
   });
 
   it("drops invalid values and warns", () => {
-    setup({ runtime: 42, image: "  ", mounts: "/a:/a", nodeModules: false });
+    setup({ smolfile: 42, image: "  ", mounts: "/a:/a", nodeModules: false });
     const { result, warns } = captureWarns(() => loadContainerConfig(PROJECT_DIR, false, TMP_DIR));
     expect(result).toEqual({ nodeModules: false });
-    expect(warns.some((w) => w.includes('"runtime"'))).toBe(true);
+    expect(warns.some((w) => w.includes('"smolfile"'))).toBe(true);
     expect(warns.some((w) => w.includes('"image"'))).toBe(true);
     expect(warns.some((w) => w.includes('"mounts"'))).toBe(true);
+  });
+
+  it("warns that the runtime key is obsolete", () => {
+    setup({ runtime: "docker", image: "img:1" });
+    const { result, warns } = captureWarns(() => loadContainerConfig(PROJECT_DIR, false, TMP_DIR));
+    expect(result).toEqual({ image: "img:1" });
+    expect(warns.some((w) => w.includes('"runtime"'))).toBe(true);
+    expect(warns.some((w) => w.includes("smolvm"))).toBe(true);
   });
 
   it("ignores a file that is not valid JSON or not an object", () => {

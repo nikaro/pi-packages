@@ -51,6 +51,11 @@ pi-container's default image ships the catalog servers for TypeScript, Python,
 Go, OpenTofu, Markdown and YAML. `/lsp` reports container mode, and configured
 `env` values are passed into the container's server process.
 
+This needs a runtime CLI with an interactive `exec -i`; pi-container's smolvm
+sandbox is driven by an in-process SDK with no such spawn path, so servers run
+on the host while it is the active runtime (the workspace is mounted at the same
+path, so discovery and diagnostics still work).
+
 ## Configure
 
 Servers resolve from the first of:

@@ -1,16 +1,22 @@
-# Builds the pi-container image (packages/pi-container/Dockerfile) with kaniko
-# and pushes it to the Forgejo container registry when a tag is pushed, as
+# Builds the pi-container image (packages/pi-container/Dockerfile) as a
+# multi-arch manifest — linux/amd64 and linux/arm64, since the smolvm guest is
+# arm64 on Apple silicon Macs and amd64 on x86_64 Linux hosts — and pushes it
+# to the Forgejo container registry when a tag is pushed, as
 # <forge-host>/<owner>/<repo>:<tag> plus :latest — e.g.
-# git.karolak.fr/nicolas/pi-packages:v1.2.3. Point PI_CONTAINER_IMAGE at it to
-# make it the default container image.
+# git.karolak.fr/nicolas/pi-packages:v1.2.3. Point PI_CONTAINER_IMAGE (or
+# container.json's "image" key) at it to override the default Smolfile's image.
 # Requires a repository secret named `forgejo_npm_token` holding a personal
-# access token of the repo owner (nicolas) with the `write:package` scope.
+# access token of the repo owner (nicolas) with the `write:package` scope, and
+# a runner that permits privileged steps: the buildx plugin's bundled QEMU
+# builds the foreign architecture, which the unprivileged kaniko builder this
+# replaces could not (it has no multi-arch support).
 when:
   - event: tag
 
 steps:
   build:
-    image: woodpeckerci/plugin-kaniko
+    image: woodpeckerci/plugin-docker-buildx
+    privileged: true
     settings:
       registry: git.karolak.fr
       repo: ${CI_REPO}
@@ -20,3 +26,4 @@ steps:
         from_secret: forgejo_npm_token
       dockerfile: Dockerfile
       context: packages/pi-container
+      platforms: linux/amd64,linux/arm64

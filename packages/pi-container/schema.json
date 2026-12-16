@@ -4,19 +4,18 @@
   "title": "Pi Container Config",
   "type": "object",
   "properties": {
-    "runtime": {
+    "smolfile": {
       "type": "string",
-      "enum": ["container", "docker"],
-      "description": "Container runtime: Apple container (default) or docker"
+      "description": "Path to a Smolfile declaring the sandbox machine (image, resources, egress policy, mounts, ports, init); relative paths resolve against the workspace; defaults to the package's built-in Smolfile"
     },
     "image": {
       "type": "string",
-      "description": "Container image to run, defaults to git.karolak.fr/nicolas/pi-packages:2.12.2"
+      "description": "Overrides the built-in default Smolfile's image (git.karolak.fr/nicolas/pi-packages:2.12.2); ignored when an explicit smolfile is configured"
     },
     "mounts": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "Extra bind mounts in runtime -v syntax (host:guest[:opts])"
+      "description": "Extra bind mounts in host:guest[:opts] syntax"
     },
     "env": {
       "type": "array",
@@ -25,7 +24,7 @@
     },
     "nodeModules": {
       "type": ["boolean", "string"],
-      "description": "Shadow <cwd>/node_modules with an ephemeral tmpfs mount (default: on for JS projects, i.e. package.json or node_modules at the workspace root); false/off shares one install with the host, true/1/on forces the tmpfs"
+      "description": "Shadow <cwd>/node_modules with an ephemeral host directory (default: on for JS projects, i.e. package.json or node_modules at the workspace root); false/off shares one install with the host, true/1/on forces the shadow"
     }
   }
 }

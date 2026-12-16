@@ -15,10 +15,10 @@ import type {
   ReadOperations,
   WriteOperations,
 } from "@earendil-works/pi-coding-agent";
-import { containerEnvArgs } from "./env.ts";
+import { forwardedEnvValues } from "./env.ts";
 import { compileToolGlob, toGuestPath } from "./paths.ts";
 import type { CommandResult } from "./runtime.ts";
-import { ContainerSandbox, isStaleContainerError } from "./runtime.ts";
+import { ContainerSandbox } from "./runtime.ts";
 
 function requireSuccess(result: CommandResult, fallback: string): void {
   if (result.exitCode !== 0) {
@@ -26,30 +26,11 @@ function requireSuccess(result: CommandResult, fallback: string): void {
   }
 }
 
-/**
- * Binary-safe read through the container: base64 on the wire, decoded here.
- * base64 output includes line breaks; the decoder skips them.
- */
-async function readFileFromContainer(
-  sandbox: ContainerSandbox,
-  absolutePath: string,
-): Promise<Buffer> {
-  const result = await sandbox.execWithRestart(["exec", sandbox.name, "base64", absolutePath]);
-  requireSuccess(result, `unable to read ${absolutePath}`);
-  return Buffer.from(result.stdout, "base64");
-}
-
 export function createContainerReadOps(sandbox: ContainerSandbox): ReadOperations {
   return {
-    readFile: (absolutePath) => readFileFromContainer(sandbox, absolutePath),
+    readFile: (absolutePath) => sandbox.readFile(absolutePath),
     access: async (absolutePath) => {
-      const result = await sandbox.execWithRestart([
-        "exec",
-        sandbox.name,
-        "test",
-        "-r",
-        absolutePath,
-      ]);
+      const result = await sandbox.execWithRestart(["test", "-r", absolutePath]);
       requireSuccess(result, `not readable: ${absolutePath}`);
     },
     detectImageMimeType: async (absolutePath) => {
@@ -67,66 +48,11 @@ export function createContainerReadOps(sandbox: ContainerSandbox): ReadOperation
   };
 }
 
-/**
- * Write file contents through the container as chunked base64 argv: every
- * chunk is one exec appending to the file, so content size is unbounded and
- * each call stays far below every runtime's argv limit (chunks are kept
- * 4-character aligned so each decodes independently). A stale container
- * mid-write restarts and redoes the whole write from scratch.
- */
-export function splitBase64Chunks(value: string, size: number): string[] {
-  const chunks: string[] = [];
-  for (let offset = 0; offset < value.length; offset += size) {
-    chunks.push(value.slice(offset, offset + size));
-  }
-  return chunks.length > 0 ? chunks : [""];
-}
-
-const WRITE_CHUNK_CHARS = 24_000; // divisible by 4; ~18KB of content per exec
-
-async function writeFileChunks(
-  sandbox: ContainerSandbox,
-  absolutePath: string,
-  base64: string,
-): Promise<void> {
-  const chunks = splitBase64Chunks(base64, WRITE_CHUNK_CHARS);
-  for (let index = 0; index < chunks.length; index++) {
-    const redirect = index === 0 ? ">" : ">>";
-    const result = await sandbox.exec([
-      "exec",
-      sandbox.name,
-      "sh",
-      "-c",
-      `printf %s "$1" | base64 -d ${redirect} "$2"`,
-      "sh",
-      chunks[index],
-      absolutePath,
-    ]);
-    requireSuccess(result, `unable to write ${absolutePath}`);
-  }
-}
-
-async function writeFileThroughContainer(
-  sandbox: ContainerSandbox,
-  absolutePath: string,
-  content: string,
-): Promise<void> {
-  const base64 = Buffer.from(content, "utf8").toString("base64");
-  try {
-    await writeFileChunks(sandbox, absolutePath, base64);
-  } catch (error) {
-    const stderr = error instanceof Error ? error.message : String(error);
-    if (!isStaleContainerError(sandbox.runtime, stderr)) throw error;
-    await sandbox.restart();
-    await writeFileChunks(sandbox, absolutePath, base64);
-  }
-}
-
 export function createContainerWriteOps(sandbox: ContainerSandbox): WriteOperations {
   return {
-    writeFile: (absolutePath, content) => writeFileThroughContainer(sandbox, absolutePath, content),
+    writeFile: (absolutePath, content) => sandbox.writeFile(absolutePath, content),
     mkdir: async (dirPath) => {
-      const result = await sandbox.execWithRestart(["exec", sandbox.name, "mkdir", "-p", dirPath]);
+      const result = await sandbox.execWithRestart(["mkdir", "-p", dirPath]);
       requireSuccess(result, `unable to create directory ${dirPath}`);
     },
   };
@@ -140,8 +66,6 @@ export function createContainerEditOps(sandbox: ContainerSandbox): EditOperation
     writeFile: write.writeFile,
     access: async (absolutePath) => {
       const result = await sandbox.execWithRestart([
-        "exec",
-        sandbox.name,
         "sh",
         "-c",
         'test -r "$1" && test -w "$1"',
@@ -157,8 +81,6 @@ export function createContainerLsOps(sandbox: ContainerSandbox): LsOperations {
   /** One exec for kind+existence: `d`irectory, `f`ile, or `n`o such entry. */
   const probe = async (absolutePath: string): Promise<"d" | "f" | "n"> => {
     const result = await sandbox.execWithRestart([
-      "exec",
-      sandbox.name,
       "sh",
       "-c",
       'if [ -d "$1" ]; then printf d; elif [ -e "$1" ]; then printf f; else printf n; fi',
@@ -172,13 +94,7 @@ export function createContainerLsOps(sandbox: ContainerSandbox): LsOperations {
   };
   return {
     exists: async (absolutePath) => {
-      const result = await sandbox.execWithRestart([
-        "exec",
-        sandbox.name,
-        "test",
-        "-e",
-        absolutePath,
-      ]);
+      const result = await sandbox.execWithRestart(["test", "-e", absolutePath]);
       return result.exitCode === 0;
     },
     stat: async (absolutePath) => {
@@ -186,13 +102,7 @@ export function createContainerLsOps(sandbox: ContainerSandbox): LsOperations {
       return { isDirectory: () => kind === "d" };
     },
     readdir: async (absolutePath) => {
-      const result = await sandbox.execWithRestart([
-        "exec",
-        sandbox.name,
-        "ls",
-        "-1A",
-        absolutePath,
-      ]);
+      const result = await sandbox.execWithRestart(["ls", "-1A", absolutePath]);
       requireSuccess(result, `unable to list ${absolutePath}`);
       return result.stdout.split("\n").filter((entry) => entry.length > 0);
     },
@@ -213,13 +123,7 @@ export function createContainerLsOps(sandbox: ContainerSandbox): LsOperations {
 export function createContainerFindOps(sandbox: ContainerSandbox): FindOperations {
   return {
     exists: async (absolutePath) => {
-      const result = await sandbox.execWithRestart([
-        "exec",
-        sandbox.name,
-        "test",
-        "-e",
-        absolutePath,
-      ]);
+      const result = await sandbox.execWithRestart(["test", "-e", absolutePath]);
       return result.exitCode === 0;
     },
     glob: async (pattern, cwd, { ignore, limit }) => {
@@ -242,7 +146,7 @@ export function createContainerFindOps(sandbox: ContainerSandbox): FindOperation
         if (ignoreCase) args.push("--ignore-case");
       }
       args.push("--", effectivePattern, root);
-      const result = await sandbox.execWithRestart(["exec", sandbox.name, "fd", ...args]);
+      const result = await sandbox.execWithRestart(["fd", ...args]);
       if (result.exitCode !== null && result.exitCode !== 0) {
         throw new Error(result.stderr.trim() || `fd exited with code ${result.exitCode}`);
       }
@@ -269,13 +173,7 @@ export function createContainerFindOps(sandbox: ContainerSandbox): FindOperation
  */
 async function isInsideGitRepo(sandbox: ContainerSandbox, root: string): Promise<boolean> {
   for (let current = root; ;) {
-    const probe = await sandbox.execWithRestart([
-      "exec",
-      sandbox.name,
-      "test",
-      "-e",
-      path.posix.join(current, ".git"),
-    ]);
+    const probe = await sandbox.execWithRestart(["test", "-e", path.posix.join(current, ".git")]);
     if (probe.exitCode === 0) return true;
     const parent = path.posix.dirname(current);
     if (parent === current) return false;
@@ -307,9 +205,9 @@ export async function runContainerGrep(
   await sandbox.ensure();
 
   const search = toGuestPath(sandbox.localCwd, params.path ?? ".");
-  const probe = await sandbox.execWithRestart(["exec", sandbox.name, "test", "-e", search]);
+  const probe = await sandbox.execWithRestart(["test", "-e", search]);
   if (probe.exitCode !== 0) throw new Error(`Path not found: ${search}`);
-  const dirProbe = await sandbox.execWithRestart(["exec", sandbox.name, "test", "-d", search]);
+  const dirProbe = await sandbox.execWithRestart(["test", "-d", search]);
   const isDirectory = dirProbe.exitCode === 0;
 
   // Clamp so String() never yields exponent notation, which rg rejects.
@@ -329,8 +227,9 @@ export async function runContainerGrep(
   if (contextValue > 0) args.push("--context", String(contextValue));
   // rg roots --glob at its own cwd, so a directory search runs inside searchPath.
   args.push("--", params.pattern, isDirectory ? "." : search);
-  const execPrefix = isDirectory ? ["exec", "-w", search, sandbox.name] : ["exec", sandbox.name];
-  const result = await sandbox.execWithRestart([...execPrefix, "rg", ...args]);
+  const result = await sandbox.execWithRestart(["rg", ...args], {
+    cwd: isDirectory ? search : undefined,
+  });
   if (signal?.aborted) throw new Error("Operation aborted");
   if (result.exitCode !== null && result.exitCode !== 0 && result.exitCode !== 1) {
     throw new Error(result.stderr.trim() || `ripgrep exited with code ${result.exitCode}`);
@@ -476,29 +375,15 @@ export function createContainerBashOps(
             }, timeout * 1000)
           : undefined;
 
-      const args = () => [
-        "exec",
-        "-w",
-        toGuestPath(localCwd, cwd),
-        ...containerEnvArgs(env, forwardedEnv),
-        sandbox.name,
-        sandbox.shellPath,
-        "-lc",
-        command,
-      ];
+      const argv = () => [sandbox.shellPath, "-lc", command];
 
       try {
-        let result = await sandbox.exec(args(), {
+        const result = await sandbox.execWithRestart(argv(), {
+          cwd: toGuestPath(localCwd, cwd),
+          env: forwardedEnvValues(env, forwardedEnv),
           onData,
           abortSignal: controller.signal,
         });
-        if (result.exitCode !== 0 && isStaleContainerError(sandbox.runtime, result.stderr)) {
-          await sandbox.restart();
-          result = await sandbox.exec(args(), {
-            onData,
-            abortSignal: controller.signal,
-          });
-        }
         return { exitCode: result.exitCode };
       } catch (error) {
         if (signal?.aborted) throw new Error("aborted");

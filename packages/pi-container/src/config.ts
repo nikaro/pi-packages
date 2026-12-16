@@ -15,14 +15,16 @@ import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
 
 /** File-level config: any subset of the keys, validated on load. */
 export interface ContainerFileConfig {
-  runtime?: string;
+  /** Path to a Smolfile declaring the machine (image, resources, mounts, ...). */
+  smolfile?: string;
+  /** Bare OCI image, used when no Smolfile is configured. */
   image?: string;
   mounts?: string[];
   env?: string[];
   nodeModules?: unknown;
 }
 
-function warn(source: string, message: string): void {
+export function warn(source: string, message: string): void {
   console.error(`[pi-container] ${source}: ${message}`);
 }
 
@@ -45,8 +47,11 @@ function loadFileConfig(path: string): ContainerFileConfig {
   }
   const r = raw as Record<string, unknown>;
   const config: ContainerFileConfig = {};
-  if (typeof r.runtime === "string" && r.runtime.trim()) config.runtime = r.runtime.trim();
-  else if (r.runtime !== undefined) warn(path, `"runtime" must be a non-empty string; ignoring`);
+  if (r.runtime !== undefined) {
+    warn(path, '"runtime" is no longer used; pi-container runs on smolvm only; ignoring');
+  }
+  if (typeof r.smolfile === "string" && r.smolfile.trim()) config.smolfile = r.smolfile.trim();
+  else if (r.smolfile !== undefined) warn(path, `"smolfile" must be a non-empty string; ignoring`);
   if (typeof r.image === "string" && r.image.trim()) config.image = r.image.trim();
   else if (r.image !== undefined) warn(path, `"image" must be a non-empty string; ignoring`);
   if (Array.isArray(r.mounts)) {

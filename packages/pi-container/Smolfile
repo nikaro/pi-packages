@@ -1,0 +1,17 @@
+# The machine pi-container runs by default, used whenever no Smolfile is
+# configured (an explicit "smolfile" key or PI_CONTAINER_SMOLFILE replaces
+# this declaration wholesale).
+#
+# The toolset (git, bash, node, pnpm, python, uv, go, fd, ripgrep, the language
+# servers) lives in the OCI image built from this package's Dockerfile and
+# published under the image reference below. It cannot move into `init`
+# commands: pi-container boots one ephemeral machine per session, and init
+# re-runs on every boot, so guest-side provisioning would reinstall the whole
+# toolset at every session start, while an image is pulled once and cached by
+# the engine.
+#
+# To run a different machine, point container.json's "smolfile" key or
+# PI_CONTAINER_SMOLFILE at your own Smolfile; the "image" key swaps just this
+# declaration's image.
+image = "git.karolak.fr/nicolas/pi-packages:2.12.2"
+net = true

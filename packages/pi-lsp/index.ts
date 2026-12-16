@@ -147,8 +147,11 @@ let container: ContainerTarget | undefined;
 export default function lsp(pi: ExtensionAPI): void {
   pi.events.on(CONTAINER_SANDBOX_EVENT, (data) => {
     const event = data as ContainerSandboxEvent | undefined;
+    // Servers spawn through the runtime CLI's `exec -i`; pi-container's smolvm
+    // sandbox is driven by an in-process SDK with no CLI spawn path, so its
+    // events fall back to host spawning until an interactive exec exists.
     container =
-      event?.active && event.name && event.runtime
+      event?.active && event.name && event.runtime && event.runtime !== "smolvm"
         ? { runtime: event.runtime, name: event.name }
         : undefined;
   });

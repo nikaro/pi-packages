@@ -9,33 +9,30 @@ import type { ContainerSandbox } from "../src/runtime.ts";
 /**
  * End-to-end check against the real fd and rg, run through the ops' exact
  * code paths. Skipped where the binaries are absent (they ship in the
- * container image, not on every dev host); the exec vector is translated to
- * local spawns, so the sandbox here plays the container runtime.
+ * sandbox image, not on every dev host); the exec vector is translated to
+ * local spawns, so the sandbox here plays the machine runtime.
  */
 const hasTools =
   spawnSync("fd", ["--version"]).status === 0 && spawnSync("rg", ["--version"]).status === 0;
 
-describe.skipIf(!hasTools)("container tools against real fd/rg", () => {
+describe.skipIf(!hasTools)("sandbox tools against real fd/rg", () => {
   let root: string;
   const ignore = ["**/node_modules/**", "**/.git/**"];
 
   /** Sandbox whose exec calls run fd/rg/test locally with the same arguments. */
   const localSandbox = (): ContainerSandbox => {
-    const translate = (args: string[]) => {
-      const idx = args.indexOf("pi-container-test");
-      const binary = args[idx + 1];
-      const rest = args.slice(idx + 2);
-      const cwd = args[1] === "-w" ? args[2] : undefined;
+    const translate = (argv: string[], opts?: { cwd?: string }) => {
+      const [binary, ...rest] = argv;
       const run = spawnSync(binary, rest, {
-        cwd,
+        cwd: opts?.cwd,
         encoding: "utf8",
         maxBuffer: 64 * 1024 * 1024,
       });
       return { exitCode: run.status, stdout: run.stdout ?? "", stderr: run.stderr ?? "" };
     };
     return {
-      name: "pi-container-test",
-      execWithRestart: async (args: string[]) => translate(args),
+      localCwd: root,
+      execWithRestart: async (argv: string[], opts?: { cwd?: string }) => translate(argv, opts),
       ensure: async () => {},
     } as unknown as ContainerSandbox;
   };

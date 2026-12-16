@@ -1,41 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { containerStatusText, isStaleContainerError } from "../src/runtime.ts";
+import { containerStatusText, isStaleMachineError } from "../src/runtime.ts";
 
 describe("containerStatusText", () => {
-  it("shows a green closed lock with the container name", () => {
+  it("shows a green closed lock with the machine name", () => {
     expect(containerStatusText("pi-container-abcdef12")).toBe(
       "\x1b[32m\uf023 pi-container-abcdef12\x1b[39m",
     );
   });
 });
 
-describe("isStaleContainerError", () => {
-  it("detects the container runtime going away", () => {
-    expect(isStaleContainerError("container", 'Error: invalidArgument: "no such container"')).toBe(
-      true,
-    );
-    expect(isStaleContainerError("container", "Error: container pi-x is not running")).toBe(true);
-    expect(isStaleContainerError("container", "Error: the container service is not running")).toBe(
-      true,
-    );
+describe("isStaleMachineError", () => {
+  it("detects SmolError codes for a machine that went away", () => {
+    for (const code of [
+      "INTERRUPTED",
+      "MACHINE_INTERRUPTED",
+      "CONNECTION",
+      "INVALID_STATE",
+      "CONFLICT",
+    ]) {
+      expect(isStaleMachineError(Object.assign(new Error("boom"), { code }))).toBe(true);
+    }
   });
 
-  it("detects the docker runtime going away", () => {
-    expect(
-      isStaleContainerError("docker", "Error response from daemon: No such container: x"),
-    ).toBe(true);
-    expect(
-      isStaleContainerError(
-        "docker",
-        "Cannot connect to the Docker daemon at unix:///run/docker.sock",
-      ),
-    ).toBe(true);
-  });
-
-  it("ignores command failures", () => {
-    expect(isStaleContainerError("docker", "cat: can't open 'missing.txt': No such file")).toBe(
+  it("ignores command failures and non-SDK errors", () => {
+    expect(isStaleMachineError(new Error("cat: can't open 'missing.txt': No such file"))).toBe(
       false,
     );
-    expect(isStaleContainerError("container", "")).toBe(false);
+    expect(isStaleMachineError(Object.assign(new Error("boom"), { code: "NOT_FOUND" }))).toBe(
+      false,
+    );
+    expect(isStaleMachineError("not an error object")).toBe(false);
+    expect(isStaleMachineError(null)).toBe(false);
+    expect(isStaleMachineError({ code: 42 })).toBe(false);
   });
 });

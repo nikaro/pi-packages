@@ -4,25 +4,26 @@ import type { ContainerSandbox } from "../src/runtime.ts";
 
 const PROJECT = "/home/user/project";
 
+type ExecResult = { exitCode: number | null; stdout: string; stderr: string };
+type ExecCall = { argv: string[]; opts?: Record<string, unknown> };
+
 /**
- * Fake sandbox dispatching on the in-container command name (fd/rg/test) with
+ * Fake sandbox dispatching on the in-machine command name (fd/rg/test) with
  * canned exec results; records every call for argument assertions.
  */
 function fakeSandbox(commands: {
-  fd?: (args: string[]) => ExecResult;
-  rg?: (args: string[]) => ExecResult;
-  test?: (args: string[]) => ExecResult;
-}): { sandbox: ContainerSandbox; calls: string[][] } {
-  const calls: string[][] = [];
+  fd?: (argv: string[]) => ExecResult;
+  rg?: (argv: string[]) => ExecResult;
+  test?: (argv: string[]) => ExecResult;
+}): { sandbox: ContainerSandbox; calls: ExecCall[] } {
+  const calls: ExecCall[] = [];
   const sandbox = {
-    name: "pi-container-test",
     localCwd: PROJECT,
-    runtime: "docker",
-    execWithRestart: async (args: string[]) => {
-      calls.push(args);
-      const command = args[args.indexOf("pi-container-test") + 1];
+    execWithRestart: async (argv: string[], opts?: Record<string, unknown>) => {
+      calls.push({ argv, opts });
+      const command = argv[0];
       return (
-        commands[command as "fd" | "rg" | "test"]?.(args) ?? {
+        commands[command as "fd" | "rg" | "test"]?.(argv) ?? {
           exitCode: 1,
           stdout: "",
           stderr: "",
@@ -33,8 +34,6 @@ function fakeSandbox(commands: {
   } as unknown as ContainerSandbox;
   return { sandbox, calls };
 }
-
-type ExecResult = { exitCode: number | null; stdout: string; stderr: string };
 
 /** rg JSON event line (match or context). */
 function rgEvent(type: "match" | "context", file: string, line: number, text: string): string {
@@ -54,7 +53,7 @@ describe("container find op", () => {
   ].join("\n");
   const container: ExecResult = { exitCode: 0, stdout: fdOutput, stderr: "" };
   const find = (response: () => ExecResult) => fakeSandbox({ fd: response });
-  const fdCall = (calls: string[][]) => calls.filter((call) => call.includes("fd")).at(-1);
+  const fdCall = (calls: ExecCall[]) => calls.filter((call) => call.argv[0] === "fd").at(-1);
 
   it("builds pi's fd invocation and filters results by ignore", async () => {
     const { sandbox, calls } = find(() => ({ ...container, exitCode: 0 }));
@@ -68,9 +67,7 @@ describe("container find op", () => {
       `${PROJECT}/pkg/src/index.ts`,
       `${PROJECT}/src/deep/util.ts`,
     ]);
-    expect(fdCall(calls)).toEqual([
-      "exec",
-      "pi-container-test",
+    expect(fdCall(calls)?.argv).toEqual([
       "fd",
       "--color=never",
       "--hidden",
@@ -90,9 +87,7 @@ describe("container find op", () => {
       ignore: [],
       limit: 11,
     });
-    expect(fdCall(calls)).toEqual([
-      "exec",
-      "pi-container-test",
+    expect(fdCall(calls)?.argv).toEqual([
       "fd",
       "--color=never",
       "--hidden",
@@ -112,8 +107,8 @@ describe("container find op", () => {
     const { sandbox, calls } = fakeSandbox({
       // The ".git" probe succeeds at the search root, matching pi's
       // host-side walk inside a repo.
-      test: (args) =>
-        args.at(-1) === `${PROJECT}/.git`
+      test: (argv) =>
+        argv.at(-1) === `${PROJECT}/.git`
           ? { exitCode: 0, stdout: "", stderr: "" }
           : { exitCode: 1, stdout: "", stderr: "" },
       fd: () => container,
@@ -122,9 +117,7 @@ describe("container find op", () => {
       ignore: [],
       limit: 11,
     });
-    expect(fdCall(calls)).toEqual([
-      "exec",
-      "pi-container-test",
+    expect(fdCall(calls)?.argv).toEqual([
       "fd",
       "--color=never",
       "--hidden",
@@ -148,13 +141,12 @@ describe("container find op", () => {
 
 describe("container bash op", () => {
   it("forwards only PI_*, AI_AGENT and the listed env names", async () => {
-    const calls: string[][] = [];
+    const calls: ExecCall[] = [];
     const sandbox = {
-      name: "pi-container-test",
       localCwd: PROJECT,
-      runtime: "docker",
-      exec: async (args: string[]) => {
-        calls.push(args);
+      shellPath: "/bin/bash",
+      execWithRestart: async (argv: string[], opts?: Record<string, unknown>) => {
+        calls.push({ argv, opts });
         return { exitCode: 0, stdout: "", stderr: "" };
       },
       ensure: async () => {},
@@ -167,12 +159,14 @@ describe("container bash op", () => {
     });
 
     const call = calls[0];
-    expect(call).toContain("-e");
-    expect(call).toContain("FOO=1");
-    expect(call).toContain("PI_X=3");
-    expect(call).not.toContain("BAR=2");
-    expect(call).not.toContain("HOME=/Users/x");
-    expect(call).not.toContain("PATH=/usr/bin");
+    expect(call.argv).toEqual(["/bin/bash", "-lc", "echo hi"]);
+    expect(call.opts).toMatchObject({
+      cwd: PROJECT,
+      env: { FOO: "1", PI_X: "3" },
+    });
+    expect(call.opts?.env).not.toHaveProperty("BAR");
+    expect(call.opts?.env).not.toHaveProperty("HOME");
+    expect(call.opts?.env).not.toHaveProperty("PATH");
   });
 });
 
@@ -197,11 +191,8 @@ describe("container grep op", () => {
       "src/index.ts-2- before\nsrc/index.ts:3: const x = 1;\nsrc/index.ts-4- after",
     );
     expect(result.details).toBeUndefined();
-    expect(calls.filter((call) => call.includes("rg")).at(-1)).toEqual([
-      "exec",
-      "-w",
-      PROJECT,
-      "pi-container-test",
+    const rgCall = calls.filter((call) => call.argv[0] === "rg").at(-1);
+    expect(rgCall?.argv).toEqual([
       "rg",
       "--no-config",
       "--json",
@@ -216,6 +207,7 @@ describe("container grep op", () => {
       "x",
       ".",
     ]);
+    expect(rgCall?.opts).toEqual({ cwd: PROJECT });
   });
 
   it("searches a file by its path and shows its basename", async () => {
@@ -225,8 +217,8 @@ describe("container grep op", () => {
         stdout: rgEvent("match", `${PROJECT}/src/index.ts`, 3, "const x = 1;\n"),
         stderr: "",
       }),
-      test: (args) => ({
-        exitCode: args.includes("-d") ? 1 : 0,
+      test: (argv) => ({
+        exitCode: argv.includes("-d") ? 1 : 0,
         stdout: "",
         stderr: "",
       }),

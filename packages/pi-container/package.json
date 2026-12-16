@@ -1,19 +1,21 @@
 {
   "name": "@nka/pi-container",
   "version": "0.0.0",
-  "description": "Runs pi's tools inside a container (Apple container or Docker)",
+  "description": "Runs pi's tools inside a smolvm microVM sandbox",
   "keywords": [
     "container",
-    "docker",
+    "microvm",
     "pi-extension",
     "pi-package",
-    "sandbox"
+    "sandbox",
+    "smolvm"
   ],
   "license": "MIT",
   "files": [
     "*.ts",
     "src",
     "test/*.ts",
+    "Smolfile",
     "README.md",
     "LICENSE"
   ],
@@ -24,6 +26,10 @@
   "scripts": {
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "smol-toml": "^1.9.1",
+    "smolmachines": "^1.41.3"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",
