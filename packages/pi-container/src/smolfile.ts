@@ -3,7 +3,7 @@ import { parse } from "smol-toml";
 import type { PortSpec, ResourceSpec } from "smolmachines";
 
 /** The OCI image the built-in default machine boots, built from the Dockerfile. */
-export const DEFAULT_IMAGE = "git.karolak.fr/nicolas/pi-packages:3.0.0";
+export const DEFAULT_IMAGE = "git.karolak.fr/nicolas/pi-packages:3.0.1";
 
 /**
  * The machine pi-container runs when no Smolfile is configured — the same
