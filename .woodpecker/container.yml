@@ -8,8 +8,7 @@
 # Requires a repository secret named `forgejo_npm_token` holding a personal
 # access token of the repo owner (nicolas) with the `write:package` scope, and
 # a runner that permits privileged steps: the buildx plugin's bundled QEMU
-# builds the foreign architecture, which the unprivileged kaniko builder this
-# replaces could not (it has no multi-arch support).
+# builds the foreign architecture.
 when:
   - event: tag
 

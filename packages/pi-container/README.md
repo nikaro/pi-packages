@@ -43,8 +43,8 @@ engine in pi's own process:
 
 Other hosts (Intel Macs, musl-based Linux such as Alpine, Windows without WSL
 setup) cannot boot local machines; pi-container then fails at session start with
-the reason. On first boot the SDK caches the engine, so later sessions start
-offline.
+the reason. The engine ships inside the package — nothing is downloaded at
+session start.
 
 ## Configuration
 
