@@ -19,11 +19,11 @@ steps:
     privileged: true
     settings:
       registry: git.karolak.fr
-      repo: ${CI_REPO}
+      repo: git.karolak.fr/${CI_REPO}
       auto_tag: true
       username: ${CI_REPO_OWNER}
       password:
         from_secret: forgejo_npm_token
-      dockerfile: Dockerfile
+      dockerfile: packages/pi-container/Dockerfile
       context: packages/pi-container
       platforms: linux/amd64,linux/arm64
