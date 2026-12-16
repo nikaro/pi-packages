@@ -13,5 +13,5 @@
 # To run a different machine, point container.json's "smolfile" key or
 # PI_CONTAINER_SMOLFILE at your own Smolfile; the "image" key swaps just this
 # declaration's image.
-image = "git.karolak.fr/nicolas/pi-packages:2.12.2"
+image = "git.karolak.fr/nicolas/pi-packages:3.0.0"
 net = true
