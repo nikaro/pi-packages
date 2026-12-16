@@ -6,7 +6,7 @@ import type { Server } from "./config.ts";
 import { commandPathValue, mergeEnvironment, resolveCommandPath } from "./command.ts";
 import { directoryUri } from "./files.ts";
 import { positionAt } from "./text-edits.ts";
-import type { CodeAction, ContainerTarget, JsonRpcMessage, LspDiagnostic } from "./types.ts";
+import type { CodeAction, JsonRpcMessage, LspDiagnostic } from "./types.ts";
 
 // Quiet period (ms) after each publish before treating push diagnostics as settled.
 const PUBLISHED_DIAGNOSTICS_SETTLE_MS = 800;
@@ -81,48 +81,23 @@ export class LspClient {
   #server: Server;
   #cwd: string;
   #timeoutMs: number;
-  #container?: ContainerTarget;
 
-  constructor(server: Server, cwd: string, timeoutMs: number, container?: ContainerTarget) {
+  constructor(server: Server, cwd: string, timeoutMs: number) {
     this.#server = server;
     this.#cwd = cwd;
     this.#timeoutMs = timeoutMs;
-    this.#container = container;
   }
 
   async start() {
     const [command, ...args] = this.#server.command;
-    let spawnCommand: string;
-    let spawnArgs: string[];
-    if (this.#container) {
-      // The workspace is bind-mounted at the same absolute path in the
-      // sandbox, so URIs, paths and the -w workdir agree; the server
-      // resolves its own PATH inside the container. Apple container exec
-      // and docker exec share the -i/-e/-w flag surface.
-      spawnCommand = this.#container.runtime;
-      spawnArgs = [
-        "exec",
-        "-i",
-        ...execEnvironment(this.#server.env),
-        "-w",
-        this.#cwd,
-        this.#container.name,
-        ...this.#server.command,
-      ];
-    } else {
-      const commandPath = resolveCommandPath(
-        command,
-        this.#cwd,
-        commandPathValue(this.#server.env),
+    const commandPath = resolveCommandPath(command, this.#cwd, commandPathValue(this.#server.env));
+    if (!commandPath) {
+      throw new Error(
+        `${this.#server.name} LSP command not found: ${command}. ${commandHint(this.#server.name)}`,
       );
-      if (!commandPath) {
-        throw new Error(
-          `${this.#server.name} LSP command not found: ${command}. ${commandHint(this.#server.name)}`,
-        );
-      }
-      spawnCommand = commandPath;
-      spawnArgs = args;
     }
+    const spawnCommand = commandPath;
+    const spawnArgs = args;
 
     const child = spawn(spawnCommand, spawnArgs, {
       cwd: this.#cwd,
@@ -626,10 +601,6 @@ export class LspClient {
 
 export function commandHint(name: string) {
   return `Install ${name} or update its command in lsp.json.`;
-}
-
-function execEnvironment(env: Record<string, string> | undefined) {
-  return Object.entries(env ?? {}).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
 }
 
 function formatErrorMessage(error: unknown) {

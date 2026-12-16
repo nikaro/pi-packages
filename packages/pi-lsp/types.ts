@@ -56,10 +56,3 @@ export interface StatusContext {
   cwd: string;
   ui: { setStatus: (key: string, value: string | undefined) => void };
 }
-
-/** A running pi-container sandbox that LSP servers are spawned into. */
-export interface ContainerTarget {
-  /** Runtime CLI binary, e.g. "container" or "docker". */
-  runtime: string;
-  name: string;
-}

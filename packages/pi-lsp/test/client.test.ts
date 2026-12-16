@@ -1,11 +1,10 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { LspClient } from "../client.ts";
 import type { Server } from "../config.ts";
-import type { ContainerTarget } from "../types.ts";
 import { collectWorkspaceEdits } from "../text-edits.ts";
 
 const FIXTURE = new URL("fixtures/lsp-server.mjs", import.meta.url).pathname;
@@ -38,14 +37,9 @@ function fixtureServer(scenario: string, overrides: Partial<Server> = {}): Serve
   };
 }
 
-async function startClient(
-  scenario: string,
-  overrides: Partial<Server> = {},
-  timeoutMs = 3000,
-  container?: ContainerTarget,
-) {
+async function startClient(scenario: string, overrides: Partial<Server> = {}, timeoutMs = 3000) {
   const { workspace, file, uri } = makeWorkspace();
-  const client = new LspClient(fixtureServer(scenario, overrides), workspace, timeoutMs, container);
+  const client = new LspClient(fixtureServer(scenario, overrides), workspace, timeoutMs);
   await client.start();
   await client.initialize(workspace);
   client.didOpen(uri, "x = 1\n", "python");
@@ -196,39 +190,6 @@ describe("LspClient server requests", () => {
     );
     await client.shutdown();
   });
-});
-
-describe("LspClient container mode", () => {
-  it("spawns the server through the container runtime when a target is set", async () => {
-    const runtime = path.resolve(new URL("fixtures/fake-runtime.sh", import.meta.url).pathname);
-    chmodSync(runtime, 0o755);
-    const { client, uri } = await startClient("pull", {}, 3000, {
-      runtime,
-      name: "test-container",
-    });
-    expect(await client.diagnostics(uri)).toMatchObject([{ message: "pull diagnostic" }]);
-    await client.shutdown();
-  });
-
-  it(
-    "surfaces container stderr when the command is missing in the container",
-    { timeout: 20_000 },
-    async () => {
-      const runtime = path.resolve(new URL("fixtures/fake-runtime.sh", import.meta.url).pathname);
-      chmodSync(runtime, 0o755);
-      const client = new LspClient(
-        fixtureServer("pull", { command: ["definitely-missing-in-container"] }),
-        makeWorkspace().workspace,
-        3000,
-        { runtime, name: "test-container" },
-      );
-      await client.start();
-      await expect(client.initialize("/tmp")).rejects.toThrow(
-        /not found|exited before response|stdin write failed|timed out/,
-      );
-      await client.shutdown();
-    },
-  );
 });
 
 describe("LspClient shutdown", () => {
