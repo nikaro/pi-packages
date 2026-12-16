@@ -8,7 +8,8 @@
 # Requires a repository secret named `forgejo_npm_token` holding a personal
 # access token of the repo owner (nicolas) with the `write:package` scope, and
 # a runner that permits privileged steps: the buildx plugin's bundled QEMU
-# builds the foreign architecture.
+# builds the foreign architecture. Layer cache persists between builds as the
+# registry tag <forge-host>/<owner>/<repo>:buildcache.
 when:
   - event: tag
 
@@ -20,6 +21,8 @@ steps:
       registry: git.karolak.fr
       repo: git.karolak.fr/${CI_REPO}
       auto_tag: true
+      cache_images:
+        - git.karolak.fr/${CI_REPO}:buildcache
       username: ${CI_REPO_OWNER}
       password:
         from_secret: forgejo_npm_token
