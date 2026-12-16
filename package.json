@@ -31,5 +31,13 @@
     "oxlint-tsgolint": "^7.0.2005",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "linkedom": "^0.18.15",
+    "playwright-core": "^1.65.1",
+    "smol-toml": "^1.9.1",
+    "smolmachines": "^1.41.3",
+    "turndown": "^7.2.5"
   }
 }

@@ -31,3 +31,11 @@ gate. To inspect with coverage after changing source or tests:
 
     pnpm run coverage
     pnpm exec fallow health --coverage .fallow/coverage-final.json
+
+## Publishing
+
+The monorepo publishes as one npm package: npm installs only the root manifest,
+so every runtime dependency imported by shipped package code must be declared in
+the root `dependencies`, even though the consuming sub-package also declares it.
+Host framework packages are peerDependencies; never remove a root dependency
+just because fallow reports it unused.

@@ -44,6 +44,16 @@
     "/static/js/app.1234.js"
   ],
   "ignoreDependencies": [
+    // The monorepo ships as ONE published package: npm installs only the root
+    // manifest, so every runtime dependency must be declared here even though
+    // the consuming sub-package declares it too. Node resolves the imports by
+    // walking up from packages/<pkg>/src to the install tree.
+    "@mozilla/readability",
+    "linkedom",
+    "playwright-core",
+    "smol-toml",
+    "smolmachines",
+    "turndown",
     // Playwright browser binary side-effect package, loaded at runtime, never imported
     "@playwright/browser-firefox"
   ],
