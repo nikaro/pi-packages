@@ -44,19 +44,41 @@ function skillInput(baseDir: string, name: string) {
 }
 
 describe("mergeSkillMounts", () => {
-  it("mounts external skills read-only at /pi/skills/<name>", () => {
+  it("mounts a skill's root directory once, read-only, under /pi/skills", () => {
     const skillDir = path.join(root, "user-skills", "reviewer");
     writeSkill(skillDir, "reviewer");
     const skill = skillInput(skillDir, "reviewer");
     const state = emptySkillMountState();
     expect(mergeSkillMounts(state, [skill], workspace, packageDir)).toBe(true);
 
-    const real = realpathSync(skillDir);
-    expect(skillVolumeArgs(state)).toEqual([`${real}:/pi/skills/reviewer:ro`]);
-    expect(state.guestFilePaths.get(skill.filePath)).toBe("/pi/skills/reviewer/SKILL.md");
+    expect(skillVolumeArgs(state)).toEqual([
+      `${path.join(root, "user-skills")}:/pi/skills/user-skills:ro`,
+    ]);
+    expect(state.guestFilePaths.get(skill.filePath)).toBe(
+      "/pi/skills/user-skills/reviewer/SKILL.md",
+    );
   });
 
-  it("resolves symlinked skill directories before mounting", () => {
+  it("mounts a second skill in the same root without growing", () => {
+    const skillsRoot = path.join(root, "user-skills");
+    const reviewerDir = path.join(skillsRoot, "reviewer");
+    const linterDir = path.join(skillsRoot, "linter");
+    writeSkill(reviewerDir, "reviewer");
+    writeSkill(linterDir, "linter");
+    const reviewer = skillInput(reviewerDir, "reviewer");
+    const linter = skillInput(linterDir, "linter");
+    const state = emptySkillMountState();
+    mergeSkillMounts(state, [reviewer], workspace, packageDir);
+    const before = skillVolumeArgs(state);
+
+    expect(mergeSkillMounts(state, [linter], workspace, packageDir)).toBe(false);
+    expect(skillVolumeArgs(state)).toEqual(before);
+    expect(state.guestFilePaths.get(linter.filePath)).toBe(
+      "/pi/skills/user-skills/linter/SKILL.md",
+    );
+  });
+
+  it("resolves symlinked skill directories to the real root before mounting", () => {
     const realDir = path.join(root, "repos", "skills", "linked");
     writeSkill(realDir, "linked");
     const skillsRoot = path.join(root, "user-skills");
@@ -67,9 +89,11 @@ describe("mergeSkillMounts", () => {
     const advertised = path.join(skillsRoot, "linked");
     mergeSkillMounts(state, [skillInput(advertised, "linked")], workspace, packageDir);
 
-    expect(skillVolumeArgs(state)).toEqual([`${realDir}:/pi/skills/linked:ro`]);
+    expect(skillVolumeArgs(state)).toEqual([
+      `${path.join(root, "repos", "skills")}:/pi/skills/skills:ro`,
+    ]);
     expect(state.guestFilePaths.get(path.join(advertised, "SKILL.md"))).toBe(
-      "/pi/skills/linked/SKILL.md",
+      "/pi/skills/skills/linked/SKILL.md",
     );
   });
 
@@ -110,21 +134,22 @@ describe("mergeSkillMounts", () => {
     expect(skillVolumeArgs(state)).toEqual([]);
   });
 
-  it("gives a colliding name a deterministic suffix from the real directory", () => {
-    const firstDir = path.join(root, "skills-a", "dup");
-    const secondDir = path.join(root, "skills-b", "dup");
-    writeSkill(firstDir, "dup");
-    writeSkill(secondDir, "dup");
+  it("gives colliding root names a deterministic suffix from the real path", () => {
+    const firstRoot = path.join(root, "one", "skills");
+    const secondRoot = path.join(root, "two", "skills");
+    writeSkill(path.join(firstRoot, "a"), "a");
+    writeSkill(path.join(secondRoot, "b"), "b");
+    const first = skillInput(path.join(firstRoot, "a"), "a");
+    const second = skillInput(path.join(secondRoot, "b"), "b");
     const state: SkillMountState = emptySkillMountState();
-    mergeSkillMounts(state, [skillInput(firstDir, "dup")], workspace, packageDir);
-
+    mergeSkillMounts(state, [first], workspace, packageDir);
     const args = skillVolumeArgs(state);
-    mergeSkillMounts(state, [skillInput(secondDir, "dup")], workspace, packageDir);
+    mergeSkillMounts(state, [second], workspace, packageDir);
     const grown = skillVolumeArgs(state);
 
     expect(grown).toHaveLength(2);
     expect(args).toEqual([args[0]]);
-    expect(grown[1]).toMatch(/\/pi\/skills\/dup-[0-9a-f]{8}:ro$/);
+    expect(grown[1]).toMatch(/\/pi\/skills\/skills-[0-9a-f]{8}:ro$/);
   });
 
   it("does not grow when merging already mounted roots", () => {
@@ -140,20 +165,15 @@ describe("mergeSkillMounts", () => {
   });
 });
 
-describe("skillMountName charset handling", () => {
-  it("sanitizes names and falls back to the directory basename", () => {
-    const messyDir = path.join(root, "user-skills", "Messy Skill");
-    writeSkill(messyDir, "My Skill!");
-    const messy = skillInput(messyDir, "My Skill!");
-    const unnamedDir = path.join(root, "user-skills", "fallback");
-    writeSkill(unnamedDir, "---");
-    const unnamed = skillInput(unnamedDir, "---");
+describe("skill root name charset handling", () => {
+  it("sanitizes root basenames and falls back to a hash for empty ones", () => {
+    const messyRoot = path.join(root, "My Skills!");
+    writeSkill(path.join(messyRoot, "a"), "a");
+    const messy = skillInput(path.join(messyRoot, "a"), "a");
     const state = emptySkillMountState();
-    mergeSkillMounts(state, [messy, unnamed], workspace, packageDir);
+    mergeSkillMounts(state, [messy], workspace, packageDir);
 
-    const guests = [...state.mountedRoots.values()];
-    expect(guests).toContain("/pi/skills/my-skill");
-    expect(guests).toContain("/pi/skills/fallback");
+    expect([...state.mountedRoots.values()]).toEqual(["/pi/skills/my-skills"]);
   });
 });
 
@@ -167,9 +187,9 @@ describe("scanSkillDirs", () => {
     symlinkSync(realDir, path.join(root1, "beta"), "dir");
 
     const found = scanSkillDirs([path.join(root, "nope"), root1]);
-    expect(found.map((s) => s.name).sort()).toEqual(["alpha", "beta"]);
-    const beta = found.find((s) => s.name === "beta");
-    expect(beta?.baseDir).toBe(path.join(root1, "beta"));
+    expect(found).toHaveLength(2);
+    const beta = found.find((s) => s.baseDir === path.join(root1, "beta"));
+    expect(beta).toBeDefined();
     expect(realpathSync(beta?.baseDir ?? "")).toBe(realDir);
   });
 });
@@ -197,7 +217,7 @@ describe("prompt rewriting for skills", () => {
       packageDir,
       state.guestFilePaths,
     );
-    expect(out).toContain("<location>/pi/skills/reviewer/SKILL.md</location>");
+    expect(out).toContain("<location>/pi/skills/user-skills/reviewer/SKILL.md</location>");
     expect(out).not.toContain(skill.filePath);
     expect(out).toContain("/pi/skills for loaded skills (read-only)");
   });

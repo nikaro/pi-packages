@@ -20,10 +20,11 @@
  * temp directory (os.tmpdir()) is mounted read-only at the same path, so pi's
  * full-output files for truncated tool output are readable inside the
  * container.
- * Loaded skills are made available the same way: their host directories are
- * mounted read-only under /pi/skills/<name> (symlinked skill directories are
- * resolved on the host before mounting, so advertised paths keep working) and
- * the prompt's skill locations are rewritten to those guest paths. The prompt
+ * Loaded skills are made available the same way: each skill's root directory
+ * is mounted read-only under /pi/skills/<root-name> — one share per root, not
+ * per skill, since the VMM caps virtiofs shares — with symlinked skill
+ * directories resolved on the host before mounting, and the prompt's skill
+ * locations are rewritten to those guest paths. The prompt
  * also states the path scope: built-in tools run in the container, MCP tools
  * and other extensions' tools run on the host, and project paths are
  * identical in both places since the working directory is mounted at the same

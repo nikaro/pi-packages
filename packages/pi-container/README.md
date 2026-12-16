@@ -9,11 +9,12 @@ works in every tool. Every model-facing filesystem tool — `bash`, `!` commands
 `read`, `write`, `edit`, `ls`, `find`, and `grep` — executes inside the machine.
 The pi package itself is mounted read-only at `/pi/package` and the system
 prompt's documentation paths are rewritten to it. Loaded skills get the same
-treatment: their directories are mounted read-only under
-`/pi/skills/<skill-name>` and the prompt's skill locations are rewritten to
-those paths, so a skill stays loadable even when its directory on the host is
-reached through a symlink (resolved before mounting). Skills that already live
-inside the workspace or the pi package reuse those mounts instead. The host temp
+treatment: each skill's root directory is mounted read-only under
+`/pi/skills/<root-name>` — one share per root, not per skill, because the VMM
+caps virtiofs shares — and the prompt's skill locations are rewritten to those
+paths, so a skill stays loadable even when its directory on the host is reached
+through a symlink (resolved before mounting). Skills that already live inside
+the workspace or the pi package reuse those mounts instead. The host temp
 directory (`os.tmpdir()`) is mounted read-only at the same path, so pi's
 full-output files for truncated tool output — written by the pi process on the
 host — remain readable inside the machine. The prompt also states the path

@@ -5,16 +5,16 @@ import { loadSkillsFromDir } from "@earendil-works/pi-coding-agent";
 import type { Skill } from "@earendil-works/pi-coding-agent";
 import { GUEST_PACKAGE, GUEST_SKILLS, isInsideHostPath, safeRealpath, toPosix } from "./paths.ts";
 
-/** Everything needed to mount one loaded skill. */
-export type SkillMountInput = Pick<Skill, "name" | "filePath" | "baseDir">;
+/** Everything needed to place one skill in the guest. */
+export type SkillMountInput = Pick<Skill, "filePath" | "baseDir">;
 
 /**
- * Guest-side skill mount state for one container: which host directories
+ * Guest-side skill mount state for one container: which host root directories
  * (resolved through symlinks) are mounted where under /pi/skills, and the
  * advertised SKILL.md path -> guest path rewrites for the system prompt.
  */
 export interface SkillMountState {
-  /** Mounted host directory (realpath) -> guest dir under /pi/skills. */
+  /** Mounted host root (realpath) -> guest dir under /pi/skills. */
   mountedRoots: Map<string, string>;
   /** Advertised host SKILL.md path -> guest SKILL.md path. */
   guestFilePaths: Map<string, string>;
@@ -25,29 +25,30 @@ export function emptySkillMountState(): SkillMountState {
 }
 
 /**
- * Guest mount name for a skill: the frontmatter name, lowercased to the Agent
- * Skills charset, falling back to the directory name. A collision with a
- * different directory gets a deterministic suffix from the real path.
+ * Guest mount name for one skill root: the directory basename, lowercased to
+ * the Agent Skills charset, falling back to a hash. A collision with a
+ * different root gets a deterministic suffix from the real path.
  */
-function skillMountName(name: string, rootDir: string, usedNames: Set<string>): string {
+function skillRootMountName(rootDir: string, usedNames: Set<string>): string {
   const sanitize = (value: string): string =>
     value
       .toLowerCase()
       .replace(/[^a-z0-9-]+/g, "-")
       .replace(/^-+|-+$/g, "");
-  const base = sanitize(name) || sanitize(path.basename(rootDir)) || "skill";
-  if (!usedNames.has(base)) return base;
+  const base = sanitize(path.basename(rootDir));
+  if (base && !usedNames.has(base)) return base;
   const hash = createHash("sha256").update(rootDir).digest("hex").slice(0, 8);
-  return `${base}-${hash}`;
+  return `${base || "skills"}-${hash}`;
 }
 
 /**
  * Grow the mount state from pi's loaded skills. A skill that resolves (after
  * chasing symlinks on the host) inside the workspace or the pi package is
  * already covered by those mounts — only a guest-path rewrite is recorded.
- * Anything else mounts its real directory read-only at /pi/skills/<name>,
- * deduplicated by real path. Returns whether new roots were added and the
- * container must be recreated to carry them.
+ * Anything else mounts its skill root directory — the skill's parent — once,
+ * read-only, at /pi/skills/<root-name>: the VMM caps virtiofs shares, so a
+ * mount per skill breaks the boot at real skill counts. Returns whether new
+ * roots were added and the container must be recreated to carry them.
  */
 export function mergeSkillMounts(
   state: SkillMountState,
@@ -83,20 +84,25 @@ export function mergeSkillMounts(
       );
       continue;
     }
-    let guestDir = state.mountedRoots.get(real);
-    if (!guestDir) {
-      const name = skillMountName(skill.name, real, usedNames);
-      guestDir = path.posix.join(GUEST_SKILLS, name);
-      state.mountedRoots.set(real, guestDir);
+    let root = path.dirname(real);
+    if (path.dirname(root) === root) root = real;
+    let guestRoot = state.mountedRoots.get(root);
+    if (!guestRoot) {
+      const name = skillRootMountName(root, usedNames);
+      guestRoot = path.posix.join(GUEST_SKILLS, name);
+      state.mountedRoots.set(root, guestRoot);
       usedNames.add(name);
       grew = true;
     }
-    state.guestFilePaths.set(skill.filePath, path.posix.join(guestDir, "SKILL.md"));
+    state.guestFilePaths.set(
+      skill.filePath,
+      path.posix.join(guestRoot, path.basename(real), "SKILL.md"),
+    );
   }
   return grew;
 }
 
-/** Runtime `-v` args for the mounted skill dirs: real host dir, read-only. */
+/** Runtime `-v` args for the mounted skill roots: real host dir, read-only. */
 export function skillVolumeArgs(state: SkillMountState): string[] {
   return [...state.mountedRoots].map(([realDir, guestDir]) => `${realDir}:${guestDir}:ro`);
 }
@@ -111,13 +117,7 @@ export function scanSkillDirs(dirs: ReadonlyArray<string>): SkillMountInput[] {
   for (const dir of dirs) {
     if (!existsSync(dir)) continue;
     const { skills } = loadSkillsFromDir({ dir, source: "pi-container" });
-    found.push(
-      ...skills.map(({ name, filePath, baseDir }) => ({
-        name,
-        filePath,
-        baseDir,
-      })),
-    );
+    found.push(...skills.map(({ filePath, baseDir }) => ({ filePath, baseDir })));
   }
   return found;
 }
