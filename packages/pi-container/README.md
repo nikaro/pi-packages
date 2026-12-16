@@ -60,13 +60,13 @@ every key it sets, and is only read when the project is trusted:
 }
 ```
 
-| Key           | Env var                     | Default                                     |
-| ------------- | --------------------------- | ------------------------------------------- |
-| `smolfile`    | `PI_CONTAINER_SMOLFILE`     | the package's [Smolfile](Smolfile)          |
+| Key           | Env var                     | Default                                    |
+| ------------- | --------------------------- | ------------------------------------------ |
+| `smolfile`    | `PI_CONTAINER_SMOLFILE`     | the package's [Smolfile](Smolfile)         |
 | `image`       | `PI_CONTAINER_IMAGE`        | `git.karolak.fr/nicolas/pi-packages:3.0.1` |
-| `mounts`      | `PI_CONTAINER_MOUNTS`       | —                                           |
-| `env`         | `PI_CONTAINER_ENV`          | —                                           |
-| `nodeModules` | `PI_CONTAINER_NODE_MODULES` | auto (JS projects)                          |
+| `mounts`      | `PI_CONTAINER_MOUNTS`       | —                                          |
+| `env`         | `PI_CONTAINER_ENV`          | —                                          |
+| `nodeModules` | `PI_CONTAINER_NODE_MODULES` | auto (JS projects)                         |
 
 Env vars win over both files. `image` overrides the default Smolfile's image and
 is ignored when an explicit `smolfile` is configured.

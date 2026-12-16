@@ -17,6 +17,12 @@ importers:
       playwright-core:
         specifier: ^1.65.1
         version: 1.65.2
+      smol-toml:
+        specifier: ^1.9.1
+        version: 1.9.1
+      smolmachines:
+        specifier: ^1.41.3
+        version: 1.41.3
       turndown:
         specifier: ^7.2.5
         version: 7.2.5
@@ -2763,7 +2769,8 @@ snapshots:
 
   isexe@2.0.0: {}
 
-  jiti@2.7.0: {}
+  jiti@2.7.0:
+    optional: true
 
   json-bigint@1.0.0:
     dependencies:
@@ -3165,4 +3172,5 @@ snapshots:
 
   ws@8.22.1: {}
 
-  yaml@2.9.0: {}
+  yaml@2.9.0:
+    optional: true
