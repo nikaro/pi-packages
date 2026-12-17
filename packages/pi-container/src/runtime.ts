@@ -138,7 +138,7 @@ export class ContainerSandbox {
     this.spec = spec;
     this.image = spec.image;
     this.localCwd = spec.localCwd;
-    this.name = `pi-container-${randomUUID().slice(0, 8)}`;
+    this.name = `pi-${randomUUID().slice(0, 8)}`;
     this.createFn =
       createFn ??
       (async () => {

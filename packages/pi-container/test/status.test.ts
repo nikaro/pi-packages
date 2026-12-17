@@ -3,9 +3,7 @@ import { containerStatusText, isStaleMachineError } from "../src/runtime.ts";
 
 describe("containerStatusText", () => {
   it("shows a green closed lock with the machine name", () => {
-    expect(containerStatusText("pi-container-abcdef12")).toBe(
-      "\x1b[32m\uf023 pi-container-abcdef12\x1b[39m",
-    );
+    expect(containerStatusText("pi-abcdef12")).toBe("\x1b[32m\uf023 pi-abcdef12\x1b[39m");
   });
 });
 

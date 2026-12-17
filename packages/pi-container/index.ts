@@ -182,10 +182,6 @@ export default function (pi: ExtensionAPI) {
       );
       const active = await ensureSandbox();
       ctx.ui.setStatus(STATUS_KEY, containerStatusText(active.name));
-      ctx.ui.notify(
-        `Sandbox ready (smolvm microVM). ${localCwd} is mounted at the same path.`,
-        "info",
-      );
       pi.events.emit(CONTAINER_SANDBOX_EVENT, {
         active: true,
         name: active.name,
