@@ -2,11 +2,8 @@ packages:
   - 'packages/*'
 
 supportedArchitectures:
-  os:
-    - linux
-    - darwin
-  cpu:
-    - arm64
+  os: [linux, darwin]
+  cpu: [arm64, amd64]
 
 # Suppress ERR_PNPM_IGNORED_BUILDS for optional native deps we don't need
 allowBuilds:
