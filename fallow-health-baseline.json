@@ -86,19 +86,6 @@
         "count": 1
       }
     },
-    "packages/pi-mcp-trees/index.ts": {
-      "complexity_critical": {
-        "count": 1
-      },
-      "crap_critical": {
-        "count": 1
-      }
-    },
-    "packages/pi-mcp-trees/trees.ts": {
-      "complexity_critical": {
-        "count": 1
-      }
-    },
     "packages/pi-memory/src/agents/promoter.ts": {
       "complexity_moderate": {
         "count": 2
@@ -324,19 +311,6 @@
         "count": 1
       }
     },
-    "packages/pi-mcp-trees/index.ts\u0000pi.on(\"session_start\")": {
-      "complexity_critical": {
-        "count": 1
-      },
-      "crap_critical": {
-        "count": 1
-      }
-    },
-    "packages/pi-mcp-trees/trees.ts\u0000selectTreeServers": {
-      "complexity_critical": {
-        "count": 1
-      }
-    },
     "packages/pi-memory/src/agents/promoter.ts\u0000execute": {
       "complexity_moderate": {
         "count": 1
@@ -503,7 +477,6 @@
     "packages/pi-lsp/files.ts:high impact",
     "packages/pi-memory/src/serialize.ts:high impact",
     "packages/pi-permission-gate/index.ts:complexity",
-    "packages/pi-mcp-trees/trees.ts:complexity",
     "packages/pi-permission-gate/parser.ts:complexity"
   ],
   "file_lines_categories": true

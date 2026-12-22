@@ -13,7 +13,6 @@ Personal [Pi](https://pi.dev) packages monorepo.
 | [`pi-permission-auto-review`](packages/pi-permission-auto-review) | Lets a model answer permission questions            |
 | [`pi-caffeinate`](packages/pi-caffeinate)                         | Keeps the computer awake while the agent is running |
 | [`pi-auto-name`](packages/pi-auto-name)                           | Names the session after the first submitted prompt  |
-| [`pi-mcp-trees`](packages/pi-mcp-trees)                           | Registers MCP servers per directory tree            |
 | [`pi-footer`](packages/pi-footer)                                 | Session info, token ledger and context bar          |
 | [`pi-memory`](packages/pi-memory)                                 | Project memory with AGENTS.md promotion             |
 | [`pi-web-tools`](packages/pi-web-tools)                           | Web search and fetch with a Firefox fallback        |

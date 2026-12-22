@@ -129,19 +129,6 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
-  packages/pi-mcp-trees:
-    dependencies:
-      '@earendil-works/pi-coding-agent':
-        specifier: ^1.5.0
-        version: 1.5.0(@aws-sdk/credential-provider-node@3.972.92)(@smithy/signature-v4@5.7.5)(ws@8.22.1)
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.6
-        version: 26.6.12
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-
   packages/pi-memory:
     dependencies:
       '@earendil-works/pi-agent-core':
