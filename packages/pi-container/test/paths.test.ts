@@ -25,8 +25,11 @@ describe("toGuestPath", () => {
 
   it("maps relative paths under the working directory and keeps absolute paths as-is", () => {
     expect(toGuestPath(CWD, "src/index.ts")).toBe(`${CWD}/src/index.ts`);
-    expect(toGuestPath(CWD, "@src/index.ts")).toBe(`${CWD}/src/index.ts`);
     expect(toGuestPath(CWD, `${CWD}/src/index.ts`)).toBe(`${CWD}/src/index.ts`);
+  });
+
+  it("keeps a leading @ as part of the path, like pi's file tools", () => {
+    expect(toGuestPath(CWD, "@src/index.ts")).toBe(`${CWD}/@src/index.ts`);
   });
 
   it("maps paths outside the workspace to the isolated guest root", () => {
@@ -36,15 +39,15 @@ describe("toGuestPath", () => {
 });
 
 describe("toolPathToGuest", () => {
-  it("normalizes host spellings of workspace files to POSIX, with or without the @ prefix", () => {
+  it("normalizes host spellings of workspace files to POSIX", () => {
     expect(toolPathToGuest(CWD, `${CWD}/src/index.ts`)).toBe(`${CWD}/src/index.ts`);
-    expect(toolPathToGuest(CWD, `@${CWD}/src/index.ts`)).toBe(`${CWD}/src/index.ts`);
     expect(toolPathToGuest(CWD, CWD)).toBe(CWD);
   });
 
-  it("leaves spellings that already resolve inside the container untouched", () => {
+  it("leaves paths pi passes as written untouched", () => {
     expect(toolPathToGuest(CWD, "src/index.ts")).toBe("src/index.ts");
     expect(toolPathToGuest(CWD, "@src/index.ts")).toBe("@src/index.ts");
+    expect(toolPathToGuest(CWD, `@${CWD}/src/index.ts`)).toBe(`@${CWD}/src/index.ts`);
     expect(toolPathToGuest(CWD, "/etc/passwd")).toBe("/etc/passwd");
     expect(toolPathToGuest(CWD, "/pi/package/README.md")).toBe("/pi/package/README.md");
   });

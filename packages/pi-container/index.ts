@@ -97,8 +97,8 @@ function packageVolume(): string | undefined {
 export default function (pi: ExtensionAPI) {
   const localCwd = process.cwd();
   // Normalize tool path arguments at the boundary where model-supplied
-  // arguments reach the container-backed tools: strip @ prefixes and convert
-  // absolute workspace paths to POSIX spelling; everything else passes through.
+  // arguments reach the container-backed tools: convert absolute workspace
+  // paths to POSIX spelling; everything else passes through as written.
   const toGuestParams = <T extends { path?: string }>(params: T): T =>
     params.path === undefined
       ? params

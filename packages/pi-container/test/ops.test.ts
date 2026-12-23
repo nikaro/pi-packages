@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { createContainerBashOps, createContainerFindOps, runContainerGrep } from "../src/ops.ts";
+import {
+  createContainerBashOps,
+  createContainerEditOps,
+  createContainerFindOps,
+  createContainerReadOps,
+  runContainerGrep,
+} from "../src/ops.ts";
 import type { ContainerSandbox } from "../src/runtime.ts";
 
 const PROJECT = "/home/user/project";
@@ -14,6 +20,7 @@ type ExecCall = { argv: string[]; opts?: Record<string, unknown> };
 function fakeSandbox(commands: {
   fd?: (argv: string[]) => ExecResult;
   rg?: (argv: string[]) => ExecResult;
+  sh?: (argv: string[]) => ExecResult;
   test?: (argv: string[]) => ExecResult;
 }): { sandbox: ContainerSandbox; calls: ExecCall[] } {
   const calls: ExecCall[] = [];
@@ -23,7 +30,7 @@ function fakeSandbox(commands: {
       calls.push({ argv, opts });
       const command = argv[0];
       return (
-        commands[command as "fd" | "rg" | "test"]?.(argv) ?? {
+        commands[command as "fd" | "rg" | "sh" | "test"]?.(argv) ?? {
           exitCode: 1,
           stdout: "",
           stderr: "",
@@ -42,6 +49,42 @@ function rgEvent(type: "match" | "context", file: string, line: number, text: st
     data: { path: { text: file }, line_number: line, lines: { text } },
   });
 }
+
+describe("container read/edit access ops", () => {
+  const sh = (stdout: string): ExecResult => ({ exitCode: 0, stdout, stderr: "" });
+
+  it("rejects a path that names nothing with code ENOENT so pi retries spellings", async () => {
+    const { sandbox } = fakeSandbox({ sh: () => sh("ENOENT") });
+    await expect(
+      createContainerReadOps(sandbox).access(`${PROJECT}/missing.ts`),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(
+      createContainerEditOps(sandbox).access(`${PROJECT}/missing.ts`),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("rejects an inaccessible path with EACCES, which ends the spelling retry", async () => {
+    const { sandbox } = fakeSandbox({ sh: () => sh("EACCES") });
+    await expect(createContainerReadOps(sandbox).access(`${PROJECT}/secret`)).rejects.toMatchObject(
+      {
+        code: "EACCES",
+        message: expect.stringContaining("not readable"),
+      },
+    );
+    await expect(
+      createContainerEditOps(sandbox).access(`${PROJECT}/readonly`),
+    ).rejects.toMatchObject({
+      code: "EACCES",
+      message: expect.stringContaining("not writable"),
+    });
+  });
+
+  it("resolves when the path is accessible", async () => {
+    const { sandbox } = fakeSandbox({ sh: () => sh("") });
+    await expect(createContainerReadOps(sandbox).access(`${PROJECT}/src`)).resolves.toBeUndefined();
+    await expect(createContainerEditOps(sandbox).access(`${PROJECT}/src`)).resolves.toBeUndefined();
+  });
+});
 
 describe("container find op", () => {
   const fdOutput = [

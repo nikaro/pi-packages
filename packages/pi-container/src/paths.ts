@@ -3,9 +3,6 @@ import { realpathSync } from "node:fs";
 
 export const GUEST_PACKAGE = "/pi/package";
 export const GUEST_SKILLS = "/pi/skills";
-function stripAtPrefix(value: string): string {
-  return value.startsWith("@") ? value.slice(1) : value;
-}
 
 export function toPosix(value: string): string {
   return value.split(path.sep).join(path.posix.sep);
@@ -21,26 +18,25 @@ export function hostPathToGuest(_localCwd: string, hostPath: string): string {
 }
 
 export function toGuestPath(localCwd: string, inputPath: string): string {
-  const trimmed = stripAtPrefix(inputPath.trim());
-  if (!trimmed) return toPosix(localCwd);
-  if (path.isAbsolute(trimmed)) {
-    return toPosix(trimmed);
+  if (!inputPath) return toPosix(localCwd);
+  if (path.isAbsolute(inputPath)) {
+    return toPosix(inputPath);
   }
-  return path.posix.resolve(toPosix(localCwd), toPosix(trimmed));
+  return path.posix.resolve(toPosix(localCwd), toPosix(inputPath));
 }
 
 /**
  * Normalizes a tool path argument for the container.
  *
  * The working directory is bind-mounted at the same absolute path inside the
- * container, so host paths and guest paths are identical. This only needs to
- * strip the leading `@` completion prefix and convert absolute workspace paths
- * to POSIX spelling; everything else passes through unchanged.
+ * container, so host paths and guest paths are identical. pi passes tool
+ * paths as written — a leading `@` or Unicode spaces are part of the path —
+ * so only absolute workspace paths need converting to POSIX spelling;
+ * everything else passes through unchanged.
  */
 export function toolPathToGuest(localCwd: string, inputPath: string): string {
-  const trimmed = stripAtPrefix(inputPath.trim());
-  if (path.isAbsolute(trimmed) && isInsideHostPath(localCwd, trimmed)) {
-    return toPosix(trimmed);
+  if (path.isAbsolute(inputPath) && isInsideHostPath(localCwd, inputPath)) {
+    return toPosix(inputPath);
   }
   return inputPath;
 }

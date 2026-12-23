@@ -26,13 +26,39 @@ function requireSuccess(result: CommandResult, fallback: string): void {
   }
 }
 
+/** Probes printing the errno kind of a failed access, empty when granted. */
+const READ_ACCESS_SCRIPT =
+  'if [ ! -e "$1" ]; then printf ENOENT; elif [ ! -r "$1" ]; then printf EACCES; fi';
+const EDIT_ACCESS_SCRIPT =
+  'if [ ! -e "$1" ]; then printf ENOENT; elif [ ! -r "$1" ] || [ ! -w "$1" ]; then printf EACCES; fi';
+
+/**
+ * Rejects like the host fs would: ENOENT when the path names nothing — pi's
+ * read/edit retry common misspellings (Unicode spaces, decomposed accents, a
+ * curly apostrophe) only when a custom `access` rejects with that code — and
+ * EACCES when the entry is there but not accessible, which ends the retry.
+ */
+async function probeAccess(
+  sandbox: ContainerSandbox,
+  absolutePath: string,
+  script: string,
+  mode: string,
+): Promise<void> {
+  const result = await sandbox.execWithRestart(["sh", "-c", script, "sh", absolutePath]);
+  requireSuccess(result, `unable to check ${absolutePath}`);
+  const kind = result.stdout.trim();
+  if (!kind) return;
+  const message =
+    kind === "ENOENT"
+      ? `no such file or directory: ${absolutePath}`
+      : `not ${mode}: ${absolutePath}`;
+  throw Object.assign(new Error(message), { code: kind });
+}
+
 export function createContainerReadOps(sandbox: ContainerSandbox): ReadOperations {
   return {
     readFile: (absolutePath) => sandbox.readFile(absolutePath),
-    access: async (absolutePath) => {
-      const result = await sandbox.execWithRestart(["test", "-r", absolutePath]);
-      requireSuccess(result, `not readable: ${absolutePath}`);
-    },
+    access: (absolutePath) => probeAccess(sandbox, absolutePath, READ_ACCESS_SCRIPT, "readable"),
     detectImageMimeType: async (absolutePath) => {
       const ext = path.posix.extname(absolutePath).toLowerCase();
       return (
@@ -64,16 +90,7 @@ export function createContainerEditOps(sandbox: ContainerSandbox): EditOperation
   return {
     readFile: read.readFile,
     writeFile: write.writeFile,
-    access: async (absolutePath) => {
-      const result = await sandbox.execWithRestart([
-        "sh",
-        "-c",
-        'test -r "$1" && test -w "$1"',
-        "sh",
-        absolutePath,
-      ]);
-      requireSuccess(result, `not writable: ${absolutePath}`);
-    },
+    access: (absolutePath) => probeAccess(sandbox, absolutePath, EDIT_ACCESS_SCRIPT, "writable"),
   };
 }
 
