@@ -47,7 +47,7 @@ import {
   getAgentDir,
   getPackageDir,
 } from "@earendil-works/pi-coding-agent";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { loadContainerConfig, warn, type ContainerFileConfig } from "./src/config.ts";
 import {
   resolveForwardedEnv,
@@ -92,6 +92,21 @@ function packageVolume(): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Fail closed: every model-facing filesystem tool runs inside the container,
+ * so a session whose container cannot boot must not run at all. Reports the
+ * reason and requests shutdown (session_shutdown handlers still run); the
+ * rethrow keeps the mode's extension-error channel working for hosts that
+ * bind neither a shutdown handler nor a UI (print mode), where notify and
+ * shutdown would otherwise be silent no-ops.
+ */
+function failClosed(ctx: ExtensionContext, error: unknown): never {
+  const message = error instanceof Error ? error.message : String(error);
+  ctx.ui.notify(`The container did not start; refusing to run unsandboxed.\n${message}`, "error");
+  ctx.shutdown();
+  throw error;
 }
 
 export default function (pi: ExtensionAPI) {
@@ -189,8 +204,7 @@ export default function (pi: ExtensionAPI) {
         mounts: activeMounts.map(parseContainerMount),
       } satisfies ContainerSandboxEvent);
     } catch (error) {
-      ctx.ui.setStatus(STATUS_KEY, undefined);
-      throw error;
+      failClosed(ctx, error);
     }
   });
 
@@ -298,7 +312,7 @@ export default function (pi: ExtensionAPI) {
     return { operations: createContainerBashOps(active, localCwd, forwardedEnv) };
   });
 
-  pi.on("before_agent_start", async (event) => {
+  pi.on("before_agent_start", async (event, ctx) => {
     // pi's own skill list is authoritative here: it also covers skills loaded
     // from settings entries and packages, which the startup scan cannot see.
     // Recreating a freshly started container to add a mount is cheap.
@@ -314,10 +328,21 @@ export default function (pi: ExtensionAPI) {
       sandbox = undefined;
       await stale.stop();
     }
-    const active = await ensureSandbox();
+    let active: ContainerSandbox;
+    try {
+      active = await ensureSandbox();
+    } catch (error) {
+      // A fresh machine resolves its image at the registry on first boot, so
+      // a failed re-boot means the session would run without its container.
+      // Shutdown defers to idle in interactive hosts, so this turn still
+      // completes with every tool failing closed.
+      failClosed(ctx, error);
+    }
     // A fresh boot hands out a new container name; re-announce it so event
-    // consumers exec into the live sandbox instead of a deleted container.
+    // consumers exec into the live sandbox instead of a deleted container,
+    // and refresh the footer status, which still names the deleted machine.
     if (active !== existing) {
+      ctx.ui.setStatus(STATUS_KEY, containerStatusText(active.name));
       pi.events.emit(CONTAINER_SANDBOX_EVENT, {
         active: true,
         name: active.name,
