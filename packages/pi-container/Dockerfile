@@ -6,11 +6,11 @@ ENV UV_TOOL_BIN_DIR=/usr/local/bin
 # renovate: datasource=go depName=github.com/nametake/golangci-lint-langserver
 ARG GOLANGCI_LINT_LANGSERVER_VERSION=v0.0.12
 # renovate: datasource=pypi depName=prek
-ARG PREK_VERSION=0.6.1
+ARG PREK_VERSION=0.6.2
 # renovate: datasource=pypi depName=rumdl
-ARG RUMDL_VERSION=0.4.2
+ARG RUMDL_VERSION=0.4.4
 # renovate: datasource=pypi depName=ty
-ARG TY_VERSION=1.4.0
+ARG TY_VERSION=1.5.0
 # renovate: datasource=npm depName=yaml-language-server
 ARG YAML_LANGUAGE_SERVER_VERSION=2.0.0
 
