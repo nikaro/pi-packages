@@ -10,7 +10,7 @@
     },
     "image": {
       "type": "string",
-      "description": "Overrides the built-in default Smolfile's image (git.karolak.fr/nicolas/pi-packages:4.0.2); ignored when an explicit smolfile is configured"
+      "description": "Overrides the built-in default Smolfile's image (git.karolak.fr/nicolas/pi-packages:4.1.0); ignored when an explicit smolfile is configured"
     },
     "mounts": {
       "type": "array",
