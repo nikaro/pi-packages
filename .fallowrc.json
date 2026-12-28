@@ -22,7 +22,7 @@
     // Static test data (HTML challenge pages, fake servers), not project code
     "**/test/fixtures/**"
   ],
-  "duplicates": {
+  "duplication": {
     // Hide pair-only clones; focus on widespread copy-paste
     // worth refactoring. Lower to 2 to report every duplicate pair.
     "minOccurrences": 3
@@ -35,7 +35,7 @@
     // ]
   },
   "rules": {
-    "unused-dependencies": "warn"
+    "unused-dependency": "warn"
   },
   "ignoreUnresolvedImports": [
     // Script tags inside static HTML test fixtures of bot-challenge pages

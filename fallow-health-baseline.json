@@ -1,483 +1,287 @@
 {
-  "kind": "health",
-  "finding_counts": {
-    "packages/pi-caffeinate/index.ts": {
-      "crap_moderate": {
-        "count": 1
+  "version": 4,
+  "health": {
+    "settings": {
+      "mode": "identity",
+      "production": false,
+      "type_aware": false,
+      "thresholds": {
+        "max_cyclomatic": 20,
+        "max_cognitive": 15,
+        "max_crap": 30.0,
+        "max_file_lines": 0,
+        "max_unit_size": 60,
+        "cyclomatic_policy": "standard",
+        "threshold_overrides": [],
+        "ignore": [],
+        "crap_coverage": "estimate",
+        "inline_threshold_overrides": true
       }
     },
-    "packages/pi-container/index.ts": {
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-container/src/config.ts": {
-      "complexity_high": {
-        "count": 1
+    "identity_finding_counts": {
+      "packages/pi-caffeinate/index.ts\u0000start": {
+        "crap_moderate": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-container/src/ops.ts": {
-      "complexity_critical": {
-        "count": 1
+      "packages/pi-container/index.ts\u0000ensureSandbox": {
+        "crap_moderate": {
+          "count": 1
+        }
       },
-      "complexity_high": {
-        "count": 1
+      "packages/pi-container/src/config.ts\u0000loadFileConfig": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
       },
-      "crap_critical": {
-        "count": 1
+      "packages/pi-container/src/ops.ts\u0000exec": {
+        "crap_moderate": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
+      "packages/pi-container/src/ops.ts\u0000glob": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
       },
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-container/src/paths.ts": {
-      "complexity_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-container/src/runtime.ts": {
-      "complexity_high": {
-        "count": 1
+      "packages/pi-container/src/ops.ts\u0000runContainerGrep": {
+        "complexity_critical": {
+          "count": 1
+        },
+        "crap_critical": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-footer/git.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-footer/index.ts": {
-      "complexity_critical": {
-        "count": 1
+      "packages/pi-container/src/paths.ts\u0000globToRegExp": {
+        "complexity_high": {
+          "count": 1
+        }
       },
-      "crap_critical": {
-        "count": 1
-      }
-    },
-    "packages/pi-footer/stats.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-lsp/client.ts": {
-      "complexity_high": {
-        "count": 1
+      "packages/pi-container/src/runtime.ts\u0000exec": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
+      "packages/pi-footer/git.ts\u0000parseGitOutput": {
+        "complexity_moderate": {
+          "count": 1
+        }
       },
-      "crap_moderate": {
-        "count": 2
-      }
-    },
-    "packages/pi-lsp/files.ts": {
-      "complexity_high": {
-        "count": 1
+      "packages/pi-footer/index.ts\u0000render": {
+        "complexity_critical": {
+          "count": 1
+        },
+        "crap_critical": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-memory/src/agents/promoter.ts": {
-      "complexity_moderate": {
-        "count": 2
+      "packages/pi-footer/stats.ts\u0000getTokenUsageStats": {
+        "complexity_moderate": {
+          "count": 1
+        }
       },
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-memory/src/agents/reflector.ts": {
-      "complexity_high": {
-        "count": 1
+      "packages/pi-lsp/client.ts\u0000#handleMessage": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-memory/src/commands/promote.ts": {
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-memory/src/hooks/observe.ts": {
-      "complexity_critical": {
-        "count": 1
+      "packages/pi-lsp/client.ts\u0000<arrow>": {
+        "crap_moderate": {
+          "count": 1
+        }
       },
-      "complexity_high": {
-        "count": 1
+      "packages/pi-lsp/client.ts\u0000diagnostics": {
+        "crap_moderate": {
+          "count": 1
+        }
       },
-      "crap_critical": {
-        "count": 1
+      "packages/pi-lsp/files.ts\u0000collectPath": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-memory/src/serialize.ts": {
-      "complexity_high": {
-        "count": 1
+      "packages/pi-memory/src/agents/promoter.ts\u0000execute": {
+        "complexity_moderate": {
+          "count": 1
+        },
+        "crap_moderate": {
+          "count": 1
+        }
       },
-      "complexity_moderate": {
-        "count": 1
+      "packages/pi-memory/src/agents/promoter.ts\u0000runRuleRewriter": {
+        "complexity_moderate": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-memory/src/store.ts": {
-      "complexity_high": {
-        "count": 1
+      "packages/pi-memory/src/agents/reflector.ts\u0000execute": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-memory/src/tokens.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-permission-auto-review/config.ts": {
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-permission-auto-review/index.ts": {
-      "complexity_high": {
-        "count": 1
+      "packages/pi-memory/src/commands/promote.ts\u0000handler": {
+        "crap_high": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-permission-auto-review/review.ts": {
-      "complexity_critical": {
-        "count": 1
+      "packages/pi-memory/src/hooks/observe.ts\u0000runObserverStage": {
+        "complexity_critical": {
+          "count": 1
+        },
+        "crap_critical": {
+          "count": 1
+        }
       },
-      "complexity_moderate": {
-        "count": 2
+      "packages/pi-memory/src/hooks/observe.ts\u0000runReflectorStage": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
       },
-      "crap_critical": {
-        "count": 1
-      }
-    },
-    "packages/pi-permission-gate/index.ts": {
-      "complexity_critical": {
-        "count": 1
+      "packages/pi-memory/src/serialize.ts\u0000serializeSourceAddressedBranchEntries": {
+        "complexity_moderate": {
+          "count": 1
+        }
       },
-      "crap_critical": {
-        "count": 1
+      "packages/pi-memory/src/serialize.ts\u0000textAndPlaceholders": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
       },
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-permission-gate/parser.ts": {
-      "complexity_critical": {
-        "count": 2
+      "packages/pi-memory/src/store.ts\u0000parseStoreEntry": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
       },
-      "complexity_high": {
-        "count": 1
+      "packages/pi-memory/src/tokens.ts\u0000estimateEntryTokens": {
+        "complexity_moderate": {
+          "count": 1
+        }
       },
-      "complexity_moderate": {
-        "count": 1
+      "packages/pi-permission-auto-review/config.ts\u0000loadFileConfig": {
+        "crap_moderate": {
+          "count": 1
+        }
       },
-      "crap_critical": {
-        "count": 2
+      "packages/pi-permission-auto-review/index.ts\u0000reviewCandidates": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
+      "packages/pi-permission-auto-review/review.ts\u0000doAuthorize": {
+        "complexity_moderate": {
+          "count": 1
+        }
       },
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-web-tools/browser.ts": {
-      "complexity_high": {
-        "count": 1
+      "packages/pi-permission-auto-review/review.ts\u0000parseVerdictResult": {
+        "complexity_critical": {
+          "count": 1
+        },
+        "crap_critical": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-web-tools/fetch.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    }
-  },
-  "identity_finding_counts": {
-    "packages/pi-caffeinate/index.ts\u0000start": {
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-container/index.ts\u0000ensureSandbox": {
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-container/src/config.ts\u0000loadFileConfig": {
-      "complexity_high": {
-        "count": 1
+      "packages/pi-permission-auto-review/review.ts\u0000reviewWithModel": {
+        "complexity_moderate": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-container/src/ops.ts\u0000exec": {
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-container/src/ops.ts\u0000glob": {
-      "complexity_high": {
-        "count": 1
+      "packages/pi-permission-gate/index.ts\u0000askUser": {
+        "crap_moderate": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-container/src/ops.ts\u0000runContainerGrep": {
-      "complexity_critical": {
-        "count": 1
+      "packages/pi-permission-gate/index.ts\u0000pi.on(\"tool_call\")": {
+        "complexity_critical": {
+          "count": 1
+        },
+        "crap_critical": {
+          "count": 1
+        }
       },
-      "crap_critical": {
-        "count": 1
-      }
-    },
-    "packages/pi-container/src/paths.ts\u0000globToRegExp": {
-      "complexity_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-container/src/runtime.ts\u0000exec": {
-      "complexity_high": {
-        "count": 1
+      "packages/pi-permission-gate/parser.ts\u0000collectBodyRegions": {
+        "complexity_moderate": {
+          "count": 1
+        },
+        "crap_moderate": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-footer/git.ts\u0000parseGitOutput": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-footer/index.ts\u0000render": {
-      "complexity_critical": {
-        "count": 1
+      "packages/pi-permission-gate/parser.ts\u0000collectSegments": {
+        "complexity_critical": {
+          "count": 1
+        },
+        "crap_critical": {
+          "count": 1
+        }
       },
-      "crap_critical": {
-        "count": 1
-      }
-    },
-    "packages/pi-footer/stats.ts\u0000getTokenUsageStats": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-lsp/client.ts\u0000#handleMessage": {
-      "complexity_high": {
-        "count": 1
+      "packages/pi-permission-gate/parser.ts\u0000findRegionEnd": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-lsp/client.ts\u0000<arrow>": {
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-lsp/client.ts\u0000diagnostics": {
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-lsp/files.ts\u0000collectPath": {
-      "complexity_high": {
-        "count": 1
+      "packages/pi-permission-gate/parser.ts\u0000parseHeredocDelimiter": {
+        "complexity_critical": {
+          "count": 1
+        },
+        "crap_critical": {
+          "count": 1
+        }
       },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-memory/src/agents/promoter.ts\u0000execute": {
-      "complexity_moderate": {
-        "count": 1
+      "packages/pi-web-tools/browser.ts\u0000render": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
       },
-      "crap_moderate": {
-        "count": 1
+      "packages/pi-web-tools/fetch.ts\u0000textToMarkdown": {
+        "complexity_moderate": {
+          "count": 1
+        }
       }
     },
-    "packages/pi-memory/src/agents/promoter.ts\u0000runRuleRewriter": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-memory/src/agents/reflector.ts\u0000execute": {
-      "complexity_high": {
-        "count": 1
-      },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-memory/src/commands/promote.ts\u0000handler": {
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-memory/src/hooks/observe.ts\u0000runObserverStage": {
-      "complexity_critical": {
-        "count": 1
-      },
-      "crap_critical": {
-        "count": 1
-      }
-    },
-    "packages/pi-memory/src/hooks/observe.ts\u0000runReflectorStage": {
-      "complexity_high": {
-        "count": 1
-      },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-memory/src/serialize.ts\u0000serializeSourceAddressedBranchEntries": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-memory/src/serialize.ts\u0000textAndPlaceholders": {
-      "complexity_high": {
-        "count": 1
-      },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-memory/src/store.ts\u0000parseStoreEntry": {
-      "complexity_high": {
-        "count": 1
-      },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-memory/src/tokens.ts\u0000estimateEntryTokens": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-permission-auto-review/config.ts\u0000loadFileConfig": {
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-permission-auto-review/index.ts\u0000reviewCandidates": {
-      "complexity_high": {
-        "count": 1
-      },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-permission-auto-review/review.ts\u0000doAuthorize": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-permission-auto-review/review.ts\u0000parseVerdictResult": {
-      "complexity_critical": {
-        "count": 1
-      },
-      "crap_critical": {
-        "count": 1
-      }
-    },
-    "packages/pi-permission-auto-review/review.ts\u0000reviewWithModel": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-permission-gate/index.ts\u0000askUser": {
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-permission-gate/index.ts\u0000pi.on(\"tool_call\")": {
-      "complexity_critical": {
-        "count": 1
-      },
-      "crap_critical": {
-        "count": 1
-      }
-    },
-    "packages/pi-permission-gate/parser.ts\u0000collectBodyRegions": {
-      "complexity_moderate": {
-        "count": 1
-      },
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/pi-permission-gate/parser.ts\u0000collectSegments": {
-      "complexity_critical": {
-        "count": 1
-      },
-      "crap_critical": {
-        "count": 1
-      }
-    },
-    "packages/pi-permission-gate/parser.ts\u0000findRegionEnd": {
-      "complexity_high": {
-        "count": 1
-      },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-permission-gate/parser.ts\u0000parseHeredocDelimiter": {
-      "complexity_critical": {
-        "count": 1
-      },
-      "crap_critical": {
-        "count": 1
-      }
-    },
-    "packages/pi-web-tools/browser.ts\u0000render": {
-      "complexity_high": {
-        "count": 1
-      },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/pi-web-tools/fetch.ts\u0000textToMarkdown": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    }
-  },
-  "runtime_coverage_findings": [],
-  "target_keys": [
-    "packages/pi-lsp/text-edits.ts:high impact",
-    "packages/pi-lsp/command.ts:high impact",
-    "packages/pi-container/src/ops.ts:complexity",
-    "packages/pi-lsp/files.ts:high impact",
-    "packages/pi-memory/src/serialize.ts:high impact",
-    "packages/pi-permission-gate/index.ts:complexity",
-    "packages/pi-permission-gate/parser.ts:complexity"
-  ],
-  "file_lines_categories": true
+    "runtime_coverage_findings": [],
+    "target_keys": [
+      "packages/pi-lsp/text-edits.ts:high impact",
+      "packages/pi-lsp/command.ts:high impact",
+      "packages/pi-container/src/ops.ts:complexity",
+      "packages/pi-lsp/files.ts:high impact",
+      "packages/pi-memory/src/serialize.ts:high impact",
+      "packages/pi-permission-gate/index.ts:complexity",
+      "packages/pi-permission-gate/parser.ts:complexity"
+    ]
+  }
 }
