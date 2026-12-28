@@ -6,7 +6,7 @@ skip_clone: true
 
 steps:
   renovate:
-    image: docker.io/renovate/renovate:45.55.0
+    image: docker.io/renovate/renovate:45.57.0
     environment:
       LOG_LEVEL: debug
       RENOVATE_PLATFORM: forgejo
