@@ -13,5 +13,5 @@
 # To run a different machine, point container.json's "smolfile" key or
 # PI_CONTAINER_SMOLFILE at your own Smolfile; the "image" key swaps just this
 # declaration's image.
-image = "ghcr.io/nikaro/pi-packages:4.3.0"
+image = "ghcr.io/nikaro/pi-packages:1.0.0"
 net = true

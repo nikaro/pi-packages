@@ -10,7 +10,7 @@
     },
     "image": {
       "type": "string",
-      "description": "Overrides the built-in default Smolfile's image (ghcr.io/nikaro/pi-packages:4.3.0); ignored when an explicit smolfile is configured"
+      "description": "Overrides the built-in default Smolfile's image (ghcr.io/nikaro/pi-packages:1.0.0); ignored when an explicit smolfile is configured"
     },
     "mounts": {
       "type": "array",
