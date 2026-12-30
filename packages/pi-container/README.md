@@ -157,11 +157,10 @@ equivalent for, so servers run on the host while pi-container is active.
 
 ## Install
 
-Point the `@nikaro` scope at the GitHub package registry (see the
-[repository README](../../README.md) for the `~/.npmrc` line):
+The package is published to the npm registry:
 
 ```bash
-pi install npm:@nikaro/pi-packages
+pi install npm:@n1karo/pi-packages
 ```
 
 The repository root installs all extensions in the monorepo; see the

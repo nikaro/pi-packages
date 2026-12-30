@@ -63,8 +63,6 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/${{ github.repository }}
-          # The run ref is the branch that triggered the release, not the
-          # tag, so the version is sourced from the release tag explicitly.
           tags: |
             type=semver,pattern={{version}},value=${{ needs.release.outputs.tag }}
             type=semver,pattern={{major}}.{{minor}},value=${{ needs.release.outputs.tag }}
@@ -88,7 +86,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,7 +95,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-          registry-url: https://npm.pkg.github.com
       - run: |
           tag_version="${TAG_NAME#v}"
           node -e 'if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/.test(process.argv[1])) { console.error("tag is not a semver version: " + process.argv[1]); process.exit(1); }' "$tag_version"
@@ -111,4 +108,3 @@ jobs:
           fi
         env:
           TAG_NAME: ${{ needs.release.outputs.tag }}
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

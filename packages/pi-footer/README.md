@@ -19,11 +19,10 @@ either.
 
 ## Install
 
-Point the `@nikaro` scope at the GitHub package registry (see the
-[repository README](../../README.md) for the `~/.npmrc` line):
+The package is published to the npm registry:
 
 ```bash
-pi install npm:@nikaro/pi-packages
+pi install npm:@n1karo/pi-packages
 ```
 
 No settings: the split threshold is fixed at 150 columns.

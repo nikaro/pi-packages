@@ -20,11 +20,10 @@ blank. Default is `display` (system and display awake).
 
 ## Install
 
-Point the `@nikaro` scope at the GitHub package registry (see the
-[repository README](../../README.md) for the `~/.npmrc` line):
+The package is published to the npm registry:
 
 ```bash
-pi install npm:@nikaro/pi-packages
+pi install npm:@n1karo/pi-packages
 ```
 
 A slimmer version of

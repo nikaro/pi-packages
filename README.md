@@ -25,16 +25,10 @@ Only the root package is installed, so the runtime dependencies of `packages/*`
 are mirrored in the root `package.json` — dependencies declared in a workspace
 alone would never be installed.
 
-Point the `@nikaro` scope at the GitHub package registry:
-
-```sh
-# ~/.npmrc
-@nikaro:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=<GITHUB_TOKEN>
-```
+The package is published to the npm registry:
 
 ```bash
-pi install npm:@nikaro/pi-packages
+pi install npm:@n1karo/pi-packages
 ```
 
 Or add to `~/.pi/agent/settings.json`:
@@ -42,7 +36,7 @@ Or add to `~/.pi/agent/settings.json`:
 ```json
 {
   "packages": [
-    "npm:@nikaro/pi-packages"
+    "npm:@n1karo/pi-packages"
   ]
 }
 ```
@@ -56,7 +50,7 @@ A project can load only some extensions by narrowing the entry in
 {
   "packages": [
     {
-      "source": "npm:@nikaro/pi-packages",
+      "source": "npm:@n1karo/pi-packages",
       "extensions": ["packages/pi-permission-gate/index.ts"]
     }
   ]

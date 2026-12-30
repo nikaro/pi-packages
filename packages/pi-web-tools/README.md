@@ -17,7 +17,7 @@ JavaScript and bot challenges.
 Install the monorepo root as usual:
 
 ```bash
-pi install npm:@nikaro/pi-packages
+pi install npm:@n1karo/pi-packages
 ```
 
 The first time you (or any machine) use `web_fetch` or `web_search`, Playwright

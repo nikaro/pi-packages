@@ -25,11 +25,10 @@ Replaces `@gotgenes/pi-permission-system` with a much simpler implementation.
 
 ## Install
 
-Point the `@nikaro` scope at the GitHub package registry (see the
-[repository README](../../README.md) for the `~/.npmrc` line):
+The package is published to the npm registry:
 
 ```bash
-pi install npm:@nikaro/pi-packages
+pi install npm:@n1karo/pi-packages
 ```
 
 The repository root installs all extensions in the monorepo; see the
@@ -41,7 +40,7 @@ Create `~/.pi/agent/permissions.json`:
 
 ```json
 {
-  "$schema": "~/.pi/agent/npm/node_modules/@nikaro/pi-packages/packages/pi-permission-gate/schema.json",
+  "$schema": "~/.pi/agent/npm/node_modules/@n1karo/pi-packages/packages/pi-permission-gate/schema.json",
   "authorizerChain": ["auto-review"],
   "timeoutMs": 300000,
   "permission": {

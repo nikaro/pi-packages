@@ -1,5 +1,5 @@
 {
-  "name": "@nikaro/pi-permission-gate",
+  "name": "@n1karo/pi-permission-gate",
   "version": "0.0.0",
   "description": "Minimal permissions gate with authorizer chain for pi",
   "keywords": [

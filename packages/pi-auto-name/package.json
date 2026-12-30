@@ -1,5 +1,5 @@
 {
-  "name": "@nikaro/pi-auto-name",
+  "name": "@n1karo/pi-auto-name",
   "version": "0.0.0",
   "description": "Names the session after the first submitted prompt",
   "keywords": [

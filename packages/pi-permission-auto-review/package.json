@@ -1,5 +1,5 @@
 {
-  "name": "@nikaro/pi-permission-auto-review",
+  "name": "@n1karo/pi-permission-auto-review",
   "version": "0.0.0",
   "description": "Zero-config model-backed risk reviewer for permission asks",
   "keywords": [

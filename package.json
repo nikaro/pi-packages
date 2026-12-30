@@ -1,10 +1,11 @@
 {
-  "name": "@nikaro/pi-packages",
+  "name": "@n1karo/pi-packages",
   "version": "0.0.0",
   "packageManager": "pnpm@11.29.0",
   "description": "pi packages monorepo",
   "type": "module",
   "license": "MIT",
+  "repository": "github:nikaro/pi-packages",
   "files": [
     "packages",
     "!packages/*/node_modules",

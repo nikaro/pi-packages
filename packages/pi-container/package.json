@@ -1,5 +1,5 @@
 {
-  "name": "@nikaro/pi-container",
+  "name": "@n1karo/pi-container",
   "version": "0.0.0",
   "description": "Runs pi's tools inside a smolvm microVM sandbox",
   "keywords": [

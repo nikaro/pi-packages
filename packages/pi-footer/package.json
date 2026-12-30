@@ -1,5 +1,5 @@
 {
-  "name": "@nikaro/pi-footer",
+  "name": "@n1karo/pi-footer",
   "version": "0.0.0",
   "description": "Adaptive footer showing session info, token ledger and git status",
   "keywords": [
