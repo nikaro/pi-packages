@@ -1,6 +1,7 @@
 {
-  "name": "@nka/pi-packages",
+  "name": "@nikaro/pi-packages",
   "version": "0.0.0",
+  "packageManager": "pnpm@11.29.0",
   "description": "pi packages monorepo",
   "type": "module",
   "license": "MIT",

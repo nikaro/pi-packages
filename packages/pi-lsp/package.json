@@ -1,5 +1,5 @@
 {
-  "name": "@nka/pi-lsp",
+  "name": "@nikaro/pi-lsp",
   "version": "0.0.0",
   "description": "Targeted LSP diagnostics and source fixes through configurable language servers",
   "keywords": [

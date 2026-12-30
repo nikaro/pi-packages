@@ -1,5 +1,5 @@
 {
-  "name": "@nka/pi-web-tools",
+  "name": "@nikaro/pi-web-tools",
   "version": "0.0.0",
   "description": "Fetch web pages and search the web as Pi tools, with a Firefox fallback for JavaScript and bot challenges",
   "keywords": [

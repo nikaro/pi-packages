@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://git.karolak.fr/nicolas/pi-packages/raw/branch/main/packages/pi-permission-auto-review/schema.json",
+  "$id": "https://raw.githubusercontent.com/nikaro/pi-packages/main/packages/pi-permission-auto-review/schema.json",
   "title": "Pi Permission Auto Review Config",
   "type": "object",
   "properties": {

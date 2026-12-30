@@ -13,5 +13,5 @@ plugins:
       files: packages/pi-container/Smolfile,packages/pi-container/src/smolfile.ts,packages/pi-container/README.md,packages/pi-container/schema.json
       # Match both the initial :latest default and the version written by the
       # previous release, so every release bumps the pinned image reference.
-      from: 'git\.karolak\.fr/nicolas/pi-packages:(latest|v?[0-9]+\.[0-9]+\.[0-9]+)'
-      to: 'git.karolak.fr/nicolas/pi-packages:${nextRelease.version}'
+      from: 'ghcr\.io/nikaro/pi-packages:(latest|v?[0-9]+\.[0-9]+\.[0-9]+)'
+      to: 'ghcr.io/nikaro/pi-packages:${nextRelease.version}'
