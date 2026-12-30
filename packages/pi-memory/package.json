@@ -1,5 +1,5 @@
 {
-  "name": "@nka/pi-memory",
+  "name": "@nikaro/pi-memory",
   "version": "0.0.0",
   "description": "Project memory for pi: background observation of sessions into an in-repo staging store, with a promote flow into AGENTS.md",
   "keywords": [

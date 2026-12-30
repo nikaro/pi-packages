@@ -1,2 +1,6 @@
 # $schema: https://noirbizarre.github.io/gh-settings/schema/v1/settings.json
 extends: nikaro/meta@main
+actions:
+  selected_actions:
+    patterns_allowed:
+      - pnpm/action-setup@*

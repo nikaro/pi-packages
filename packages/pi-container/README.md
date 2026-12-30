@@ -56,17 +56,17 @@ every key it sets, and is only read when the project is trusted:
 ```json
 {
   "smolfile": "Smolfile",
-  "image": "git.karolak.fr/nicolas/pi-packages:4.3.0",
+  "image": "ghcr.io/nikaro/pi-packages:4.3.0",
   "mounts": ["/home/me/.gitconfig:/root/.gitconfig:ro"]
 }
 ```
 
-| Key        | Env var                 | Default                                    |
-| ---------- | ----------------------- | ------------------------------------------ |
-| `smolfile` | `PI_CONTAINER_SMOLFILE` | the package's [Smolfile](Smolfile)         |
-| `image`    | `PI_CONTAINER_IMAGE`    | `git.karolak.fr/nicolas/pi-packages:4.3.0` |
-| `mounts`   | `PI_CONTAINER_MOUNTS`   | —                                          |
-| `env`      | `PI_CONTAINER_ENV`      | —                                          |
+| Key        | Env var                 | Default                            |
+| ---------- | ----------------------- | ---------------------------------- |
+| `smolfile` | `PI_CONTAINER_SMOLFILE` | the package's [Smolfile](Smolfile) |
+| `image`    | `PI_CONTAINER_IMAGE`    | `ghcr.io/nikaro/pi-packages:4.3.0` |
+| `mounts`   | `PI_CONTAINER_MOUNTS`   | —                                  |
+| `env`      | `PI_CONTAINER_ENV`      | —                                  |
 
 Env vars win over both files. `image` overrides the default Smolfile's image and
 is ignored when an explicit `smolfile` is configured.
@@ -85,7 +85,7 @@ pi-container) — no project copy is needed. The `smolfile` key or
 when an explicit `smolfile` is set.
 
 ```toml
-image = "git.karolak.fr/nicolas/pi-packages:4.3.0"
+image = "ghcr.io/nikaro/pi-packages:4.3.0"
 cpus = 4
 memory = 8192
 net = true
@@ -157,11 +157,11 @@ equivalent for, so servers run on the host while pi-container is active.
 
 ## Install
 
-Point the `@nka` scope at the Forgejo package registry (see the
+Point the `@nikaro` scope at the GitHub package registry (see the
 [repository README](../../README.md) for the `~/.npmrc` line):
 
 ```bash
-pi install npm:@nka/pi-packages
+pi install npm:@nikaro/pi-packages
 ```
 
 The repository root installs all extensions in the monorepo; see the

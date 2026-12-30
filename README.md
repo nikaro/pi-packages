@@ -1,6 +1,6 @@
 # pi-packages
 
-[![CI](https://ci.karolak.fr/api/badges/2/status.svg)](https://ci.karolak.fr/repos/2)
+[![CI](https://github.com/nikaro/pi-packages/actions/workflows/ci.yml/badge.svg)](https://github.com/nikaro/pi-packages/actions/workflows/ci.yml)
 
 Personal [Pi](https://pi.dev) packages monorepo.
 
@@ -25,15 +25,16 @@ Only the root package is installed, so the runtime dependencies of `packages/*`
 are mirrored in the root `package.json` — dependencies declared in a workspace
 alone would never be installed.
 
-Point the `@nka` scope at the Forgejo package registry:
+Point the `@nikaro` scope at the GitHub package registry:
 
 ```sh
 # ~/.npmrc
-@nka:registry=https://git.karolak.fr/api/packages/nicolas/npm/
+@nikaro:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=<GITHUB_TOKEN>
 ```
 
 ```bash
-pi install npm:@nka/pi-packages
+pi install npm:@nikaro/pi-packages
 ```
 
 Or add to `~/.pi/agent/settings.json`:
@@ -41,7 +42,7 @@ Or add to `~/.pi/agent/settings.json`:
 ```json
 {
   "packages": [
-    "npm:@nka/pi-packages"
+    "npm:@nikaro/pi-packages"
   ]
 }
 ```
@@ -55,7 +56,7 @@ A project can load only some extensions by narrowing the entry in
 {
   "packages": [
     {
-      "source": "npm:@nka/pi-packages",
+      "source": "npm:@nikaro/pi-packages",
       "extensions": ["packages/pi-permission-gate/index.ts"]
     }
   ]

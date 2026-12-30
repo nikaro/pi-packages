@@ -61,7 +61,7 @@ currently remembers.
 ## Install
 
 ```bash
-pi install git:git.karolak.fr/nicolas/pi-packages
+pi install git:github.com/nikaro/pi-packages
 ```
 
 No settings: thresholds and budgets are fixed at sane defaults, the workers
