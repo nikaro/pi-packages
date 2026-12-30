@@ -3,7 +3,7 @@ import { parse } from "smol-toml";
 import type { PortSpec, ResourceSpec } from "smolmachines";
 
 /** The OCI image the built-in default machine boots, built from the Dockerfile. */
-export const DEFAULT_IMAGE = "ghcr.io/nikaro/pi-packages:1.0.1";
+export const DEFAULT_IMAGE = "ghcr.io/nikaro/pi-packages:1.0.2";
 
 /**
  * The machine pi-container runs when no Smolfile is configured — the same
