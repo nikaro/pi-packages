@@ -56,7 +56,7 @@ every key it sets, and is only read when the project is trusted:
 ```json
 {
   "smolfile": "Smolfile",
-  "image": "ghcr.io/nikaro/pi-packages:1.0.0",
+  "image": "ghcr.io/nikaro/pi-packages:1.0.1",
   "mounts": ["/home/me/.gitconfig:/root/.gitconfig:ro"]
 }
 ```
@@ -64,7 +64,7 @@ every key it sets, and is only read when the project is trusted:
 | Key        | Env var                 | Default                            |
 | ---------- | ----------------------- | ---------------------------------- |
 | `smolfile` | `PI_CONTAINER_SMOLFILE` | the package's [Smolfile](Smolfile) |
-| `image`    | `PI_CONTAINER_IMAGE`    | `ghcr.io/nikaro/pi-packages:1.0.0` |
+| `image`    | `PI_CONTAINER_IMAGE`    | `ghcr.io/nikaro/pi-packages:1.0.1` |
 | `mounts`   | `PI_CONTAINER_MOUNTS`   | —                                  |
 | `env`      | `PI_CONTAINER_ENV`      | —                                  |
 
@@ -85,7 +85,7 @@ pi-container) — no project copy is needed. The `smolfile` key or
 when an explicit `smolfile` is set.
 
 ```toml
-image = "ghcr.io/nikaro/pi-packages:1.0.0"
+image = "ghcr.io/nikaro/pi-packages:1.0.1"
 cpus = 4
 memory = 8192
 net = true
