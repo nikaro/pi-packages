@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>nicolas/meta:renovaterc.json"],
+  "extends": ["github>nikaro/meta:renovaterc.json"],
   "packageRules": [
     {
       "groupName": "container-tools",
